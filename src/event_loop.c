@@ -949,6 +949,36 @@ static EVENT_HANDLER(SLS_WINDOW_ORDERED)
     debug("%s: %d\n", __FUNCTION__, wid);
     struct window_node *node = table_find(&g_window_manager.insert_feedback, &wid);
     if (node) SLSOrderWindow(g_connection, node->feedback_window.id, 1, node->window_order[0]);
+
+    //
+    // NOTE: Applications that hide a window instead of closing it (orderOut, e.g. Electron apps,
+    // password managers) or show the same window again send no AX created/destroyed notification,
+    // so the layout kept a gap (or ignored the window) until the next space change re-validated
+    // the space. Re-validate the visible space here, but only when the window's ordered-in state
+    // disagrees with whether it is currently tiled, so ordinary reordering costs nothing extra.
+    //
+
+    if (mission_control_is_active()) return;
+
+    struct window *window = window_manager_find_window(&g_window_manager, wid);
+    if (!window) return;
+
+    uint64_t sid = g_space_manager.current_space_id;
+    if (!space_is_user(sid)) return;
+
+    struct view *view = window_manager_find_managed_window(&g_window_manager, window);
+    if (view) {
+        if (view->sid != sid) return;
+    } else {
+        if (window_space(wid) != sid || !window_manager_should_manage_window(window)) return;
+    }
+
+    uint8_t ordered_in = 0;
+    SLSWindowIsOrderedIn(g_connection, wid, &ordered_in);
+    if ((view != NULL) == (ordered_in != 0)) return;
+
+    debug("%s: %d ordered %s while %s, re-validating space %lld\n", __FUNCTION__, wid, ordered_in ? "in" : "out", view ? "tiled" : "untiled", sid);
+    window_manager_validate_and_check_for_windows_on_space(&g_space_manager, &g_window_manager, sid);
 }
 
 static EVENT_HANDLER(SLS_WINDOW_DESTROYED)
