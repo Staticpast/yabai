@@ -64,7 +64,6 @@ static NSImage *layout_icon(enum menu_bar_kind kind, NSString *description)
 {
 @public
     NSString *layout;
-    uint64_t sid;
     CGFloat scale;
     int gap;
     int padding;
@@ -189,3 +188,29 @@ static NSImage *layout_icon(enum menu_bar_kind kind, NSString *description)
 }
 @end
 
+//
+// NOTE: The layouts in the order of the menu and the settings window.
+//
+
+#define LAYOUT_COUNT 3
+
+static const struct { const char *layout; const char *title; const char *help; } layout_info[LAYOUT_COUNT] =
+{
+    { "bsp",   "Tiled",    "Windows fill the screen side by side" },
+    { "stack", "Stacked",  "Windows fill the screen on top of each other" },
+    { "float", "Floating", "Yabai does not move your windows" }
+};
+
+static LayoutTile *layout_tile(int index, CGFloat scale, id target, SEL action)
+{
+    LayoutTile *tile = [[[LayoutTile alloc] initWithFrame:NSZeroRect] autorelease];
+    tile->scale = scale;
+    tile->layout = [[NSString alloc] initWithUTF8String:layout_info[index].layout];
+    [tile setTitle:@(layout_info[index].title)];
+    [tile setToolTip:@(layout_info[index].help)];
+    [tile setAccessibilityHelp:@(layout_info[index].help)];
+    [tile setTag:index];
+    [tile setTarget:target];
+    [tile setAction:action];
+    return tile;
+}

@@ -69,6 +69,7 @@ static bool menu_bar_event_can_change_state(enum event_type type)
     NSStatusItem *item;
     struct menu_bar_state state;
     enum menu_bar_problem problem;
+    uint64_t layout_sid;
     bool is_service;
     bool is_enabled;
     bool is_ready;
@@ -274,28 +275,18 @@ static NSImage *menu_bar_image_with_dot(NSImage *symbol, NSString *description)
 
 - (void)addLayoutTilesTo:(NSMenu *)menu space:(struct menu_bar_space)space enabled:(bool)enabled
 {
-    static const struct { enum menu_bar_action action; enum menu_bar_kind kind; NSString *title; NSString *layout; } layouts[] = {
-        { MENU_BAR_ACTION_LAYOUT_BSP,   MENU_BAR_KIND_BSP,   @"Tiled",    @"bsp" },
-        { MENU_BAR_ACTION_LAYOUT_STACK, MENU_BAR_KIND_STACK, @"Stacked",  @"stack" },
-        { MENU_BAR_ACTION_LAYOUT_FLOAT, MENU_BAR_KIND_FLOAT, @"Floating", @"float" }
-    };
+    static const enum menu_bar_kind kinds[LAYOUT_COUNT] = { MENU_BAR_KIND_BSP, MENU_BAR_KIND_STACK, MENU_BAR_KIND_FLOAT };
+    layout_sid = space.sid;
 
     NSMutableArray *tiles = [NSMutableArray array];
-    for (int i = 0; i < array_count(layouts); ++i) {
-        LayoutTile *tile = [[[LayoutTile alloc] initWithFrame:NSZeroRect] autorelease];
-        tile->scale = 0.6;
-        tile->sid = space.sid;
-        tile->layout = [layouts[i].layout retain];
+    for (int i = 0; i < LAYOUT_COUNT; ++i) {
+        LayoutTile *tile = layout_tile(i, 0.6, self, @selector(layoutSelected:));
         tile->gap = 10;
         tile->padding = 10;
         tile->height_percent = 85;
         tile->is_centered = space.is_centered;
-        [tile setTitle:layouts[i].title];
-        [tile setTag:layouts[i].action];
-        [tile setState:space.kind == layouts[i].kind ? NSControlStateValueOn : NSControlStateValueOff];
+        [tile setState:space.kind == kinds[i] ? NSControlStateValueOn : NSControlStateValueOff];
         [tile setEnabled:enabled];
-        [tile setTarget:self];
-        [tile setAction:@selector(layoutSelected:)];
         [tiles addObject:tile];
     }
 
@@ -311,7 +302,8 @@ static NSImage *menu_bar_image_with_dot(NSImage *symbol, NSString *description)
 
 - (void)layoutSelected:(LayoutTile *)sender
 {
-    event_loop_post(&g_event_loop, MENU_BAR_ACTION, (void *)(uintptr_t) sender->sid, (int) [sender tag]);
+    static const enum menu_bar_action actions[LAYOUT_COUNT] = { MENU_BAR_ACTION_LAYOUT_BSP, MENU_BAR_ACTION_LAYOUT_STACK, MENU_BAR_ACTION_LAYOUT_FLOAT };
+    event_loop_post(&g_event_loop, MENU_BAR_ACTION, (void *)(uintptr_t) layout_sid, actions[[sender tag]]);
     [[item menu] cancelTracking];
 }
 

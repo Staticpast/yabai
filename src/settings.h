@@ -64,6 +64,7 @@ void settings_begin(void);
 void settings_show(void);
 void settings_bring_to_front(void);
 void settings_show_at_first_start(void);
+void settings_window_load(NSDictionary *values, uint32_t locked, uint32_t locked_for_spaces, NSDictionary *apps, NSArray *spaces);
 
 // Event loop thread.
 void settings_message_received(const char *message);
