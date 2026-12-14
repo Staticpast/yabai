@@ -336,6 +336,8 @@ int main(int argc, char **argv)
         SLSRegisterConnectionNotifyProc(g_connection, connection_handler, 804, NULL);
         SLSRegisterConnectionNotifyProc(g_connection, connection_handler, 815, NULL);
         SLSRegisterConnectionNotifyProc(g_connection, connection_handler, 816, NULL);
+        SLSRegisterConnectionNotifyProc(g_connection, connection_handler, 1325, NULL);
+        SLSRegisterConnectionNotifyProc(g_connection, connection_handler, 1326, NULL);
     }
 
     window_manager_init(&g_window_manager);
