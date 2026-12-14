@@ -21,6 +21,7 @@ The `staticpast` branch is the upstream `master` branch with a small set of patc
 - A busy app does not hold or drop mouse clicks. The mouse event tap runs on its own thread (upstream issue 2829).
 - A window that an app restores on an inactive space at launch is tiled when you open that space (upstream issue 2833).
 - It has stability fixes from [Christian-SC26/yabai](https://github.com/Christian-SC26/yabai), for example for an application that is busy when yabai starts.
+- `yabai -m config window_native_tabs on` keeps the native macOS tabs of a window in one tile. It is off by default.
 - `scripts/install-local.sh` builds, signs and installs yabai from a checkout.
 - `mise.toml` has tasks to build, test, install and release yabai. Only a release needs mise. Run `mise tasks` to list them.
 - `yabai --version` stays the upstream release number.
