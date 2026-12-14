@@ -24,7 +24,7 @@ static bool app_rules_pattern(const char *app, char *buffer, int size)
 
 static bool app_rules_label(const char *app, char *buffer, int size)
 {
-    int length = snprintf(buffer, size, "app:%s", app);
+    int length = snprintf(buffer, size, RULE_LABEL_APP "%s", app);
     return length > 0 && length < size;
 }
 

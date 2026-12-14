@@ -1089,9 +1089,8 @@ bool settings_file_move_from_config_file(void)
     if ([rules count]) {
         NSMutableArray *labels = [NSMutableArray array];
         for (NSArray *rule in rules) {
-            for (NSString *part in rule) {
-                if ([part hasPrefix:@"label="]) [labels addObject:[part substringFromIndex:6]];
-            }
+            NSString *label = file_rules_user_label(rule);
+            if (label) [labels addObject:label];
         }
 
         moved[@"labels"] = labels;
