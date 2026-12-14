@@ -33,6 +33,7 @@ enum menu_bar_action
     MENU_BAR_ACTION_LAYOUT_STACK,
     MENU_BAR_ACTION_LAYOUT_FLOAT,
     MENU_BAR_ACTION_BALANCE,
+    MENU_BAR_ACTION_TOGGLE_CENTERED,
     MENU_BAR_ACTION_TOGGLE_FLOAT,
     MENU_BAR_ACTION_TOGGLE_NEVER_TILE,
     MENU_BAR_ACTION_REPORT
@@ -43,6 +44,7 @@ struct menu_bar_space
     uint64_t sid;
     uint32_t did;
     enum menu_bar_kind kind;
+    bool is_centered;
 };
 
 //

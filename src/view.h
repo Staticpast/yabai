@@ -213,6 +213,8 @@ struct view
     int right_padding;
     int window_gap;
     uint32_t auto_balance;
+    bool is_centered;
+    int available_width;
     uint64_t flags;
 };
 

@@ -13,6 +13,8 @@ static const struct { const char *command; enum setting setting; } settings_comm
     { "bottom_padding",      SETTING_PADDING },
     { "left_padding",        SETTING_PADDING },
     { "right_padding",       SETTING_PADDING },
+    { "centered_layout",     SETTING_CENTERED },
+    { "centered_column_width", SETTING_COLUMN_WIDTH },
     { "window_placement",    SETTING_PLACEMENT },
     { "auto_balance",        SETTING_BALANCE },
     { "focus_follows_mouse", SETTING_FOCUS_FOLLOWS_MOUSE },
@@ -431,9 +433,9 @@ static Settings *g_settings;
     return toggle;
 }
 
-- (NSView *)slider:(enum setting)setting
+- (NSView *)slider:(enum setting)setting min:(int)min_value max:(int)max_value
 {
-    NSSlider *slider = [NSSlider sliderWithValue:0 minValue:0 maxValue:50 target:self action:@selector(sliderChanged:)];
+    NSSlider *slider = [NSSlider sliderWithValue:min_value minValue:min_value maxValue:max_value target:self action:@selector(sliderChanged:)];
     [slider setTag:setting];
     [slider setContinuous:YES];
     [[slider widthAnchor] constraintEqualToConstant:170].active = YES;
@@ -443,7 +445,7 @@ static Settings *g_settings;
     [number[setting] setFont:[NSFont monospacedDigitSystemFontOfSize:[NSFont systemFontSize] weight:NSFontWeightRegular]];
     [number[setting] setTextColor:[NSColor secondaryLabelColor]];
     [number[setting] setAlignment:NSTextAlignmentRight];
-    [[number[setting] widthAnchor] constraintEqualToConstant:24].active = YES;
+    [[number[setting] widthAnchor] constraintEqualToConstant:34].active = YES;
 
     return [NSStackView stackViewWithViews:@[slider, number[setting]]];
 }
@@ -579,8 +581,13 @@ static Settings *g_settings;
     lock_banner = [self createLockBanner];
 
     NSView *spacing = [self section:@"Spacing" rows:@[
-        [self row:@"Between windows" detail:nil view:[self slider:SETTING_GAP]     setting:SETTING_GAP],
-        [self row:@"At screen edges" detail:nil view:[self slider:SETTING_PADDING] setting:SETTING_PADDING]
+        [self row:@"Between windows" detail:nil view:[self slider:SETTING_GAP min:0 max:50]     setting:SETTING_GAP],
+        [self row:@"At screen edges" detail:nil view:[self slider:SETTING_PADDING min:0 max:50] setting:SETTING_PADDING]
+    ]];
+
+    NSView *large_screens = [self section:@"Large Screens" rows:@[
+        [self row:@"Center windows" detail:@"Leaves space at the sides until your windows fill the screen" view:[self toggle:SETTING_CENTERED] setting:SETTING_CENTERED],
+        [self row:@"Column width" detail:nil view:[self slider:SETTING_COLUMN_WIDTH min:600 max:2400] setting:SETTING_COLUMN_WIDTH]
     ]];
 
     NSView *windows = [self section:@"Windows" rows:@[
@@ -617,7 +624,7 @@ static Settings *g_settings;
     NSStackView *layout_header = [NSStackView stackViewWithViews:@[layout_title, [self lockFor:SETTING_LAYOUT]]];
     NSView *layout = [self vertical:@[layout_header, [self card:@[[self layoutPicker]]]] spacing:8];
 
-    content = [self vertical:@[lock_banner, layout, spacing, windows, never_tile, general] spacing:20];
+    content = [self vertical:@[lock_banner, layout, spacing, large_screens, windows, never_tile, general] spacing:20];
     [content setEdgeInsets:NSEdgeInsetsMake(12, SETTINGS_MARGIN, SETTINGS_MARGIN, SETTINGS_MARGIN)];
     [content setTranslatesAutoresizingMaskIntoConstraints:NO];
 
@@ -851,7 +858,9 @@ static Settings *g_settings;
 
 - (void)sliderChanged:(NSSlider *)sender
 {
-    NSString *value = [NSString stringWithFormat:@"%d", [sender intValue]];
+    // NOTE: A step of 50 is enough for the width of a column.
+    int number_value = [sender tag] == SETTING_COLUMN_WIDTH ? (([sender intValue] + 25) / 50) * 50 : [sender intValue];
+    NSString *value = [NSString stringWithFormat:@"%d", number_value];
     [number[[sender tag]] setStringValue:value];
     [self updateTiles];
 

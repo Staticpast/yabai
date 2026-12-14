@@ -157,6 +157,38 @@ static inline enum window_node_child window_node_get_child(struct window_node *n
     return node->child != CHILD_NONE ? node->child : g_space_manager.window_placement;
 }
 
+//
+// NOTE: The number of windows that are side by side in the widest row of the layout.
+//
+
+static int window_node_column_count(struct window_node *node)
+{
+    if (!node->left || !node->right) return 1;
+
+    int left  = window_node_column_count(node->left);
+    int right = window_node_column_count(node->right);
+    return node->split == SPLIT_X ? max(left, right) : left + right;
+}
+
+//
+// NOTE: A centered layout is as wide as its columns. One column width is correct for all displays,
+// because a layout that is wider than the display uses the width of the display.
+//
+
+static int view_centered_width(int available_width, int column_count, int column_width, int gap)
+{
+    if (column_width <= 0) return available_width;
+    return min(available_width, column_count * column_width + (column_count - 1) * gap);
+}
+
+static inline int view_layout_width(struct view *view)
+{
+    if (!view->is_centered) return view->available_width;
+
+    int gap = view_check_flag(view, VIEW_ENABLE_GAP) ? view->window_gap : 0;
+    return view_centered_width(view->available_width, window_node_column_count(view->root), g_space_manager.centered_column_width, gap);
+}
+
 static inline enum window_node_split window_node_get_split(struct view *view, struct window_node *node)
 {
     if (node->split != SPLIT_NONE) return node->split;
@@ -168,6 +200,9 @@ static inline enum window_node_split window_node_get_split(struct view *view, st
     } else if (g_space_manager.split_type != SPLIT_AUTO) {
         return g_space_manager.split_type;
     }
+
+    // NOTE: A centered layout has space at the sides. Use it for a new column before a split from top to bottom.
+    if (view->is_centered && view->root->area.w < view->available_width) return SPLIT_Y;
 
     return node->area.w >= node->area.h ? SPLIT_Y : SPLIT_X;
 }
@@ -685,7 +720,14 @@ bool view_swap_node_window(struct view *view, uint32_t old_wid, uint32_t new_wid
 
 static struct window_node *view_auto_balance(struct view *view, struct window_node *node)
 {
-    if (view->auto_balance == SPLIT_NONE) return node;
+    if (view->auto_balance == SPLIT_NONE) {
+
+        // NOTE: The number of columns can change with each window.
+        if (!view->is_centered || view_layout_width(view) == (int) view->root->area.w) return node;
+
+        view_update(view);
+        return view->root;
+    }
 
     window_node_balance(view->root, view->auto_balance);
     view_update(view);
@@ -1163,6 +1205,13 @@ void view_update(struct view *view)
         view->root->area.h -= (view->top_padding + view->bottom_padding);
     }
 
+    view->available_width = view->root->area.w;
+    if (view->is_centered) {
+        int width = view_layout_width(view);
+        view->root->area.x += (int)((view->root->area.w - width) / 2);
+        view->root->area.w  = width;
+    }
+
     window_node_update(view, view->root);
     view_set_flag(view, VIEW_IS_VALID);
     view_set_flag(view, VIEW_IS_DIRTY);
@@ -1182,6 +1231,7 @@ struct view *view_create(uint64_t sid)
     view_set_flag(view, VIEW_ENABLE_PADDING);
     view_set_flag(view, VIEW_ENABLE_GAP);
 
+    view->is_centered = g_space_manager.centered_layout;
     if (space_is_user(view->sid)) {
         if (!view_check_flag(view, VIEW_LAYOUT))         view->layout         = g_space_manager.layout;
         if (!view_check_flag(view, VIEW_TOP_PADDING))    view->top_padding    = g_space_manager.top_padding;

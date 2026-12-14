@@ -27,6 +27,8 @@ struct space_manager
     uint32_t auto_balance;
     struct space_label *labels;
     bool skip_window_focus_animation;
+    bool centered_layout;
+    int centered_column_width;
 };
 
 enum space_op_error
@@ -55,6 +57,9 @@ void space_manager_untile_window(struct view *view, struct window *window);
 struct view *space_manager_tile_window_on_space_with_insertion_point(struct space_manager *sm, struct window *window, uint64_t sid, uint32_t insertion_point);
 struct view *space_manager_tile_window_on_space(struct space_manager *sm, struct window *window, uint64_t sid);
 bool space_manager_equalize_space(struct space_manager *sm, uint64_t sid, uint32_t axis_flag);
+void space_manager_set_centered_layout_for_all_spaces(struct space_manager *sm, bool enabled);
+void space_manager_set_centered_column_width(struct space_manager *sm, int width);
+bool space_manager_toggle_centered_for_space(struct space_manager *sm, uint64_t sid);
 bool space_manager_balance_space(struct space_manager *sm, uint64_t sid, uint32_t axis_flag);
 void space_manager_toggle_window_split(struct space_manager *sm, struct window *window);
 int space_manager_mission_control_index(uint64_t sid);

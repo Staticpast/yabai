@@ -244,6 +244,41 @@ bool space_manager_toggle_gap_for_space(struct space_manager *sm, uint64_t sid)
     return true;
 }
 
+void space_manager_set_centered_layout_for_all_spaces(struct space_manager *sm, bool enabled)
+{
+    sm->centered_layout = enabled;
+    table_for (struct view *view, sm->view, {
+        if (view->is_centered != enabled) {
+            view->is_centered = enabled;
+            view_update(view);
+            view_flush(view);
+        }
+    })
+}
+
+void space_manager_set_centered_column_width(struct space_manager *sm, int width)
+{
+    sm->centered_column_width = width;
+    table_for (struct view *view, sm->view, {
+        if (view->is_centered) {
+            view_update(view);
+            view_flush(view);
+        }
+    })
+}
+
+bool space_manager_toggle_centered_for_space(struct space_manager *sm, uint64_t sid)
+{
+    struct view *view = space_manager_find_view(sm, sid);
+    if (view->layout == VIEW_FLOAT) return false;
+
+    view->is_centered = !view->is_centered;
+    view_update(view);
+    view_flush(view);
+
+    return true;
+}
+
 void space_manager_toggle_mission_control(uint64_t sid)
 {
     space_manager_focus_space(sid);
@@ -475,6 +510,9 @@ void space_manager_toggle_window_split(struct space_manager *sm, struct window *
 
         if (view->auto_balance != SPLIT_NONE) {
             window_node_balance(view->root, view->auto_balance);
+            view_update(view);
+            view_flush(view);
+        } else if (view->is_centered) {
             view_update(view);
             view_flush(view);
         } else {
@@ -1176,6 +1214,8 @@ void space_manager_begin(struct space_manager *sm)
     sm->window_zoom_persist = true;
     sm->labels = NULL;
     sm->skip_window_focus_animation = false;
+    sm->centered_layout = false;
+    sm->centered_column_width = 1400;
     table_init(&sm->view, 23, hash_view, compare_view);
 
     int display_count;

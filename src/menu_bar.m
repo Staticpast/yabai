@@ -340,6 +340,7 @@ static void menu_bar_open_file(const char *path)
 
     [menu addItem:[NSMenuItem sectionHeaderWithTitle:@"Windows"]];
     [self addSpaceAction:MENU_BAR_ACTION_BALANCE title:@"Balance Sizes" symbol:nil space:space checked:false enabled:space.kind == MENU_BAR_KIND_BSP to:menu];
+    [self addSpaceAction:MENU_BAR_ACTION_TOGGLE_CENTERED title:@"Center Windows" symbol:nil space:space checked:space.is_centered enabled:space.kind == MENU_BAR_KIND_BSP || space.kind == MENU_BAR_KIND_STACK to:menu];
 }
 
 //
@@ -666,7 +667,10 @@ static struct menu_bar_state menu_bar_current_state(void)
         struct menu_bar_space *space = &state.space[state.count++];
         space->did  = display_list[i];
         space->sid  = sid;
-        space->kind = menu_bar_kind_for_space(space_is_user(sid), space_is_fullscreen(sid), space_manager_query_view(&g_space_manager, sid));
+
+        struct view *view = space_manager_query_view(&g_space_manager, sid);
+        space->kind = menu_bar_kind_for_space(space_is_user(sid), space_is_fullscreen(sid), view);
+        space->is_centered = view && view->is_centered;
     }
 
     return state;
@@ -838,6 +842,9 @@ static EVENT_HANDLER(MENU_BAR_ACTION)
     case MENU_BAR_ACTION_LAYOUT_FLOAT: menu_bar_set_layout(sid, VIEW_FLOAT); break;
     case MENU_BAR_ACTION_BALANCE:
         space_manager_balance_space(&g_space_manager, sid, SPLIT_X | SPLIT_Y);
+        break;
+    case MENU_BAR_ACTION_TOGGLE_CENTERED:
+        space_manager_toggle_centered_for_space(&g_space_manager, sid);
         break;
     }
 }
