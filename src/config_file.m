@@ -23,6 +23,41 @@ static inline bool config_file_is_number(const char *word, int length)
 }
 
 //
+// NOTE: Finds the next word of the command, and moves the text to the end of the word. Returns NULL at the end
+// of the command. A backslash continues the command on the next line. A comment is not a part of the command.
+// A command is not plain if it has a character that is not in a word, for example a quote or a variable.
+//
+
+static const char *config_file_next_word(const char **text, const char *line, int *length, bool *is_plain)
+{
+    const char *c = *text;
+    const char *word = NULL;
+
+    while (*c && *c != '\n') {
+        if (c[0] == '\\' && c[1] == '\n') { c += 2; continue; }
+        if (*c == ' ' || *c == '\t')        { c += 1; continue; }
+
+        if (*c == '#' && (c == line || c[-1] == ' ' || c[-1] == '\t')) {
+            c += strcspn(c, "\n");
+            break;
+        }
+
+        if (config_file_is_word_char(*c)) {
+            word = c;
+            while (config_file_is_word_char(*c)) ++c;
+            *length = c - word;
+            break;
+        }
+
+        *is_plain = false;
+        c += 1;
+    }
+
+    *text = c;
+    return word;
+}
+
+//
 // NOTE: An option is simple if the settings file can replace its command. Then the offset and the length are
 // the place of its value in the text.
 //
@@ -65,25 +100,9 @@ static enum config_file_option config_file_find_option(const char *text, const c
         int word_count = 0;
         int option_start = array_count(prefix);
 
-        while (*c && *c != '\n') {
-            if (c[0] == '\\' && c[1] == '\n') { c += 2; continue; }
-            if (*c == ' ' || *c == '\t')        { c += 1; continue; }
-
-            if (*c == '#' && (c == line || c[-1] == ' ' || c[-1] == '\t')) {
-                c += strcspn(c, "\n");
-                break;
-            }
-
-            if (!config_file_is_word_char(*c)) {
-                is_plain = false;
-                c += 1;
-                continue;
-            }
-
-            const char *word = c;
-            while (config_file_is_word_char(*c)) ++c;
-            int word_length = c - word;
-
+        const char *word;
+        int word_length;
+        while ((word = config_file_next_word(&c, line, &word_length, &is_plain))) {
             if (word_count < array_count(prefix) && !config_file_word_equals(word, word_length, prefix[word_count])) is_plain = false;
 
             if (config_file_word_equals(word, word_length, "config")) ++config_count;
@@ -178,25 +197,9 @@ static char *config_file_text_without_simple_commands(const char *text, const ch
 
         for (int i = 0; i < option_count; ++i) is_in_line[i] = false;
 
-        while (*c && *c != '\n') {
-            if (c[0] == '\\' && c[1] == '\n') { c += 2; continue; }
-            if (*c == ' ' || *c == '\t')        { c += 1; continue; }
-
-            if (*c == '#' && (c == line || c[-1] == ' ' || c[-1] == '\t')) {
-                c += strcspn(c, "\n");
-                break;
-            }
-
-            if (!config_file_is_word_char(*c)) {
-                is_plain = false;
-                c += 1;
-                continue;
-            }
-
-            const char *word = c;
-            while (config_file_is_word_char(*c)) ++c;
-            int word_length = c - word;
-
+        const char *word;
+        int word_length;
+        while ((word = config_file_next_word(&c, line, &word_length, &is_plain))) {
             if (word_count < prefix_count) {
                 if (!config_file_word_equals(word, word_length, prefix[word_count])) is_plain = false;
             } else if ((word_count - prefix_count) % 2 == 0) {
@@ -239,31 +242,30 @@ static char *config_file_text_without_simple_commands(const char *text, const ch
 }
 
 //
-// NOTE: Returns the numbers of the spaces that have a command with "--space" in the text.
+// NOTE: Returns the numbers after "--space" in the text. A command with such a number can be too complex to move.
 //
 
 static NSArray *config_file_space_numbers(const char *text)
 {
     NSMutableArray *numbers = [NSMutableArray array];
-    bool is_after_space = false;
 
     for (const char *c = text; *c;) {
-        if (!config_file_is_word_char(*c)) {
-            if (*c != ' ' && *c != '\t') is_after_space = false;
-            ++c;
-            continue;
+        const char *line = c;
+        const char *word;
+        int length;
+        bool is_after_space = false;
+        bool is_plain = true;
+
+        while ((word = config_file_next_word(&c, line, &length, &is_plain))) {
+            if (is_after_space && config_file_is_number(word, length) && word[0] != '0' && length < 5) {
+                NSString *number = [[[NSString alloc] initWithBytes:word length:length encoding:NSUTF8StringEncoding] autorelease];
+                if (![numbers containsObject:number]) [numbers addObject:number];
+            }
+
+            is_after_space = config_file_word_equals(word, length, "--space");
         }
 
-        const char *word = c;
-        while (config_file_is_word_char(*c)) ++c;
-        int length = c - word;
-
-        if (is_after_space && config_file_is_number(word, length) && word[0] != '0' && length < 5) {
-            NSString *number = [[[NSString alloc] initWithBytes:word length:length encoding:NSUTF8StringEncoding] autorelease];
-            if (![numbers containsObject:number]) [numbers addObject:number];
-        }
-
-        is_after_space = config_file_word_equals(word, length, "--space");
+        if (*c) ++c;
     }
 
     return numbers;

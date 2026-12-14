@@ -180,6 +180,8 @@ TEST_FUNC(config_file_removes_the_commands_for_one_space,
     TEST_CHECK(config_file_test_move_for(text, "1", NULL, NULL, NULL), true);
     TEST_CHECK(config_file_test_move_for(text, NULL, "yabai -m config --space 2 layout float window_gap 4 # two\nyabai -m config --space 12 layout stack\n", NULL, "bsp"), true);
 
+    TEST_CHECK(config_file_test_move_for("yabai -m config --space \\\n  2 layout float\n", "2", "", NULL, "float"), true);
+
     // A label, a variable and a second command for the space keep the command in the config file.
     TEST_CHECK(config_file_test_move_for("yabai -m config --space code layout float\n", "2", NULL, NULL, NULL), true);
     TEST_CHECK(config_file_test_move_for("yabai -m config --space $i layout float\n", "2", NULL, NULL, NULL), true);
@@ -194,6 +196,9 @@ TEST_FUNC(config_file_removes_the_commands_for_one_space,
         NSArray *expected = (@[@"2", @"12"]);
         TEST_CHECK([numbers isEqual:expected], true);
         TEST_CHECK((int) [config_file_space_numbers("") count], 0);
+
+        // A command can continue on the next line. A comment has no commands.
+        TEST_CHECK([config_file_space_numbers("yabai -m config --space \\\n  2 layout float\n# yabai -m config --space 4 layout float\n") isEqual:@[@"2"]], true);
     }
 });
 
