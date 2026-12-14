@@ -31,20 +31,6 @@ TEST_FUNC(menu_bar_space_falls_back_to_the_active_display,
     TEST_CHECK((int) menu_bar_space_for_display(&state, 3).sid, 20);
 });
 
-TEST_FUNC(menu_bar_new_config_path_matches_the_search_order,
-{
-    char path[64];
-
-    TEST_CHECK(menu_bar_new_config_path("/x", "/home", path, sizeof(path)), true);
-    TEST_CHECK(string_equals(path, "/x/yabai/yabairc"), true);
-
-    TEST_CHECK(menu_bar_new_config_path("", "/home", path, sizeof(path)), true);
-    TEST_CHECK(string_equals(path, "/home/.config/yabai/yabairc"), true);
-
-    TEST_CHECK(menu_bar_new_config_path(NULL, NULL, path, sizeof(path)), false);
-    TEST_CHECK(menu_bar_new_config_path(NULL, "/home", path, 8), false);
-});
-
 static bool menu_bar_test_pattern_matches(const char *app, const char *name)
 {
     char pattern[MAXLEN];

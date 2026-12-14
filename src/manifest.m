@@ -71,6 +71,8 @@
 #include "window_manager.h"
 #include "mouse_handler.h"
 #include "native_tabs.h"
+#include "app_info.h"
+#include "config_file.h"
 #include "menu_bar.h"
 #include "settings.h"
 #include "updates.h"
@@ -79,6 +81,7 @@
 
 #include "sa.m"
 #include "mission_control.c"
+#include "config_file.m"
 #include "layout_tile.m"
 #include "about.m"
 #include "menu_bar.m"

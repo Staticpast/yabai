@@ -135,141 +135,8 @@ static bool settings_message(const char **arguments, int count, char *buffer, in
 }
 
 //
-// NOTE: The config file is a shell script, so the window changes only a value that is safe to change:
-//
-//          1. The command starts at the first column, so it is not in a condition or a loop.
-//          2. The command has only plain words. It has no variables, quotes or other commands.
-//          3. The option is in the file one time.
-//
-//       A command can use a backslash to continue on the next line.
-//
-
-static inline bool settings_is_word_char(char c)
-{
-    return isalnum((unsigned char) c) || c == '_' || c == '-' || c == '.' || c == ':';
-}
-
-static bool settings_find_in_config(const char *text, const char *option, int *offset, int *length)
-{
-    int option_count = 0;
-    int option_length = strlen(option);
-    bool found = false;
-
-    // NOTE: The file can be a script for another program.
-    if (strncmp(text, "#!", 2) == 0) {
-        int end = strcspn(text, "\n");
-        if (end < 4 || strncmp(text + end - 2, "sh", 2) != 0) return false;
-    }
-
-    for (const char *line = text; *line;) {
-        bool is_simple = strncmp(line, "yabai", 5) == 0;
-        bool is_option_next = false;
-        bool found_in_line = false;
-        int word_count = 0;
-        const char *c = line;
-
-        while (*c && *c != '\n') {
-            if (c[0] == '\\' && c[1] == '\n') { c += 2; continue; }
-            if (*c == ' ' || *c == '\t')        { c += 1; continue; }
-
-            if (*c == '#' && (c == line || c[-1] == ' ' || c[-1] == '\t')) {
-                c += strcspn(c, "\n");
-                break;
-            }
-
-            if (!settings_is_word_char(*c)) {
-                is_simple = false;
-                c += 1;
-                continue;
-            }
-
-            const char *word = c;
-            while (settings_is_word_char(*c)) ++c;
-            int size = c - word;
-
-            bool is_option = size == option_length && strncmp(word, option, size) == 0;
-            if (is_option) ++option_count;
-
-            if (word_count == 0 && !(size == 5 && strncmp(word, "yabai", 5) == 0))  is_simple = false;
-            if (word_count == 1 && !(size == 2 && strncmp(word, "-m", 2) == 0))     is_simple = false;
-            if (word_count == 2 && !(size == 6 && strncmp(word, "config", 6) == 0)) is_simple = false;
-            if (word_count == 3 && *word == '-')                                    is_simple = false;
-
-            // NOTE: The words after "config" are pairs of an option and a value.
-            if (is_option_next) {
-                *offset = word - text;
-                *length = size;
-                is_option_next = false;
-                found_in_line = true;
-            } else if (is_option && word_count >= 3 && word_count % 2 == 1) {
-                is_option_next = true;
-            }
-
-            ++word_count;
-        }
-
-        if (found_in_line && !is_simple) return false;
-        if (found_in_line) found = true;
-        line = *c ? c + 1 : c;
-    }
-
-    return found && option_count == 1;
-}
-
-//
-// NOTE: Returns a new text, or NULL if the value is not safe to change. Free the result.
-//
-
-static char *settings_edit_config(const char *text, enum setting setting, const char *value)
-{
-    int offset, length;
-    char *result = NULL;
-    if (!settings_find_in_config(text, settings_command[setting], &offset, &length)) return NULL;
-    if (asprintf(&result, "%.*s%s%s", offset, text, value, text + offset + length) < 0) return NULL;
-    return result;
-}
-
-//
 // NOTE: Main thread.
 //
-
-static NSString *settings_read_config_file(void)
-{
-    if (!settings_has_config_file()) return nil;
-    return [NSString stringWithContentsOfFile:[NSString stringWithUTF8String:g_config_file] encoding:NSUTF8StringEncoding error:nil];
-}
-
-static bool settings_can_edit_config_file(NSString *text, enum setting setting)
-{
-    char *result = text ? settings_edit_config([text UTF8String], setting, "x") : NULL;
-    free(result);
-    return result != NULL;
-}
-
-//
-// NOTE: Replaces the file with a rename, so that the file is never incomplete. The file can be a link
-// into a repository. Change the target and keep the link.
-//
-
-static bool settings_write_config_file(const char *text)
-{
-    char path[PATH_MAX];
-    char temp_path[PATH_MAX + 16];
-    struct stat info;
-
-    if (!realpath(g_config_file, path) || stat(path, &info) == -1) return false;
-    snprintf(temp_path, sizeof(temp_path), "%s.XXXXXX", path);
-
-    int handle = mkstemp(temp_path);
-    if (handle == -1) return false;
-
-    size_t size = strlen(text);
-    bool success = write(handle, text, size) == (ssize_t) size && fchmod(handle, info.st_mode & 07777) == 0 && fsync(handle) == 0;
-    if (close(handle) == -1) success = false;
-    if (success) success = rename(temp_path, path) == 0;
-    if (!success) unlink(temp_path);
-    return success;
-}
 
 static void settings_post_change(enum setting setting, NSString *value)
 {
@@ -1055,7 +922,7 @@ static Settings *g_settings;
     (void) sender;
     NSString *path = shortcuts_skhd_file();
     if (path) {
-        menu_bar_open_file([path fileSystemRepresentation]);
+        app_open_in_editor([path fileSystemRepresentation]);
     } else {
         NSBeep();
     }
@@ -1178,12 +1045,17 @@ static Settings *g_settings;
 
     if (!window) return;
 
-    // NOTE: The config file sets these values at the next start, so a change must go into the file.
+    // NOTE: The config file sets these values at the next start, so a change must go into the file. Look in the
+    // file, because it can be new or changed since the start. A script that the file runs can also set a value.
     in_config_file = 0;
-    NSString *text = locked ? settings_read_config_file() : nil;
-    for (int i = 0; i < SETTING_COUNT; ++i) {
+    NSString *text = config_file_read();
+    for (int i = 0; text && i < SETTING_COUNT; ++i) {
         if (selected_space && settings_is_for_space(i)) continue;
-        if ((locked & (1u << i)) && settings_can_edit_config_file(text, i)) in_config_file |= 1u << i;
+
+        int offset, length;
+        enum config_file_option option = config_file_find_option([text UTF8String], settings_command[i], &offset, &length);
+        if (option == CONFIG_FILE_OPTION_SIMPLE)  in_config_file |= 1u << i;
+        if (option == CONFIG_FILE_OPTION_COMPLEX) locked |= 1u << i;
     }
     locked &= ~in_config_file;
 
@@ -1239,9 +1111,9 @@ static Settings *g_settings;
     [dock_toggle setState:menu_bar_is_in_dock() ? NSControlStateValueOn : NSControlStateValueOff];
     [updates_toggle setState:updates_is_enabled() ? NSControlStateValueOn : NSControlStateValueOff];
 
-    bool has_config_file = settings_has_config_file();
+    bool has_config_file = config_file_exists();
     [lock_banner setHidden:locked == 0];
-    [config_path setStringValue:has_config_file ? [[NSString stringWithUTF8String:g_config_file] stringByAbbreviatingWithTildeInPath] : @"For rules, signals and more options"];
+    [config_path setStringValue:has_config_file ? config_file_display_path() : @"For rules, signals and more options"];
     if (in_config_file) [config_path setStringValue:[[config_path stringValue] stringByAppendingString:@"\nChanges in this window also update the file"]];
     [config_button setTitle:has_config_file ? @"Edit" : @"Create…"];
     [config_button setToolTip:has_config_file ? nil : @"Creates a file with these settings. The file controls them from the next start."];
@@ -1270,17 +1142,9 @@ static Settings *g_settings;
     }
 
     if (in_config_file & (1u << setting)) {
-        // NOTE: Read the file again, because the user can have it open in an editor.
-        NSString *text = settings_read_config_file();
-        char *new_text = text ? settings_edit_config([text UTF8String], setting, [value UTF8String]) : NULL;
-        bool success = new_text && settings_write_config_file(new_text);
-        free(new_text);
-
-        if (success) {
+        if (config_file_set_option(settings_command[setting], [value UTF8String])) {
             settings_post_change(setting, value);
         } else {
-            warn("yabai: could not change config file '%s'\n", g_config_file);
-            notify("configuration", "could not change file '%s'", g_config_file);
             event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
         }
         return;
@@ -1417,43 +1281,21 @@ static Settings *g_settings;
 - (void)configFile:(id)sender
 {
     (void) sender;
-    if (!settings_has_config_file() && ![self createConfigFile]) return;
+    if (!config_file_exists() && !config_file_create([[self newConfigFileText] UTF8String])) return;
 
-    menu_bar_open_file(g_config_file);
+    config_file_open();
     event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
 }
 
-- (bool)createConfigFile
+- (NSString *)newConfigFileText
 {
-    char path[sizeof(g_config_file)];
-    if (!menu_bar_new_config_path(getenv("XDG_CONFIG_HOME"), getenv("HOME"), path, sizeof(path))) return false;
-
-    NSMutableString *text = [NSMutableString stringWithString:@"#!/usr/bin/env sh\n\n# The commands are in the documentation: https://github.com/Staticpast/yabai/blob/staticpast/doc/yabai.asciidoc\n\n"];
+    NSMutableString *text = [NSMutableString stringWithFormat:@"#!/usr/bin/env sh\n\n# The commands are in the documentation: %@/blob/staticpast/doc/yabai.asciidoc\n\n", APP_URL];
     for (int i = 0; i < SETTING_COUNT; ++i) {
         [text appendFormat:@"yabai -m config %s %@\n", settings_command[i], values[@(i)]];
     }
-
-    [[NSFileManager defaultManager] createDirectoryAtPath:[[NSString stringWithUTF8String:path] stringByDeletingLastPathComponent] withIntermediateDirectories:YES attributes:nil error:nil];
-
-    // NOTE: "x" fails if the file exists, so this does not replace a config file.
-    FILE *handle = fopen(path, "wx");
-    if (!handle) {
-        warn("yabai: could not create config file '%s': %s\n", path, strerror(errno));
-        notify("configuration", "could not create file '%s'", path);
-        return false;
-    }
-
-    fputs([text UTF8String], handle);
-    fclose(handle);
-    snprintf(g_config_file, sizeof(g_config_file), "%s", path);
-    return true;
+    return text;
 }
 @end
-
-bool settings_has_config_file(void)
-{
-    return g_config_file[0] && file_exists(g_config_file);
-}
 
 void settings_begin(void)
 {
@@ -1483,7 +1325,7 @@ void settings_bring_to_front(void)
 void settings_show_at_first_start(void)
 {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    if (settings_has_config_file() || [defaults boolForKey:SETTINGS_SHOWN_KEY]) return;
+    if (config_file_exists() || [defaults boolForKey:SETTINGS_SHOWN_KEY]) return;
 
     [defaults setBool:YES forKey:SETTINGS_SHOWN_KEY];
     settings_show();

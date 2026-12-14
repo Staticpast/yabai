@@ -1,7 +1,6 @@
 extern struct event_loop g_event_loop;
 extern struct space_manager g_space_manager;
 extern struct window_manager g_window_manager;
-extern char g_config_file[4096];
 
 //
 // NOTE: Functions without AppKit or window server calls. The tests use them.
@@ -60,23 +59,6 @@ static bool menu_bar_event_can_change_state(enum event_type type)
 }
 
 //
-// NOTE: The path where get_config_file looks first.
-//
-
-static bool menu_bar_new_config_path(const char *xdg_home, const char *home, char *buffer, int size)
-{
-    int length = 0;
-
-    if (xdg_home && *xdg_home) {
-        length = snprintf(buffer, size, "%s/yabai/yabairc", xdg_home);
-    } else if (home && *home) {
-        length = snprintf(buffer, size, "%s/.config/yabai/yabairc", home);
-    }
-
-    return length > 0 && length < size;
-}
-
-//
 // NOTE: Main thread.
 //
 
@@ -123,14 +105,6 @@ static NSImage *menu_bar_image_with_dot(NSImage *symbol, NSString *description)
     [image setTemplate:YES];
     [image setAccessibilityDescription:description];
     return image;
-}
-
-static void menu_bar_open_file(const char *path)
-{
-    // NOTE: -t opens a text editor. Without it, macOS can run an executable file in Terminal.
-    pid_t pid;
-    char *const args[] = { "/usr/bin/open", "-t", (char *) path, NULL };
-    posix_spawn(&pid, args[0], NULL, NULL, args, NULL);
 }
 
 @implementation MenuBar
@@ -363,7 +337,7 @@ static void menu_bar_open_file(const char *path)
     NSMenu *help = [[[NSMenu alloc] init] autorelease];
     [help setAutoenablesItems:NO];
 
-    NSString *version = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+    NSString *version = app_version();
     if (version) [self add:@"Check for Updates…" action:@selector(checkForUpdates:) to:help];
     [self add:@"Documentation" action:@selector(openDocumentation:) to:help];
     [[self add:@"Report a Problem…" action:@selector(reportProblem:) to:help] setToolTip:@"Opens GitHub and copies the log"];
@@ -404,13 +378,13 @@ static void menu_bar_open_file(const char *path)
 - (void)openAccessibilitySettings:(id)sender
 {
     (void) sender;
-    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"]];
+    app_open_url(@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
 }
 
 - (void)openSpacesSettings:(id)sender
 {
     (void) sender;
-    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.Desktop-Settings.extension"]];
+    app_open_url(@"x-apple.systempreferences:com.apple.Desktop-Settings.extension");
 }
 
 - (void)openUpdate:(id)sender
@@ -434,7 +408,7 @@ static void menu_bar_open_file(const char *path)
 - (void)openDocumentation:(id)sender
 {
     (void) sender;
-    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://github.com/Staticpast/yabai#readme"]];
+    app_open_url(APP_URL @"#readme");
 }
 
 - (void)openSettings:(id)sender
@@ -496,7 +470,7 @@ static void menu_bar_open_file(const char *path)
     case MENU_BAR_KIND_UNKNOWN:    break;
     }
 
-    NSString *version = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+    NSString *version = app_version();
     NSString *body = [NSString stringWithFormat:@"### What happened?\n\n\n### What did you expect?\n\n\n### Details\n\n"
                                                  "- Yabai: %@\n- macOS: %@\n- Displays: %@\n- Layout: %@\n- Accessibility permission: %@\n\n"
                                                  "### Windows and log\n\n<!-- Yabai copied a list of your windows and its log. Paste here, and remove what you do not want to share. -->\n",
@@ -506,7 +480,7 @@ static void menu_bar_open_file(const char *path)
                                                 layout,
                                                 AXIsProcessTrusted() ? @"yes" : @"no"];
 
-    NSURLComponents *url = [NSURLComponents componentsWithString:@"https://github.com/Staticpast/yabai/issues/new"];
+    NSURLComponents *url = [NSURLComponents componentsWithString:APP_URL @"/issues/new"];
     [url setQueryItems:@[[NSURLQueryItem queryItemWithName:@"body" value:body]]];
     [[NSWorkspace sharedWorkspace] openURL:[url URL]];
 }

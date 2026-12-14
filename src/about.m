@@ -31,7 +31,7 @@ static About *g_about;
 
 - (void)openLink:(NSButton *)sender
 {
-    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:[sender toolTip]]];
+    app_open_url([sender toolTip]);
 }
 
 - (NSView *)contentWithIcon:(NSImage *)image version:(NSString *)version
@@ -47,8 +47,8 @@ static About *g_about;
     NSTextField *credit = [self label:@"Based on Yabai by Åsmund Vikane" font:[NSFont systemFontOfSize:11] color:[NSColor tertiaryLabelColor]];
 
     NSStackView *links = [NSStackView stackViewWithViews:@[
-        [self link:@"GitHub" url:@"https://github.com/Staticpast/yabai"],
-        [self link:@"License" url:@"https://github.com/Staticpast/yabai/blob/staticpast/LICENSE.txt"]
+        [self link:@"GitHub" url:APP_URL],
+        [self link:@"License" url:APP_URL @"/blob/staticpast/LICENSE.txt"]
     ]];
     [links setSpacing:8];
 
@@ -66,7 +66,7 @@ static About *g_about;
 - (void)show
 {
     if (!window) {
-        NSString *version = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+        NSString *version = app_version();
         NSView *content = [self contentWithIcon:[NSApp applicationIconImage] version:version ? version : @""];
 
         window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 280, 280) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskFullSizeContentView backing:NSBackingStoreBuffered defer:YES];

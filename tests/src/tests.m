@@ -21,6 +21,7 @@ typedef TEST_SIG(function);
 #include "mission_control.c"
 #include "service.c"
 #include "menu_bar.c"
+#include "config_file.c"
 #include "settings.c"
 #include "updates.c"
 #include "centered.c"
@@ -54,12 +55,13 @@ typedef TEST_SIG(function);
     TEST_ENTRY(service_job_name_tells_the_service_from_the_app) \
     TEST_ENTRY(menu_bar_kind_uses_fullscreen_before_the_layout) \
     TEST_ENTRY(menu_bar_space_falls_back_to_the_active_display) \
-    TEST_ENTRY(menu_bar_new_config_path_matches_the_search_order) \
+    TEST_ENTRY(config_file_new_path_matches_the_search_order) \
     TEST_ENTRY(menu_bar_app_pattern_matches_only_the_name) \
     TEST_ENTRY(settings_finds_the_settings_that_a_message_changes) \
     TEST_ENTRY(settings_config_message_changes_its_setting) \
-    TEST_ENTRY(settings_edits_plain_values_in_the_config_file) \
-    TEST_ENTRY(settings_does_not_edit_values_that_are_not_plain) \
+    TEST_ENTRY(config_file_changes_simple_options) \
+    TEST_ENTRY(config_file_does_not_change_complex_options) \
+    TEST_ENTRY(config_file_finds_options_that_the_window_cannot_change) \
     TEST_ENTRY(settings_converts_numbers_and_values) \
     TEST_ENTRY(updates_compares_versions_as_numbers) \
     TEST_ENTRY(centered_width_grows_with_the_columns) \
