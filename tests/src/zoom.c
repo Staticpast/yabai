@@ -14,7 +14,7 @@ static struct window_node *zoom_test_split(struct window_node *root, struct wind
     struct window window = { .id = 40 };
     uint32_t wid = node->window_list[0];
     node->zoom = zoom;
-    window_node_split(&view, node, &window);
+    window_node_split(&view, node, &window, CHILD_SECOND);
     return view_find_window_node(&view, wid)->zoom;
 }
 
