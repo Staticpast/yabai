@@ -1,7 +1,8 @@
 #!/bin/bash
 #
-# Test, build and sign yabai, and publish it as a GitHub release.
+# Test, build and sign yabai, publish it as a GitHub release, and update the Homebrew formula.
 # A commit gets one release. After each run, bin/yabai is the released binary of the current commit.
+# If the formula update fails, run the script again.
 
 set -euo pipefail
 
@@ -24,6 +25,7 @@ if [ -n "$tag" ]; then
     mkdir -p bin
     gh release download "$tag" --repo "$repo" --pattern "$archive" --dir bin --clobber
     tar -xzf "bin/$archive" -C bin yabai
+    ./scripts/update-tap.sh "$tag" "bin/$archive"
     exit 0
 fi
 
@@ -37,3 +39,5 @@ tag="$(./bin/yabai --version | sed -E 's/^yabai-(v[0-9.]+) .*$/\1/')"
 tar -czf "bin/$archive" -C bin yabai -C ../doc yabai.1 -C .. LICENSE.txt
 
 gh release create "$tag" "bin/$archive" --repo "$repo" --target "$commit" --title "yabai $tag" --generate-notes --latest
+
+./scripts/update-tap.sh "$tag" "bin/$archive"

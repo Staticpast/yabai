@@ -30,7 +30,7 @@ description = "Build, sign and install yabai on this Mac, then restart the servi
 run = "./scripts/install-local.sh"
 
 [tasks.release]
-description = "Test, build and sign yabai, then publish a GitHub release"
+description = "Test, build and sign yabai, publish a GitHub release and update the Homebrew formula"
 run = "./scripts/release.sh"
 
 [tasks.ship]
