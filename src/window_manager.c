@@ -1143,16 +1143,7 @@ struct window **window_manager_add_application_windows(struct space_manager *sm,
         if (window) list[(*count)++] = window;
     }
 
-    int rule_len = buf_len(wm->rules);
-    for (int i = 0; i < rule_len; ++i) {
-        if (rule_check_flag(&wm->rules[i], RULE_ONE_SHOT_REMOVE)) {
-            rule_destroy(&wm->rules[i]);
-            if (buf_del(wm->rules, i)) {
-                --i;
-                --rule_len;
-            }
-        }
-    }
+    rule_remove_one_shots();
 
     CFRelease(window_list);
     return list;

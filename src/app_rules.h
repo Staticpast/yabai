@@ -4,7 +4,8 @@
 //
 // NOTE: The rules for apps that the user selects in the settings window and the menu. The config file
 // belongs to the user, so they are in the preferences of yabai. Each app has a yabai rule with the label
-// "app:<name>". All functions run on the event loop thread.
+// "app:<name>". These rules are before the rules of the config file, so the config file wins. All functions
+// run on the event loop thread.
 //
 
 #define APP_RULE_NEVER_TILE @"never_tile"

@@ -23,37 +23,31 @@ TEST_FUNC(app_rules_pattern_matches_only_the_name,
     TEST_CHECK(app_rules_pattern("Notes", pattern, sizeof(pattern)), false);
 });
 
-static struct rule app_rules_test_rule(const char *app, uint64_t sid)
+static NSArray *app_rules_test_spaces(void)
 {
-    struct rule rule;
-    app_rules_make(app, false, sid, &rule);
-    return rule;
+    return @[ @{ @"uuid": @"one", @"sid": @7 } ];
 }
 
 TEST_FUNC(app_rules_stay_before_the_rules_of_the_config_file,
 {
-    struct rule *rules = g_window_manager.rules;
-    g_window_manager.rules = NULL;
+    @autoreleasepool {
+        NSDictionary *entry = [NSDictionary dictionaryWithObject:@"one" forKey:APP_RULE_SPACE];
+        NSArray *spaces = app_rules_test_spaces();
 
-    struct rule config = {0};
-    config.app = string_copy("^Notes$");
-    rule_add(&config);
+        app_rules_add(@"Notes", entry, spaces);
+        test_add_rule("label=a|app=Notes");
+        test_add_rule("label=b|app=Notes");
 
-    struct rule notes = app_rules_test_rule("Notes", 3);
-    struct rule music = app_rules_test_rule("Music", 4);
-    app_rules_put(&notes);
-    app_rules_put(&music);
-    TEST_CHECK(buf_len(g_window_manager.rules), 3);
-    TEST_CHECK(g_window_manager.rules[2].label == NULL, true);
+        app_rules_add(@"Notes", entry, spaces);
+        TEST_CHECK(test_rule_order_is("app:Notes a b"), true);
+        TEST_CHECK((int) g_window_manager.rules[0].effects.sid, 7);
 
-    // The space has a new number, for example after the user connects a display.
-    notes = app_rules_test_rule("Notes", 5);
-    app_rules_put(&notes);
-    TEST_CHECK(buf_len(g_window_manager.rules), 3);
-    TEST_CHECK(g_window_manager.rules[2].label == NULL, true);
-    TEST_CHECK(string_equals(g_window_manager.rules[1].label, "app:Notes"), true);
-    TEST_CHECK((int) g_window_manager.rules[1].effects.sid, 5);
+        // The display of the space disconnects and connects.
+        app_rules_add(@"Notes", entry, [NSArray array]);
+        TEST_CHECK(test_rule_order_is("a b"), true);
+        app_rules_add(@"Notes", entry, spaces);
+        TEST_CHECK(test_rule_order_is("app:Notes a b"), true);
 
-    buf_free(g_window_manager.rules);
-    g_window_manager.rules = rules;
+        while (rule_remove_by_index(0)) {}
+    }
 });

@@ -28,63 +28,34 @@ static bool app_rules_label(const char *app, char *buffer, int size)
     return length > 0 && length < size;
 }
 
-static bool app_rules_make(const char *app, bool never_tile, uint64_t sid, struct rule *rule)
+static void app_rules_add(NSString *app, NSDictionary *entry, NSArray *spaces)
 {
     char label[MAXLEN];
     char pattern[MAXLEN];
-    if (!app_rules_label(app, label, sizeof(label)))       return false;
-    if (!app_rules_pattern(app, pattern, sizeof(pattern))) return false;
+    if (!app_rules_label([app UTF8String], label, sizeof(label)))       return;
+    if (!app_rules_pattern([app UTF8String], pattern, sizeof(pattern))) return;
+    rule_remove_by_label(label);
 
-    memset(rule, 0, sizeof(struct rule));
-    if (regcomp(&rule->app_regex, pattern, REG_EXTENDED) != 0) return false;
-
-    rule_set_flag(rule, RULE_APP_VALID);
-    rule->label = string_copy(label);
-    rule->app = string_copy(pattern);
-    rule->effects.manage = never_tile ? RULE_PROP_OFF : RULE_PROP_UD;
-    rule->effects.sid = sid;
-    return true;
-}
-
-//
-// NOTE: The last rule wins, and the config file must win. Put a new rule before all other rules, and
-// change a rule that exists in its place.
-//
-
-static void app_rules_put(struct rule *rule)
-{
-    for (int i = 0; i < buf_len(g_window_manager.rules); ++i) {
-        if (string_equals(g_window_manager.rules[i].label, rule->label)) {
-            rule_destroy(&g_window_manager.rules[i]);
-            g_window_manager.rules[i] = *rule;
-            return;
-        }
-    }
-
-    buf_push(g_window_manager.rules, *rule);
-    memmove(g_window_manager.rules + 1, g_window_manager.rules, sizeof(struct rule) * (buf_len(g_window_manager.rules) - 1));
-    g_window_manager.rules[0] = *rule;
-}
-
-static void app_rules_update(NSString *app, NSDictionary *entry, NSArray *spaces)
-{
     bool never_tile = [entry[APP_RULE_NEVER_TILE] boolValue];
     uint64_t sid = [space_list_find(spaces, entry[APP_RULE_SPACE])[@"sid"] unsignedLongLongValue];
+    if (!never_tile && !sid) return;
 
-    struct rule rule;
-    if (never_tile || sid) {
-        if (app_rules_make([app UTF8String], never_tile, sid, &rule)) app_rules_put(&rule);
-    } else {
-        char label[MAXLEN];
-        if (app_rules_label([app UTF8String], label, sizeof(label))) rule_remove_by_label(label);
-    }
+    struct rule rule = {0};
+    if (regcomp(&rule.app_regex, pattern, REG_EXTENDED) != 0) return;
+
+    rule_set_flag(&rule, RULE_APP_VALID);
+    rule.label = string_copy(label);
+    rule.app = string_copy(pattern);
+    rule.effects.manage = never_tile ? RULE_PROP_OFF : RULE_PROP_UD;
+    rule.effects.sid = sid;
+    rule_add_first(&rule);
 }
 
-static void app_rules_update_all(void)
+static void app_rules_add_all(void)
 {
     NSArray *spaces = space_list();
     NSDictionary *apps = saved_dictionary(SAVED_APPS);
-    for (NSString *app in apps) app_rules_update(app, apps[app], spaces);
+    for (NSString *app in apps) app_rules_add(app, apps[app], spaces);
 }
 
 //
@@ -98,15 +69,13 @@ static void app_rules_apply_never_tile(NSString *app, bool never_tile)
 
     table_for (struct window *window, g_window_manager.window, {
         if (window->is_root && window->application->name && string_equals(window->application->name, name)) {
-            if (never_tile) {
-                window_clear_rule_flag(window, WINDOW_RULE_MANAGED);
-                window_manager_make_window_floating(&g_space_manager, &g_window_manager, window, true, true);
-            } else if (window_is_standard(window) && window_level_is_standard(window) && window_can_move(window)) {
+            if (!never_tile) {
+                if (!window_is_standard(window) || !window_level_is_standard(window) || !window_can_move(window)) continue;
                 window_clear_flag(window, WINDOW_FLOAT);
-
-                // NOTE: A rule of the config file can also keep the app out of the layout.
-                window_manager_apply_manage_rules_to_window(&g_space_manager, &g_window_manager, window, window_title_ts(window), window_role_ts(window), window_subrole_ts(window), false);
             }
+
+            // NOTE: A rule of the config file wins, also for the windows that are open.
+            window_manager_apply_manage_rules_to_window(&g_space_manager, &g_window_manager, window, window_title_ts(window), window_role_ts(window), window_subrole_ts(window), false);
         }
     })
 
@@ -132,7 +101,7 @@ void app_rules_set(NSString *app, NSDictionary *entry)
     bool is_never_tiled = [entry[APP_RULE_NEVER_TILE] boolValue];
 
     saved_set(SAVED_APPS, app, entry);
-    app_rules_update(app, entry, space_list());
+    app_rules_add(app, entry, space_list());
     if (was_never_tiled != is_never_tiled) app_rules_apply_never_tile(app, is_never_tiled);
 }
 
@@ -151,7 +120,7 @@ void app_rules_toggle_never_tile(NSString *app)
 
 void app_rules_begin(void)
 {
-    app_rules_update_all();
+    app_rules_add_all();
 
     NSDictionary *apps = saved_dictionary(SAVED_APPS);
     for (NSString *app in apps) {
@@ -166,5 +135,5 @@ void app_rules_begin(void)
 
 void app_rules_event_handled(enum event_type type)
 {
-    if (space_list_event_can_change(type)) app_rules_update_all();
+    if (space_list_event_can_change(type)) app_rules_add_all();
 }
