@@ -36,9 +36,6 @@ TEST_FUNC(settings_window_shows_the_values_of_the_selected_space,
 
         TEST_CHECK([settings->control[SETTING_GAP] intValue], 40);
         TEST_CHECK([settings->values[@(SETTING_GAP)] intValue], 10);
-
-        // The settings are in the settings file, so a new config file has no config commands.
-        TEST_CHECK([[settings newConfigFileText] containsString:@"yabai -m config"], false);
     }
 });
 

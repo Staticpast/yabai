@@ -71,7 +71,8 @@ static NSDictionary *settings_file_values_of(const char *text, NSString **error,
             continue;
         }
 
-        // NOTE: The config command does not accept an empty value, so the user gets a message about a value that is too long.
+        // NOTE: A value that is too long is empty here. The config command does not accept it, so the user gets
+        // a message with the name of the setting.
         char value[SETTINGS_MAX_VALUE];
         if (!toml_value_text(text, item, value, sizeof(value))) value[0] = '\0';
         if (item->type == TOML_BOOLEAN) snprintf(value, sizeof(value), "%s", string_equals(value, "true") ? "on" : "off");
@@ -184,7 +185,8 @@ static FSEventStreamRef g_settings_file_stream;
 static void settings_file_sync(void);
 
 //
-// NOTE: The same order as for the config file. A new file goes to the first place.
+// NOTE: The same directories as for the config file, but not the home directory. A new file goes to the first
+// place.
 //
 
 static void settings_file_find(void)
@@ -192,9 +194,9 @@ static void settings_file_find(void)
     const char *xdg_home = getenv("XDG_CONFIG_HOME");
     const char *home = getenv("HOME");
 
-    if (config_file_new_path(xdg_home, NULL, SETTINGS_FILE_NAME, g_settings_file, sizeof(g_settings_file)) && file_exists(g_settings_file)) return;
-    if (config_file_new_path(NULL, home, SETTINGS_FILE_NAME, g_settings_file, sizeof(g_settings_file)) && file_exists(g_settings_file)) return;
-    if (!config_file_new_path(xdg_home, home, SETTINGS_FILE_NAME, g_settings_file, sizeof(g_settings_file))) g_settings_file[0] = '\0';
+    if (user_file_new_path(xdg_home, NULL, SETTINGS_FILE_NAME, g_settings_file, sizeof(g_settings_file)) && file_exists(g_settings_file)) return;
+    if (user_file_new_path(NULL, home, SETTINGS_FILE_NAME, g_settings_file, sizeof(g_settings_file)) && file_exists(g_settings_file)) return;
+    if (!user_file_new_path(xdg_home, home, SETTINGS_FILE_NAME, g_settings_file, sizeof(g_settings_file))) g_settings_file[0] = '\0';
 }
 
 bool settings_file_exists(void)
@@ -204,14 +206,13 @@ bool settings_file_exists(void)
 
 NSString *settings_file_display_path(void)
 {
-    return [[NSString stringWithUTF8String:g_settings_file] stringByAbbreviatingWithTildeInPath];
+    return user_file_display_path(g_settings_file);
 }
 
 NSString *settings_file_error(void)
 {
     return g_settings_file_error;
 }
-
 
 //
 // NOTE: Reads the file. If the file has an error, the values stay the same.
@@ -331,10 +332,7 @@ static bool settings_file_write_values(NSDictionary *values)
     bool success = false;
     if (g_settings_file[0] && !g_settings_file_error) {
         NSString *text = settings_file_text_with_values(settings_file_exists() ? g_settings_file_text : settings_file_new_text(), values);
-        NSString *directory = [[NSString stringWithUTF8String:g_settings_file] stringByDeletingLastPathComponent];
-        [[NSFileManager defaultManager] createDirectoryAtPath:directory withIntermediateDirectories:YES attributes:nil error:nil];
-
-        success = text && config_file_write_to(g_settings_file, [text UTF8String]);
+        success = text && user_file_write(g_settings_file, [text UTF8String]);
         if (success) {
             NSMutableDictionary *new_values = [[g_settings_file_values mutableCopy] autorelease];
             [new_values addEntriesFromDictionary:values];

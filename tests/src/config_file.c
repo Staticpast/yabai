@@ -44,23 +44,6 @@ TEST_FUNC(config_file_does_not_change_complex_options,
     TEST_CHECK(config_file_test_edit("#!/usr/bin/python3\nyabai -m config window_gap 10\n", "window_gap", "8", NULL), true);
 });
 
-TEST_FUNC(config_file_new_path_matches_the_search_order,
-{
-    char path[64];
-
-    TEST_CHECK(config_file_new_path("/x", "/home", "yabairc", path, sizeof(path)), true);
-    TEST_CHECK(string_equals(path, "/x/yabai/yabairc"), true);
-
-    TEST_CHECK(config_file_new_path("", "/home", "yabairc", path, sizeof(path)), true);
-    TEST_CHECK(string_equals(path, "/home/.config/yabai/yabairc"), true);
-
-    TEST_CHECK(config_file_new_path("", "/home", "config.toml", path, sizeof(path)), true);
-    TEST_CHECK(string_equals(path, "/home/.config/yabai/config.toml"), true);
-
-    TEST_CHECK(config_file_new_path(NULL, NULL, "yabairc", path, sizeof(path)), false);
-    TEST_CHECK(config_file_new_path(NULL, "/home", "yabairc", path, 8), false);
-});
-
 static enum config_file_option config_file_test_find(const char *text)
 {
     int offset, length;
@@ -183,5 +166,38 @@ TEST_FUNC(config_file_keeps_the_commands_in_a_block,
         char text[256];
         snprintf(text, sizeof(text), "%syabai -m config layout bsp\n", config_file_test_block[i]);
         TEST_CHECK(config_file_test_move(text, config_file_test_block[i], NULL, "bsp"), true);
+    }
+});
+
+TEST_FUNC(config_file_copy_has_the_mode_of_the_file,
+{
+    @autoreleasepool {
+        char old_config_file[sizeof(g_config_file)];
+        snprintf(old_config_file, sizeof(old_config_file), "%s", g_config_file);
+
+        char root[] = "/tmp/yabai-test-XXXXXX";
+        TEST_CHECK(mkdtemp(root) != NULL, true);
+        snprintf(g_config_file, sizeof(g_config_file), "%s/yabairc", root);
+        TEST_CHECK(user_file_write(g_config_file, "old"), true);
+        TEST_CHECK(chmod(g_config_file, 0700), 0);
+
+        TEST_CHECK(config_file_remove_commands("old", "new"), true);
+
+        struct stat info;
+        NSString *copy = [@(g_config_file) stringByAppendingString:@".bak"];
+        TEST_CHECK(stat([copy UTF8String], &info) == 0 && (info.st_mode & 07777) == 0700, true);
+        TEST_CHECK([[NSString stringWithContentsOfFile:copy encoding:NSUTF8StringEncoding error:nil] isEqualToString:@"old"], true);
+        TEST_CHECK([config_file_read() isEqualToString:@"new"], true);
+
+        [[NSFileManager defaultManager] removeItemAtPath:@(root) error:nil];
+        snprintf(g_config_file, sizeof(g_config_file), "%s", old_config_file);
+    }
+});
+
+TEST_FUNC(config_file_new_text_has_no_config_commands,
+{
+    @autoreleasepool {
+        TEST_CHECK([config_file_new_text() hasPrefix:@"#!/usr/bin/env sh\n"], true);
+        TEST_CHECK([config_file_new_text() containsString:@"yabai -m config"], false);
     }
 });

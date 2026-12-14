@@ -1122,17 +1122,10 @@ static Settings *g_settings;
 - (void)configFile:(id)sender
 {
     (void) sender;
-    if (!config_file_exists() && !config_file_create([[self newConfigFileText] UTF8String])) return;
+    if (!config_file_exists() && !config_file_create()) return;
 
     config_file_open();
     event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
-}
-
-- (NSString *)newConfigFileText
-{
-    return [NSString stringWithFormat:@"#!/usr/bin/env sh\n\n"
-                                      @"# This script runs at the start, after Yabai applies config.toml. Use it for rules, signals and conditions.\n"
-                                      @"# The commands are in the documentation: %@/blob/staticpast/doc/yabai.asciidoc\n\n", APP_URL];
 }
 
 - (void)settingsFile:(id)sender

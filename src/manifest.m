@@ -71,6 +71,7 @@
 #include "native_tabs.h"
 #include "app_info.h"
 #include "toml.h"
+#include "user_file.h"
 #include "shell.h"
 #include "config_file.h"
 #include "menu_bar.h"

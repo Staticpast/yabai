@@ -25,7 +25,7 @@ enum config_file_option
 bool config_file_exists(void);
 NSString *config_file_display_path(void);
 NSString *config_file_read(void);
-bool config_file_create(const char *text);
+bool config_file_create(void);
 bool config_file_set_option(const char *space, const char *option, const char *value);
 bool config_file_remove_commands(const char *old_text, const char *new_text);
 void config_file_open(void);

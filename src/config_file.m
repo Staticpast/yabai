@@ -162,21 +162,11 @@ static char *config_file_text_without_simple_commands(const char *text, const ch
     return result;
 }
 
-//
-// NOTE: The path where yabai looks first for a file with this name. A new file goes there.
-//
-
-static bool config_file_new_path(const char *xdg_home, const char *home, const char *name, char *buffer, int size)
+static NSString *config_file_new_text(void)
 {
-    int length = 0;
-
-    if (xdg_home && *xdg_home) {
-        length = snprintf(buffer, size, "%s/yabai/%s", xdg_home, name);
-    } else if (home && *home) {
-        length = snprintf(buffer, size, "%s/.config/yabai/%s", home, name);
-    }
-
-    return length > 0 && length < size;
+    return [NSString stringWithFormat:@"#!/usr/bin/env sh\n\n"
+                                      @"# This script runs at the start, after Yabai applies config.toml. Use it for rules, signals and conditions.\n"
+                                      @"# The commands are in the documentation: %@/blob/staticpast/doc/yabai.asciidoc\n\n", APP_URL];
 }
 
 //
@@ -190,7 +180,7 @@ bool config_file_exists(void)
 
 NSString *config_file_display_path(void)
 {
-    return [[NSString stringWithUTF8String:g_config_file] stringByAbbreviatingWithTildeInPath];
+    return user_file_display_path(g_config_file);
 }
 
 NSString *config_file_read(void)
@@ -199,47 +189,12 @@ NSString *config_file_read(void)
     return [NSString stringWithContentsOfFile:[NSString stringWithUTF8String:g_config_file] encoding:NSUTF8StringEncoding error:nil];
 }
 
-//
-// NOTE: Replaces the file with a rename, so that the file is never incomplete. The file can be a link
-// into a repository. Change the target and keep the link. A new file needs its directory.
-//
-
-static bool config_file_write_to(const char *file, const char *text)
-{
-    char path[PATH_MAX];
-    char temp_path[PATH_MAX + 16];
-    struct stat info;
-    mode_t mode = 0644;
-
-    if (realpath(file, path)) {
-        if (stat(path, &info) == -1) return false;
-        mode = info.st_mode & 07777;
-    } else if (errno == ENOENT && lstat(file, &info) == -1) {
-        if (snprintf(path, sizeof(path), "%s", file) >= (int) sizeof(path)) return false;
-    } else {
-        // NOTE: For example a link without a target. A rename would replace the link.
-        return false;
-    }
-
-    snprintf(temp_path, sizeof(temp_path), "%s.XXXXXX", path);
-
-    int handle = mkstemp(temp_path);
-    if (handle == -1) return false;
-
-    size_t size = strlen(text);
-    bool success = write(handle, text, size) == (ssize_t) size && fchmod(handle, mode) == 0 && fsync(handle) == 0;
-    if (close(handle) == -1) success = false;
-    if (success) success = rename(temp_path, path) == 0;
-    if (!success) unlink(temp_path);
-    return success;
-}
-
 bool config_file_set_option(const char *space, const char *option, const char *value)
 {
     // NOTE: Read the file again, because the user can have it open in an editor.
     NSString *text = config_file_read();
     char *new_text = text ? config_file_text_with_option([text UTF8String], space, option, value) : NULL;
-    bool success = new_text && config_file_write_to(g_config_file, new_text);
+    bool success = new_text && user_file_write(g_config_file, new_text);
     free(new_text);
 
     if (!success) {
@@ -250,12 +205,12 @@ bool config_file_set_option(const char *space, const char *option, const char *v
     return success;
 }
 
-bool config_file_create(const char *text)
+bool config_file_create(void)
 {
     char path[sizeof(g_config_file)];
-    if (!config_file_new_path(getenv("XDG_CONFIG_HOME"), getenv("HOME"), "yabairc", path, sizeof(path))) return false;
+    if (!user_file_new_path(getenv("XDG_CONFIG_HOME"), getenv("HOME"), "yabairc", path, sizeof(path))) return false;
 
-    [[NSFileManager defaultManager] createDirectoryAtPath:[[NSString stringWithUTF8String:path] stringByDeletingLastPathComponent] withIntermediateDirectories:YES attributes:nil error:nil];
+    user_file_create_directory(path);
 
     // NOTE: "x" fails if the file exists, so this does not replace a config file.
     FILE *handle = fopen(path, "wx");
@@ -265,18 +220,22 @@ bool config_file_create(const char *text)
         return false;
     }
 
-    fputs(text, handle);
+    fputs([config_file_new_text() UTF8String], handle);
     fclose(handle);
     snprintf(g_config_file, sizeof(g_config_file), "%s", path);
     return true;
 }
 
 //
-// NOTE: Does not replace a file, because it can be a copy that the user made.
+// NOTE: Does not replace a file, because it can be a copy that the user made. The copy has the mode of the
+// config file, because the file can be private or executable.
 //
 
 static bool config_file_save_copy(const char *text)
 {
+    struct stat info;
+    if (stat(g_config_file, &info) == -1) return false;
+
     for (int i = 1; i < 10; ++i) {
         char path[sizeof(g_config_file) + 16];
         if (i == 1) snprintf(path, sizeof(path), "%s.bak", g_config_file);
@@ -286,7 +245,7 @@ static bool config_file_save_copy(const char *text)
         if (!handle && errno == EEXIST) continue;
         if (!handle) return false;
 
-        bool success = fputs(text, handle) != EOF;
+        bool success = fchmod(fileno(handle), info.st_mode & 07777) == 0 && fputs(text, handle) != EOF;
         if (fclose(handle) == EOF) success = false;
         return success;
     }
@@ -296,7 +255,7 @@ static bool config_file_save_copy(const char *text)
 
 bool config_file_remove_commands(const char *old_text, const char *new_text)
 {
-    bool success = config_file_save_copy(old_text) && config_file_write_to(g_config_file, new_text);
+    bool success = config_file_save_copy(old_text) && user_file_write(g_config_file, new_text);
     if (!success) {
         warn("yabai: could not change config file '%s'\n", g_config_file);
         notify("configuration", "could not change file '%s'", g_config_file);
