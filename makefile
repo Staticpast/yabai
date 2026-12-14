@@ -4,17 +4,14 @@ CLI_FLAGS      =
 BUILD_FLAGS    = -std=c11 -Wall -Wextra -g -O0 -fvisibility=hidden -mmacosx-version-min=27.0 -fno-objc-arc -arch x86_64 -arch arm64 -sectcreate __TEXT __info_plist $(INFO_PLIST)
 BUILD_PATH     = ./bin
 DOC_PATH       = ./doc
-SCRIPT_PATH    = ./scripts
 ASSET_PATH     = ./assets
-SMP_PATH       = ./examples
-ARCH_PATH      = ./archive
 OSAX_SRC       = ./src/osax/payload_bin.c ./src/osax/loader_bin.c
 YABAI_SRC      = ./src/manifest.m $(OSAX_SRC)
 OSAX_PATH      = ./src/osax
 INFO_PLIST     = $(ASSET_PATH)/Info.plist
 BINS           = $(BUILD_PATH)/yabai
 
-.PHONY: all asan tsan install man icon archive publish sign clean-build clean
+.PHONY: all asan tsan install man clean-build clean
 
 all: clean-build $(BINS)
 
@@ -37,25 +34,6 @@ $(OSAX_SRC): $(OSAX_PATH)/loader.m $(OSAX_PATH)/payload.m makefile
 
 man:
 	asciidoctor -b manpage $(DOC_PATH)/yabai.asciidoc -o $(DOC_PATH)/yabai.1
-
-icon:
-	python3 $(SCRIPT_PATH)/seticon.py $(ASSET_PATH)/icon/2x/icon-512px@2x.png $(BUILD_PATH)/yabai
-
-publish:
-	sed -i '' "60s/^VERSION=.*/VERSION=\"$(shell $(BUILD_PATH)/yabai --version | cut -d "v" -f 2)\"/" $(SCRIPT_PATH)/install.sh
-	sed -i '' "61s/^EXPECTED_HASH=.*/EXPECTED_HASH=\"$(shell shasum -a 256 $(BUILD_PATH)/$(shell $(BUILD_PATH)/yabai --version).tar.gz | cut -d " " -f 1)\"/" $(SCRIPT_PATH)/install.sh
-
-archive: man install sign icon
-	rm -rf $(ARCH_PATH)
-	mkdir -p $(ARCH_PATH)
-	cp -r $(BUILD_PATH) $(ARCH_PATH)/
-	cp -r $(DOC_PATH) $(ARCH_PATH)/
-	cp -r $(SMP_PATH) $(ARCH_PATH)/
-	tar -cvzf $(BUILD_PATH)/$(shell $(BUILD_PATH)/yabai --version).tar.gz $(ARCH_PATH)
-	rm -rf $(ARCH_PATH)
-
-sign:
-	codesign -fs "yabai-cert" $(BUILD_PATH)/yabai
 
 clean-build:
 	rm -rf $(BUILD_PATH)
