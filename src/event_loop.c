@@ -855,6 +855,9 @@ static EVENT_HANDLER(WINDOW_RESIZED)
         window_clear_flag(window, WINDOW_FULLSCREEN);
     }
 
+    // NOTE: Wait before the attributes are read. They can be wrong during the animation.
+    bool has_exited_fullscreen = was_fullscreen && !is_fullscreen && window_manager_wait_for_native_fullscreen_exit(window);
+
     if (was_fullscreen != is_fullscreen) {
         if (window_ax_can_move(window)) {
             window_set_flag(window, WINDOW_MOVABLE);
@@ -881,21 +884,14 @@ static EVENT_HANDLER(WINDOW_RESIZED)
     if (!was_fullscreen && is_fullscreen) {
         struct view *view = window_manager_find_managed_window(&g_window_manager, window);
         if (view) {
+            view_save_window_slot(view, window);
             space_manager_untile_window(view, window);
             window_manager_remove_managed_window(&g_window_manager, window->id);
             window_manager_purify_window(&g_window_manager, window);
         }
     } else if (was_fullscreen && !is_fullscreen) {
-        window_manager_wait_for_native_fullscreen_transition();
-
-        //
-        // NOTE: The wait can time out while the window is still on its fullscreen space.
-        // Do not tile it there. The space is validated again when it becomes active.
-        //
-
-        uint64_t sid = window_space(window->id);
-        if (space_is_user(sid) && window_manager_should_manage_window(window) && !window_manager_find_managed_window(&g_window_manager, window)) {
-            struct view *view = space_manager_tile_window_on_space(&g_space_manager, window, sid);
+        if (has_exited_fullscreen && window_manager_should_manage_window(window) && !window_manager_find_managed_window(&g_window_manager, window)) {
+            struct view *view = space_manager_tile_window_on_space(&g_space_manager, window, window_space(window->id));
             window_manager_add_managed_window(&g_window_manager, window, view);
         }
     } else if (!was_fullscreen == !is_fullscreen) {

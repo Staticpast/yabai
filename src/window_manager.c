@@ -2349,6 +2349,34 @@ void window_manager_wait_for_native_fullscreen_transition(void)
     }
 }
 
+//
+// NOTE: macOS shows the window a short time after its space becomes active. If the window is tiled
+// before that, the order-out event that is still in the queue removes the tile again. Return false if
+// the window is not ready after half a second. SLS_WINDOW_ORDERED or SPACE_CHANGED tiles it later.
+//
+
+bool window_manager_wait_for_native_fullscreen_exit(struct window *window)
+{
+    window_manager_wait_for_native_fullscreen_transition();
+
+    for (int attempts = 25; attempts > 0; --attempts) {
+        if (!__sync_bool_compare_and_swap(&window->id_ptr, &window->id, &window->id)) return false;
+
+        uint64_t sid = window_space(window->id);
+        if (sid && space_is_user(sid)) {
+            if (!space_is_visible(sid)) return true;
+
+            uint8_t ordered_in = 0;
+            SLSWindowIsOrderedIn(g_connection, window->id, &ordered_in);
+            if (ordered_in) return true;
+        }
+
+        usleep(20000);
+    }
+
+    return false;
+}
+
 void window_manager_toggle_window_native_fullscreen(struct window *window)
 {
     TIME_FUNCTION;
@@ -2624,6 +2652,9 @@ static void window_manager_validate_windows_on_space(struct window_manager *wm, 
             // making sure that each window is only moved and resized a single time, when the final layout has been computed.
             // This is necessary to make sure that we do not call the AX API for each modification to the tree.
             //
+
+            // NOTE: The window can leave the space before WINDOW_RESIZED reports that it is in native fullscreen.
+            if (window_is_fullscreen(window)) view_save_window_slot(view, window);
 
             view_remove_window_node(view, window);
             window_manager_adjust_layer(window, LAYER_NORMAL);
