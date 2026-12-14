@@ -18,6 +18,7 @@ enum setting
     SETTING_RIGHT_PADDING,
     SETTING_CENTERED,
     SETTING_COLUMN_WIDTH,
+    SETTING_CENTERED_HEIGHT,
     SETTING_PLACEMENT,
     SETTING_INSERTION_POINT,
     SETTING_SPLIT_TYPE,
@@ -51,22 +52,19 @@ enum settings_action
     SETTINGS_ACTION_APPLY_SAVED,
     SETTINGS_ACTION_LOAD,
     SETTINGS_ACTION_CHANGE,
-    SETTINGS_ACTION_TOGGLE_NEVER_TILE
+    SETTINGS_ACTION_SET_APP,
+    SETTINGS_ACTION_SET_SPACE,
+    SETTINGS_ACTION_RESET_SPACE
 };
 
 #define SETTINGS_MAX_VALUE 128
 
-struct settings_change
-{
-    enum setting setting;
-    char value[SETTINGS_MAX_VALUE];
-};
-
 // Main thread.
 void settings_begin(void);
 void settings_show(void);
+void settings_bring_to_front(void);
 void settings_show_at_first_start(void);
-bool settings_has_config_file(void);
+void settings_window_load(NSDictionary *values, uint32_t locked, uint32_t locked_for_spaces, NSDictionary *apps, NSArray *spaces);
 
 // Event loop thread.
 void settings_message_received(const char *message);

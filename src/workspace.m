@@ -86,6 +86,9 @@ void workspace_application_unobserve(void *ws_context, struct process *process)
 
 bool workspace_application_is_observable(struct process *process)
 {
+    // NOTE: yabai can be in the Dock. It must not manage its own settings window.
+    if (process->pid == getpid()) return false;
+
     NSRunningApplication *application = __atomic_load_n(&process->ns_application, __ATOMIC_RELAXED);
     if (application) {
         process->policy = [application activationPolicy];

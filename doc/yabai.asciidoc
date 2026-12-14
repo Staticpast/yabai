@@ -182,10 +182,14 @@ Global Settings
 *centered_layout* ['<BOOL_SEL>']::
     Center the layout on the display and leave space at the sides. Disabled by default. +
     The layout is as wide as its columns, up to the width of the display. The number of columns is the number of windows that are side by side. All columns have the same width when a window opens or closes. +
-    This has no effect on a display that is less than 1.5 times as wide as one column. To center the layout there, use the command *space --toggle centered*.
+    This has no effect on a display that is less than 1.4 times as wide as one column. To center the layout there, use the command *space --toggle centered*.
 
 *centered_column_width* ['[+|-]<integer number>']::
     The width of one column of a centered layout. The default is 1400. With a sign, the value changes the current width.
+
+*centered_height* ['<FLOAT_SEL>']::
+    The height of a centered layout as a part of the height of the display, from 0.3 to 1.0. The default is 0.85. +
+    A layout that is as wide as the display uses the full height.
 
 *menu_bar_icon* ['<BOOL_SEL>']::
     Show a menu bar item with the layout of the active space. Enabled by default. +

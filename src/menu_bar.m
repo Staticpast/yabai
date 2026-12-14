@@ -1,7 +1,6 @@
 extern struct event_loop g_event_loop;
 extern struct space_manager g_space_manager;
 extern struct window_manager g_window_manager;
-extern char g_config_file[4096];
 
 //
 // NOTE: Functions without AppKit or window server calls. The tests use them.
@@ -53,61 +52,11 @@ static bool menu_bar_event_can_change_state(enum event_type type)
     case WINDOW_MINIMIZED:
     case WINDOW_DEMINIMIZED:
     case DAEMON_MESSAGE:
+    case RUN_COMMAND:
     case SETTINGS_ACTION:
     case MENU_BAR_ACTION: return true;
     default:              return false;
     }
-}
-
-//
-// NOTE: The path where get_config_file looks first.
-//
-
-static bool menu_bar_new_config_path(const char *xdg_home, const char *home, char *buffer, int size)
-{
-    int length = 0;
-
-    if (xdg_home && *xdg_home) {
-        length = snprintf(buffer, size, "%s/yabai/yabairc", xdg_home);
-    } else if (home && *home) {
-        length = snprintf(buffer, size, "%s/.config/yabai/yabairc", home);
-    }
-
-    return length > 0 && length < size;
-}
-
-//
-// NOTE: An extended regular expression that matches only this name.
-//
-
-static bool menu_bar_app_pattern(const char *app, char *buffer, int size)
-{
-    int length = 0;
-    if (size < 3) return false;
-
-    buffer[length++] = '^';
-    for (; *app; ++app) {
-        if (length + 4 > size) return false;
-        if (strchr("\\^$.[]|()*+?{}", *app)) buffer[length++] = '\\';
-        buffer[length++] = *app;
-    }
-
-    buffer[length++] = '$';
-    buffer[length] = '\0';
-    return true;
-}
-
-//
-// NOTE: The apps that the user selects with "Never Tile". They are in the preferences of yabai,
-// because the config file belongs to the user. Each app has a rule with its own label.
-//
-
-#define MENU_BAR_NEVER_TILE_KEY @"NeverTileApps"
-
-static NSArray *menu_bar_never_tile_apps(void)
-{
-    NSArray *apps = [[NSUserDefaults standardUserDefaults] stringArrayForKey:MENU_BAR_NEVER_TILE_KEY];
-    return apps ? apps : @[];
 }
 
 //
@@ -120,6 +69,7 @@ static NSArray *menu_bar_never_tile_apps(void)
     NSStatusItem *item;
     struct menu_bar_state state;
     enum menu_bar_problem problem;
+    uint64_t layout_sid;
     bool is_service;
     bool is_enabled;
     bool is_ready;
@@ -159,14 +109,6 @@ static NSImage *menu_bar_image_with_dot(NSImage *symbol, NSString *description)
     return image;
 }
 
-static void menu_bar_open_file(const char *path)
-{
-    // NOTE: -t opens a text editor. Without it, macOS can run an executable file in Terminal.
-    pid_t pid;
-    char *const args[] = { "/usr/bin/open", "-t", (char *) path, NULL };
-    posix_spawn(&pid, args[0], NULL, NULL, args, NULL);
-}
-
 @implementation MenuBar
 - (void)refresh
 {
@@ -188,30 +130,27 @@ static void menu_bar_open_file(const char *path)
 
         item = [[[NSStatusBar systemStatusBar] statusItemWithLength:NSSquareStatusItemLength] retain];
         [item setMenu:menu];
+        [[item button] setToolTip:APP_NAME];
     }
 
-    NSString *symbol = @"macwindow";
-    NSString *description = @"yabai";
     enum menu_bar_kind kind = menu_bar_space_for_display(&state, 0).kind;
+    NSString *description = @"Yabai";
+    NSImage *image;
+
+    switch (kind) {
+    case MENU_BAR_KIND_BSP:        description = @"Yabai: tiled";            break;
+    case MENU_BAR_KIND_STACK:      description = @"Yabai: stacked";          break;
+    case MENU_BAR_KIND_FLOAT:      description = @"Yabai: floating";         break;
+    case MENU_BAR_KIND_FULLSCREEN: description = @"Yabai: fullscreen space"; break;
+    case MENU_BAR_KIND_UNKNOWN:    break;
+    }
 
     if (problem != MENU_BAR_PROBLEM_NONE) {
-        symbol = @"exclamationmark.triangle";
-        description = @"yabai: needs action";
-    } else if (kind == MENU_BAR_KIND_BSP) {
-        symbol = @"rectangle.split.2x1";
-        description = @"yabai: tiled";
-    } else if (kind == MENU_BAR_KIND_STACK) {
-        symbol = @"square.stack";
-        description = @"yabai: stacked";
-    } else if (kind == MENU_BAR_KIND_FLOAT) {
-        symbol = @"macwindow.on.rectangle";
-        description = @"yabai: floating";
-    } else if (kind == MENU_BAR_KIND_FULLSCREEN) {
-        symbol = @"rectangle.inset.filled";
-        description = @"yabai: fullscreen space";
+        image = menu_bar_image(@"exclamationmark.triangle", @"Yabai: needs action");
+    } else {
+        image = layout_icon(kind, description);
     }
 
-    NSImage *image = menu_bar_image(symbol, description);
     if (problem == MENU_BAR_PROBLEM_NONE && updates_available_version()) {
         image = menu_bar_image_with_dot(image, [description stringByAppendingString:@", update available"]);
     }
@@ -239,29 +178,20 @@ static void menu_bar_open_file(const char *path)
     [menu_item setAccessibilityLabel:[[menu_item title] stringByAppendingString:@", selected"]];
 }
 
-- (void)addSpaceAction:(enum menu_bar_action)action title:(NSString *)title symbol:(NSString *)symbol space:(struct menu_bar_space)space checked:(bool)checked enabled:(bool)enabled to:(NSMenu *)menu
+- (void)addSpaceAction:(enum menu_bar_action)action title:(NSString *)title space:(struct menu_bar_space)space checked:(bool)checked to:(NSMenu *)menu
 {
     NSMenuItem *menu_item = [self add:title action:@selector(runSpaceAction:) to:menu];
     [menu_item setTag:action];
-
-    // NOTE: macOS hides the images of menu items. Show the layouts, because they explain the menu bar item.
-    if (symbol) {
-        [menu_item setImage:menu_bar_image(symbol, nil)];
-        [menu_item setPreferredImageVisibility:NSMenuItemImageVisibilityVisible];
-    }
-
     [menu_item setRepresentedObject:@(space.sid)];
     if (checked) [self addTickTo:menu_item];
-    [menu_item setEnabled:enabled];
 }
 
-- (void)addWindowAction:(enum menu_bar_action)action title:(NSString *)title checked:(bool)checked enabled:(bool)enabled to:(NSMenu *)menu
+- (void)addWindowAction:(enum menu_bar_action)action title:(NSString *)title checked:(bool)checked to:(NSMenu *)menu
 {
     NSMenuItem *menu_item = [self add:title action:@selector(runWindowAction:) to:menu];
     [menu_item setTag:action];
     [menu_item setRepresentedObject:@(state.window.wid)];
     if (checked) [self addTickTo:menu_item];
-    [menu_item setEnabled:enabled];
 }
 
 - (struct menu_bar_space)clickedSpace
@@ -291,7 +221,7 @@ static void menu_bar_open_file(const char *path)
     if (current == MENU_BAR_PROBLEM_NONE && !AXIsProcessTrusted()) current = MENU_BAR_PROBLEM_ACCESSIBILITY;
 
     if (current == MENU_BAR_PROBLEM_ACCESSIBILITY) {
-        [menu addItem:[NSMenuItem sectionHeaderWithTitle:@"yabai Needs Your Permission"]];
+        [menu addItem:[NSMenuItem sectionHeaderWithTitle:@"Yabai Needs Your Permission"]];
         [self add:@"Open Accessibility Settings…" action:@selector(openAccessibilitySettings:) to:menu];
     } else if (current == MENU_BAR_PROBLEM_SEPARATE_SPACES) {
         [menu addItem:[NSMenuItem sectionHeaderWithTitle:@"Turn On “Displays have separate Spaces”, Then Log Out"]];
@@ -312,39 +242,73 @@ static void menu_bar_open_file(const char *path)
 
     if (problem == MENU_BAR_PROBLEM_NONE) {
         [self add:@"Settings…" action:@selector(openSettings:) to:menu];
-        if (settings_has_config_file()) [self add:@"Edit Config" action:@selector(openConfig:) to:menu];
 
         if (is_service) {
             NSMenuItem *reload = [self add:@"Reload Config" action:@selector(restart:) to:menu];
-            [reload setToolTip:@"Restarts yabai. Window sizes that you changed by hand are lost."];
+            [reload setToolTip:@"Restarts Yabai. Window sizes that you changed by hand are lost."];
         }
     }
 
     [self addHelpTo:menu];
     [menu addItem:[NSMenuItem separatorItem]];
 
-    NSMenuItem *quit = [self add:@"Quit yabai" action:@selector(quit:) to:menu];
-    if (is_service) [quit setSubtitle:@"Starts again at login"];
+    [self add:@"About Yabai" action:@selector(showAbout:) to:menu];
+    NSMenuItem *quit = [self add:@"Quit Yabai" action:@selector(quit:) to:menu];
+    if (is_service) [quit setToolTip:@"Yabai starts again at the next login"];
 }
 
 - (void)addSpaceItemsTo:(NSMenu *)menu
 {
     struct menu_bar_space space = [self clickedSpace];
-    bool is_fullscreen = space.kind == MENU_BAR_KIND_FULLSCREEN;
     bool is_user = space.kind == MENU_BAR_KIND_BSP || space.kind == MENU_BAR_KIND_STACK || space.kind == MENU_BAR_KIND_FLOAT;
 
-    [menu addItem:[NSMenuItem sectionHeaderWithTitle:is_fullscreen ? @"Layout (Not in Fullscreen)" : @"Layout"]];
-    [self addSpaceAction:MENU_BAR_ACTION_LAYOUT_BSP   title:@"Tiled"    symbol:@"rectangle.split.2x1"    space:space checked:space.kind == MENU_BAR_KIND_BSP   enabled:is_user to:menu];
-    [self addSpaceAction:MENU_BAR_ACTION_LAYOUT_STACK title:@"Stacked"  symbol:@"square.stack"           space:space checked:space.kind == MENU_BAR_KIND_STACK enabled:is_user to:menu];
-    [self addSpaceAction:MENU_BAR_ACTION_LAYOUT_FLOAT title:@"Floating" symbol:@"macwindow.on.rectangle" space:space checked:space.kind == MENU_BAR_KIND_FLOAT enabled:is_user to:menu];
+    [self addLayoutTilesTo:menu space:space enabled:is_user];
 
-    [menu addItem:[NSMenuItem sectionHeaderWithTitle:@"Windows"]];
-    [self addSpaceAction:MENU_BAR_ACTION_BALANCE title:@"Balance Sizes" symbol:nil space:space checked:false enabled:space.kind == MENU_BAR_KIND_BSP to:menu];
-    [self addSpaceAction:MENU_BAR_ACTION_TOGGLE_CENTERED title:@"Center Windows" symbol:nil space:space checked:space.is_centered enabled:space.kind == MENU_BAR_KIND_BSP || space.kind == MENU_BAR_KIND_STACK to:menu];
+    if (space.kind == MENU_BAR_KIND_BSP || space.kind == MENU_BAR_KIND_STACK) {
+        [self addSpaceAction:MENU_BAR_ACTION_TOGGLE_CENTERED title:@"Center Windows" space:space checked:space.is_centered to:menu];
+    }
+
+    if (space.kind == MENU_BAR_KIND_BSP) {
+        [self addSpaceAction:MENU_BAR_ACTION_BALANCE title:@"Balance Sizes" space:space checked:false to:menu];
+    }
+}
+
+- (void)addLayoutTilesTo:(NSMenu *)menu space:(struct menu_bar_space)space enabled:(bool)enabled
+{
+    static const enum menu_bar_kind kinds[LAYOUT_COUNT] = { MENU_BAR_KIND_BSP, MENU_BAR_KIND_STACK, MENU_BAR_KIND_FLOAT };
+    layout_sid = space.sid;
+
+    NSMutableArray *tiles = [NSMutableArray array];
+    for (int i = 0; i < LAYOUT_COUNT; ++i) {
+        LayoutTile *tile = layout_tile(i, 0.6, self, @selector(layoutSelected:));
+        tile->gap = 10;
+        tile->padding = 10;
+        tile->height_percent = 85;
+        tile->is_centered = space.is_centered;
+        [tile setState:space.kind == kinds[i] ? NSControlStateValueOn : NSControlStateValueOff];
+        [tile setEnabled:enabled];
+        [tiles addObject:tile];
+    }
+
+    NSStackView *row = [NSStackView stackViewWithViews:tiles];
+    [row setSpacing:6];
+    [row setEdgeInsets:NSEdgeInsetsMake(4, 12, 6, 12)];
+    [row setFrameSize:[row fittingSize]];
+
+    NSMenuItem *menu_item = [[[NSMenuItem alloc] init] autorelease];
+    [menu_item setView:row];
+    [menu addItem:menu_item];
+}
+
+- (void)layoutSelected:(LayoutTile *)sender
+{
+    static const enum menu_bar_action actions[LAYOUT_COUNT] = { MENU_BAR_ACTION_LAYOUT_BSP, MENU_BAR_ACTION_LAYOUT_STACK, MENU_BAR_ACTION_LAYOUT_FLOAT };
+    event_loop_post(&g_event_loop, MENU_BAR_ACTION, (void *)(uintptr_t) layout_sid, actions[[sender tag]]);
+    [[item menu] cancelTracking];
 }
 
 //
-// NOTE: These items are always in the menu, so that it does not change size. They act on the focused window.
+// NOTE: The items act on the focused window. They are in the menu only if they have an effect.
 //
 
 - (void)addWindowItemsTo:(NSMenu *)menu
@@ -352,13 +316,13 @@ static void menu_bar_open_file(const char *path)
     NSString *app = state.window.app[0] ? [NSString stringWithUTF8String:state.window.app] : nil;
     enum menu_bar_kind kind = menu_bar_space_for_display(&state, 0).kind;
     bool has_tiles = kind == MENU_BAR_KIND_BSP || kind == MENU_BAR_KIND_STACK;
+    if (!app || !has_tiles) return;
 
-    [self addWindowAction:MENU_BAR_ACTION_TOGGLE_FLOAT
-                    title:state.window.is_floating ? @"Tile This Window" : @"Float This Window"
-                  checked:false enabled:has_tiles && state.window.can_tile to:menu];
-    [self addWindowAction:MENU_BAR_ACTION_TOGGLE_NEVER_TILE
-                    title:[NSString stringWithFormat:@"Never Tile %@", app ? app : @"This App"]
-                  checked:state.window.is_never_tiled enabled:app != nil to:menu];
+    [menu addItem:[NSMenuItem sectionHeaderWithTitle:app]];
+    if (state.window.can_tile && !state.window.is_never_tiled) {
+        [self addWindowAction:MENU_BAR_ACTION_TOGGLE_FLOAT title:state.window.is_floating ? @"Tile This Window" : @"Float This Window" checked:false to:menu];
+    }
+    [self addWindowAction:MENU_BAR_ACTION_TOGGLE_NEVER_TILE title:@"Never Tile This App" checked:state.window.is_never_tiled to:menu];
 }
 
 - (void)addHelpTo:(NSMenu *)menu
@@ -366,11 +330,10 @@ static void menu_bar_open_file(const char *path)
     NSMenu *help = [[[NSMenu alloc] init] autorelease];
     [help setAutoenablesItems:NO];
 
-    NSString *version = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-    [help addItem:[NSMenuItem sectionHeaderWithTitle:version ? [@"yabai " stringByAppendingString:version] : @"yabai"]];
+    NSString *version = app_version();
     if (version) [self add:@"Check for Updates…" action:@selector(checkForUpdates:) to:help];
     [self add:@"Documentation" action:@selector(openDocumentation:) to:help];
-    [[self add:@"Report a Problem…" action:@selector(reportProblem:) to:help] setSubtitle:@"Opens GitHub and copies the log"];
+    [[self add:@"Report a Problem…" action:@selector(reportProblem:) to:help] setToolTip:@"Opens GitHub and copies the log"];
 
     NSMenuItem *help_item = [self add:@"Help" action:NULL to:menu];
     [help_item setEnabled:YES];
@@ -408,13 +371,13 @@ static void menu_bar_open_file(const char *path)
 - (void)openAccessibilitySettings:(id)sender
 {
     (void) sender;
-    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"]];
+    app_open_url(@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
 }
 
 - (void)openSpacesSettings:(id)sender
 {
     (void) sender;
-    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.Desktop-Settings.extension"]];
+    app_open_url(@"x-apple.systempreferences:com.apple.Desktop-Settings.extension");
 }
 
 - (void)openUpdate:(id)sender
@@ -429,16 +392,16 @@ static void menu_bar_open_file(const char *path)
     updates_check_now();
 }
 
+- (void)showAbout:(id)sender
+{
+    (void) sender;
+    about_show();
+}
+
 - (void)openDocumentation:(id)sender
 {
     (void) sender;
-    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://github.com/Staticpast/yabai#readme"]];
-}
-
-- (void)openConfig:(id)sender
-{
-    (void) sender;
-    menu_bar_open_file(g_config_file);
+    app_open_url(APP_URL @"#readme");
 }
 
 - (void)openSettings:(id)sender
@@ -471,7 +434,7 @@ static void menu_bar_open_file(const char *path)
     if (problem == MENU_BAR_PROBLEM_NONE) {
         event_loop_post(&g_event_loop, MENU_BAR_ACTION, NULL, MENU_BAR_ACTION_REPORT);
     } else {
-        [self reportProblemWithWindows:@"yabai did not start."];
+        [self reportProblemWithWindows:@"Yabai did not start."];
     }
 }
 
@@ -500,17 +463,17 @@ static void menu_bar_open_file(const char *path)
     case MENU_BAR_KIND_UNKNOWN:    break;
     }
 
-    NSString *version = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+    NSString *version = app_version();
     NSString *body = [NSString stringWithFormat:@"### What happened?\n\n\n### What did you expect?\n\n\n### Details\n\n"
-                                                 "- yabai: %@\n- macOS: %@\n- Displays: %@\n- Layout: %@\n- Accessibility permission: %@\n\n"
-                                                 "### Windows and log\n\n<!-- yabai copied a list of your windows and its log. Paste here, and remove what you do not want to share. -->\n",
+                                                 "- Yabai: %@\n- macOS: %@\n- Displays: %@\n- Layout: %@\n- Accessibility permission: %@\n\n"
+                                                 "### Windows and log\n\n<!-- Yabai copied a list of your windows and its log. Paste here, and remove what you do not want to share. -->\n",
                                                 version ? version : @"unknown",
                                                 [[NSProcessInfo processInfo] operatingSystemVersionString],
                                                 [displays componentsJoinedByString:@", "],
                                                 layout,
                                                 AXIsProcessTrusted() ? @"yes" : @"no"];
 
-    NSURLComponents *url = [NSURLComponents componentsWithString:@"https://github.com/Staticpast/yabai/issues/new"];
+    NSURLComponents *url = [NSURLComponents componentsWithString:APP_URL @"/issues/new"];
     [url setQueryItems:@[[NSURLQueryItem queryItemWithName:@"body" value:body]]];
     [[NSWorkspace sharedWorkspace] openURL:[url URL]];
 }
@@ -531,7 +494,56 @@ static void menu_bar_open_file(const char *path)
     (void) sender;
     _exit(EXIT_SUCCESS);
 }
+
+//
+// NOTE: The Dock has its own Quit.
+//
+
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)application
+{
+    [self quit:application];
+    return NSTerminateNow;
+}
 @end
+
+//
+// NOTE: The app has no main menu without the Dock, but Command-W and Command-Q need one.
+//
+
+static void menu_bar_create_main_menu(void)
+{
+    NSMenu *main_menu = [[[NSMenu alloc] init] autorelease];
+
+    NSMenu *app_menu = [[[NSMenu alloc] initWithTitle:APP_NAME] autorelease];
+    [[app_menu addItemWithTitle:@"About Yabai" action:@selector(showAbout:) keyEquivalent:@""] setTarget:g_menu_bar];
+    [app_menu addItem:[NSMenuItem separatorItem]];
+    [[app_menu addItemWithTitle:@"Settings…" action:@selector(openSettings:) keyEquivalent:@","] setTarget:g_menu_bar];
+    [app_menu addItem:[NSMenuItem separatorItem]];
+    [[app_menu addItemWithTitle:@"Quit Yabai" action:@selector(quit:) keyEquivalent:@"q"] setTarget:g_menu_bar];
+    [[main_menu addItemWithTitle:APP_NAME action:NULL keyEquivalent:@""] setSubmenu:app_menu];
+
+    NSMenu *window_menu = [[[NSMenu alloc] initWithTitle:@"Window"] autorelease];
+    [window_menu addItemWithTitle:@"Close" action:@selector(performClose:) keyEquivalent:@"w"];
+    [[main_menu addItemWithTitle:@"Window" action:NULL keyEquivalent:@""] setSubmenu:window_menu];
+
+    [NSApp setMainMenu:main_menu];
+}
+
+#define MENU_BAR_DOCK_KEY @"ShowInDock"
+
+bool menu_bar_is_in_dock(void)
+{
+    return [[NSUserDefaults standardUserDefaults] boolForKey:MENU_BAR_DOCK_KEY];
+}
+
+void menu_bar_set_in_dock(bool in_dock)
+{
+    [[NSUserDefaults standardUserDefaults] setBool:in_dock forKey:MENU_BAR_DOCK_KEY];
+    [NSApp setActivationPolicy:in_dock ? NSApplicationActivationPolicyRegular : NSApplicationActivationPolicyAccessory];
+
+    // NOTE: macOS hides the windows of an app that leaves the Dock.
+    settings_bring_to_front();
+}
 
 static void menu_bar_init(void)
 {
@@ -541,6 +553,7 @@ static void menu_bar_init(void)
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
     g_menu_bar = [[MenuBar alloc] init];
     [NSApp setDelegate:g_menu_bar];
+    menu_bar_create_main_menu();
     g_menu_bar->is_enabled = true;
 }
 
@@ -585,6 +598,8 @@ void menu_bar_begin(bool is_service)
     menu_bar_init();
     g_menu_bar->is_service = is_service;
     menu_bar_show_problem(MENU_BAR_PROBLEM_NONE);
+    shortcuts_begin();
+    if (menu_bar_is_in_dock()) [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
 
     // NOTE: The config file can turn the item off. Give it time to run, so that the item does not flash.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1.0f * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
@@ -628,9 +643,15 @@ static struct menu_bar_window menu_bar_focused_window(void)
 
     struct window *window = window_manager_find_window(&g_window_manager, g_window_manager.focused_window_id);
 
-    // NOTE: yabai does not know the focused window until the first focus event after some changes of the front app.
-    if (!window) window = window_manager_focused_window(&g_window_manager);
+    // NOTE: The front app can have no window that yabai knows, for example the settings window. Use the window
+    // before it. Do not ask the front app, because this runs after many events and a busy app answers late.
+    static uint32_t last_wid;
+    if (!window) {
+        window = window_manager_find_window(&g_window_manager, last_wid);
+        if (window && window_space(window->id) != space_manager_active_space()) window = NULL;
+    }
     if (!window || !window->application->name) return result;
+    last_wid = window->id;
 
     result.wid = window->id;
     result.can_tile = window_is_standard(window) && window_level_is_standard(window) && window_can_move(window);
@@ -640,7 +661,7 @@ static struct menu_bar_window menu_bar_focused_window(void)
     if (strlen(window->application->name) < sizeof(result.app)) {
         snprintf(result.app, sizeof(result.app), "%s", window->application->name);
         NSString *app = [NSString stringWithUTF8String:result.app];
-        result.is_never_tiled = app && [menu_bar_never_tile_apps() containsObject:app];
+        result.is_never_tiled = app && app_rules_is_never_tiled(app);
     }
 
     return result;
@@ -732,88 +753,12 @@ static void menu_bar_report(void)
     });
 }
 
-static bool menu_bar_never_tile_label(const char *app, char *buffer, int size)
-{
-    int length = snprintf(buffer, size, "menu-bar:%s", app);
-    return length > 0 && length < size;
-}
-
-static void menu_bar_add_never_tile_rule(const char *app)
-{
-    char label[MAXLEN];
-    char pattern[MAXLEN];
-    if (!menu_bar_never_tile_label(app, label, sizeof(label))) return;
-    if (!menu_bar_app_pattern(app, pattern, sizeof(pattern)))  return;
-
-    struct rule rule = {0};
-    if (regcomp(&rule.app_regex, pattern, REG_EXTENDED) != 0) return;
-
-    rule_set_flag(&rule, RULE_APP_VALID);
-    rule.label = string_copy(label);
-    rule.app = string_copy(pattern);
-    rule.effects.manage = RULE_PROP_OFF;
-
-    rule_add(&rule);
-    rule_reapply_by_label(label);
-}
-
-static void menu_bar_remove_never_tile_rule(const char *app)
-{
-    char label[MAXLEN];
-    if (!menu_bar_never_tile_label(app, label, sizeof(label))) return;
-    rule_remove_by_label(label);
-
-    table_for (struct window *window, g_window_manager.window, {
-        if (window->is_root && string_equals(window->application->name, app)) {
-            if (window_is_standard(window) && window_level_is_standard(window) && window_can_move(window)) {
-                window_clear_flag(window, WINDOW_FLOAT);
-
-                // NOTE: A rule of the config file can also keep the app out of the layout.
-                window_manager_apply_manage_rules_to_window(&g_space_manager, &g_window_manager, window, window_title_ts(window), window_role_ts(window), window_subrole_ts(window), false);
-            }
-        }
-    })
-
-    // NOTE: A space that is not visible tiles its windows when the user opens it.
-    int count;
-    uint32_t *display_list = display_manager_active_display_list(&count);
-    for (int i = 0; display_list && i < count; ++i) {
-        uint64_t sid = display_space_id(display_list[i]);
-        if (sid && space_is_user(sid)) window_manager_validate_and_check_for_windows_on_space(&g_space_manager, &g_window_manager, sid);
-    }
-}
-
-static void menu_bar_toggle_never_tile(const char *name)
-{
-    NSString *app = [NSString stringWithUTF8String:name];
-    if (!app) return;
-
-    NSMutableArray *apps = [[menu_bar_never_tile_apps() mutableCopy] autorelease];
-    bool is_never_tiled = [apps containsObject:app];
-
-    if (is_never_tiled) {
-        [apps removeObject:app];
-    } else {
-        [apps addObject:app];
-    }
-    [[NSUserDefaults standardUserDefaults] setObject:apps forKey:MENU_BAR_NEVER_TILE_KEY];
-
-    if (is_never_tiled) {
-        menu_bar_remove_never_tile_rule(name);
-    } else {
-        menu_bar_add_never_tile_rule(name);
-    }
-}
-
 static EVENT_HANDLER(MENU_BAR_ACTION)
 {
     debug("%s: %d\n", __FUNCTION__, param1);
     g_menu_bar_started = true;
 
-    if (param1 == MENU_BAR_ACTION_BEGIN) {
-        for (NSString *app in menu_bar_never_tile_apps()) menu_bar_add_never_tile_rule([app UTF8String]);
-        return;
-    }
+    if (param1 == MENU_BAR_ACTION_BEGIN) return;
 
     if (param1 == MENU_BAR_ACTION_REPORT) {
         menu_bar_report();
@@ -827,7 +772,8 @@ static EVENT_HANDLER(MENU_BAR_ACTION)
         if (param1 == MENU_BAR_ACTION_TOGGLE_FLOAT) {
             window_manager_make_window_floating(&g_space_manager, &g_window_manager, window, !window_check_flag(window, WINDOW_FLOAT), false);
         } else {
-            menu_bar_toggle_never_tile(window->application->name);
+            NSString *app = [NSString stringWithUTF8String:window->application->name];
+            if (app) app_rules_toggle_never_tile(app);
         }
         return;
     }

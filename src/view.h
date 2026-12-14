@@ -207,6 +207,7 @@ enum view_flag
     VIEW_IS_VALID       = 0x200,
     VIEW_IS_DIRTY       = 0x400,
     VIEW_SPLIT_TYPE     = 0x800,
+    VIEW_CENTERED       = 0x1000,
 };
 
 struct view

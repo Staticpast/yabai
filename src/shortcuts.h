@@ -1,0 +1,37 @@
+#ifndef SHORTCUTS_H
+#define SHORTCUTS_H
+
+//
+// NOTE: Keyboard shortcuts for the most common commands. There are no shortcuts until the user
+// selects them, because many users have skhd. All functions run on the main thread.
+//
+
+struct shortcut
+{
+    uint16_t key;
+    uint32_t modifiers;
+};
+
+struct shortcut_command
+{
+    const char *name;
+    const char *group;
+    const char *title;
+    const char *arguments[5];
+    struct shortcut suggestion;
+};
+
+void shortcuts_begin(void);
+void shortcuts_pause(bool is_paused);
+
+bool shortcuts_is_skhd_running(void);
+NSString *shortcuts_skhd_file(void);
+
+int shortcuts_count(void);
+bool shortcuts_get(int index, struct shortcut *shortcut);
+void shortcuts_set(int index, struct shortcut *shortcut);
+void shortcuts_use_suggestions(void);
+void shortcuts_clear(void);
+NSString *shortcuts_description(struct shortcut *shortcut);
+
+#endif

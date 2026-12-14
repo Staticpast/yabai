@@ -32,6 +32,7 @@ extern bool g_verbose;
 #define COMMAND_CONFIG_MENU_BAR_ICON         "menu_bar_icon"
 #define COMMAND_CONFIG_CENTERED_LAYOUT       "centered_layout"
 #define COMMAND_CONFIG_CENTERED_COLUMN_WIDTH "centered_column_width"
+#define COMMAND_CONFIG_CENTERED_HEIGHT       "centered_height"
 #define COMMAND_CONFIG_OPACITY               "window_opacity"
 #define COMMAND_CONFIG_OPACITY_DURATION      "window_opacity_duration"
 #define COMMAND_CONFIG_ANIMATION_DURATION    "window_animation_duration"
@@ -1307,6 +1308,15 @@ static void handle_domain_config(FILE *rsp, struct token domain, char *message)
                 space_manager_set_centered_column_width(&g_space_manager, width);
             } else {
                 daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.length, value.text, command.length, command.text, domain.length, domain.text);
+            }
+        } else if (token_equals(command, COMMAND_CONFIG_CENTERED_HEIGHT)) {
+            struct token_value value = token_to_value(get_token(&message));
+            if (value.type == TOKEN_TYPE_INVALID) {
+                fprintf(rsp, "%.4f\n", g_space_manager.centered_height);
+            } else if (value.type == TOKEN_TYPE_FLOAT && in_range_ii(value.float_value, 0.3f, 1.0f)) {
+                space_manager_set_centered_height(&g_space_manager, value.float_value);
+            } else {
+                daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.token.length, value.token.text, command.length, command.text, domain.length, domain.text);
             }
         } else if (token_equals(command, COMMAND_CONFIG_MENU_BAR_ICON)) {
             struct token value = get_token(&message);

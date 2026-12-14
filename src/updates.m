@@ -3,7 +3,7 @@
 #define UPDATES_VERSION_KEY @"LatestVersion"
 
 #define UPDATES_API_URL     @"https://api.github.com/repos/Staticpast/yabai/releases/latest"
-#define UPDATES_RELEASE_URL @"https://github.com/Staticpast/yabai/releases/latest"
+#define UPDATES_RELEASE_URL APP_URL @"/releases/latest"
 #define UPDATES_COMMAND     @"brew upgrade --cask staticpast/tap/yabai && yabai --restart-service"
 
 #define UPDATES_INTERVAL    (24.0 * 60.0 * 60.0)
@@ -38,11 +38,6 @@ bool updates_use_homebrew(void)
     return directory_exists("/opt/homebrew/Caskroom/yabai");
 }
 
-static NSString *updates_current_version(void)
-{
-    return [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-}
-
 bool updates_is_enabled(void)
 {
     id value = [[NSUserDefaults standardUserDefaults] objectForKey:UPDATES_ENABLED_KEY];
@@ -52,7 +47,7 @@ bool updates_is_enabled(void)
 NSString *updates_available_version(void)
 {
     NSString *latest = [[NSUserDefaults standardUserDefaults] stringForKey:UPDATES_VERSION_KEY];
-    if (!updates_is_enabled() || !updates_is_newer([latest UTF8String], [updates_current_version() UTF8String])) return nil;
+    if (!updates_is_enabled() || !updates_is_newer([latest UTF8String], [app_version() UTF8String])) return nil;
     return latest;
 }
 
@@ -64,6 +59,8 @@ static void updates_show_result(NSString *title, NSString *text, bool has_update
     [alert addButtonWithTitle:has_update ? @"See Update" : @"OK"];
     if (has_update) [alert addButtonWithTitle:@"Later"];
 
+    // NOTE: yabai is not in the Dock, so the user cannot find a message that is behind a window.
+    [[alert window] setLevel:NSFloatingWindowLevel];
     [NSApp activateIgnoringOtherApps:YES];
     if ([alert runModal] == NSAlertFirstButtonReturn && has_update) updates_open();
 }
@@ -83,13 +80,13 @@ static void updates_did_load(NSString *latest, bool show_result)
 
     if (!show_result) return;
 
-    NSString *current = updates_current_version();
+    NSString *current = app_version();
     if (!is_valid) {
-        updates_show_result(@"yabai could not check for updates", @"Check your internet connection and try again.", false);
+        updates_show_result(@"Yabai could not check for updates", @"Check your internet connection and try again.", false);
     } else if (updates_is_newer([latest UTF8String], [current UTF8String])) {
-        updates_show_result([NSString stringWithFormat:@"yabai %@ is available", latest], [NSString stringWithFormat:@"You have version %@.", current], true);
+        updates_show_result([NSString stringWithFormat:@"Yabai %@ is available", latest], [NSString stringWithFormat:@"You have version %@.", current], true);
     } else {
-        updates_show_result(@"yabai is up to date", [NSString stringWithFormat:@"You have version %@.", current], false);
+        updates_show_result(@"Yabai is up to date", [NSString stringWithFormat:@"You have version %@.", current], false);
     }
 }
 
@@ -109,7 +106,13 @@ static void updates_load(bool show_result)
             if ([release isKindOfClass:[NSDictionary class]] && [release[@"tag_name"] isKindOfClass:[NSString class]]) tag = release[@"tag_name"];
         }
 
-        dispatch_async(dispatch_get_main_queue(), ^{ updates_did_load(tag, show_result); });
+        // NOTE: The message waits for the user. A block on the main queue would stop the menu bar item
+        // until then, so use the run loop.
+        [tag retain];
+        CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
+            updates_did_load([tag autorelease], show_result);
+        });
+        CFRunLoopWakeUp(CFRunLoopGetMain());
     }] resume];
     [session finishTasksAndInvalidate];
 }
@@ -145,7 +148,7 @@ void updates_open(void)
         [[NSPasteboard generalPasteboard] setString:UPDATES_COMMAND forType:NSPasteboardTypeString];
     }
 
-    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:UPDATES_RELEASE_URL]];
+    app_open_url(UPDATES_RELEASE_URL);
 }
 
 //
@@ -156,7 +159,7 @@ void updates_open(void)
 void updates_begin(void)
 {
     // NOTE: A binary outside the app has no version to compare.
-    if (!updates_current_version()) return;
+    if (!app_version()) return;
 
     static dispatch_source_t timer;
     timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());

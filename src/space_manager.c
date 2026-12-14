@@ -251,21 +251,24 @@ static void space_manager_update_centered_view(struct view *view)
     view_flush(view);
 }
 
+void space_manager_set_centered_for_view(struct view *view, bool enabled, bool by_user)
+{
+    view->is_centered = enabled;
+    view->is_centered_by_user = enabled && by_user;
+    space_manager_update_centered_view(view);
+}
+
 void space_manager_set_centered_layout_for_all_spaces(struct space_manager *sm, bool enabled)
 {
     sm->centered_layout = enabled;
     table_for (struct view *view, sm->view, {
-        if (view->is_centered != enabled || view->is_centered_by_user) {
-            view->is_centered = enabled;
-            view->is_centered_by_user = false;
-            space_manager_update_centered_view(view);
-        }
+        if (view_check_flag(view, VIEW_CENTERED)) continue;
+        if (view->is_centered != enabled || view->is_centered_by_user) space_manager_set_centered_for_view(view, enabled, false);
     })
 }
 
-void space_manager_set_centered_column_width(struct space_manager *sm, int width)
+static void space_manager_update_centered_views(struct space_manager *sm)
 {
-    sm->centered_column_width = min(max(width, CENTERED_COLUMN_WIDTH_MIN), CENTERED_COLUMN_WIDTH_MAX);
     table_for (struct view *view, sm->view, {
         if (view->is_centered) {
             view_update(view);
@@ -274,15 +277,25 @@ void space_manager_set_centered_column_width(struct space_manager *sm, int width
     })
 }
 
+void space_manager_set_centered_column_width(struct space_manager *sm, int width)
+{
+    sm->centered_column_width = min(max(width, CENTERED_COLUMN_WIDTH_MIN), CENTERED_COLUMN_WIDTH_MAX);
+    space_manager_update_centered_views(sm);
+}
+
+void space_manager_set_centered_height(struct space_manager *sm, float height)
+{
+    sm->centered_height = height;
+    space_manager_update_centered_views(sm);
+}
+
 bool space_manager_toggle_centered_for_space(struct space_manager *sm, uint64_t sid)
 {
     struct view *view = space_manager_find_view(sm, sid);
     if (view->layout == VIEW_FLOAT) return false;
 
     // NOTE: The setting for all spaces can be on without an effect. Then the toggle centers the layout.
-    view->is_centered = !view_is_centered(view);
-    view->is_centered_by_user = view->is_centered;
-    space_manager_update_centered_view(view);
+    space_manager_set_centered_for_view(view, !view_is_centered(view), true);
 
     return true;
 }
@@ -1223,6 +1236,7 @@ void space_manager_begin(struct space_manager *sm)
     sm->skip_window_focus_animation = false;
     sm->centered_layout = false;
     sm->centered_column_width = 1400;
+    sm->centered_height = 0.85f;
     table_init(&sm->view, 23, hash_view, compare_view);
 
     int display_count;

@@ -317,7 +317,7 @@ static int service_start_from_app(void)
 
     if (strstr(exe_path, "/AppTranslocation/")) {
         CFUserNotificationDisplayAlert(0, kCFUserNotificationNoteAlertLevel, NULL, NULL, NULL,
-                                       CFSTR("Move yabai to the Applications folder"),
+                                       CFSTR("Move Yabai to the Applications folder"),
                                        CFSTR("Then open it again."),
                                        NULL, NULL, NULL, NULL);
         return 1;

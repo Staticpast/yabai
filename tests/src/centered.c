@@ -66,6 +66,12 @@ TEST_FUNC(centered_layout_needs_a_wide_display,
     view.available_width = 2560;
     TEST_CHECK(view_is_centered(&view), true);
 
+    // A display of 2560 points has 2540 points between the edges.
+    g_space_manager.centered_column_width = 1700;
+    view.available_width = 2540;
+    TEST_CHECK(view_is_centered(&view), true);
+    g_space_manager.centered_column_width = 1400;
+
     view.available_width = 1800;
     view.is_centered_by_user = true;
     TEST_CHECK(view_is_centered(&view), true);
@@ -116,4 +122,28 @@ TEST_FUNC(centered_column_width_can_change_by_a_step,
     TEST_CHECK(centered_test_parse("+"), -1);
     TEST_CHECK(centered_test_parse("wide"), -1);
     TEST_CHECK(centered_test_parse("9999999999"), -1);
+});
+
+TEST_FUNC(centered_layout_has_space_on_all_sides,
+{
+    struct area area = {0};
+    area.x = 10;
+    area.y = 50;
+    area.w = 2540;
+    area.h = 1000;
+
+    view_center_area(&area, 1400, 0.8f);
+    TEST_CHECK((int) area.x, 580);
+    TEST_CHECK((int) area.w, 1400);
+    TEST_CHECK(abs((int) area.y - 150) <= 1, true);
+    TEST_CHECK(abs((int) area.h - 800) <= 1, true);
+
+    // A layout that fills the display.
+    area.x = 10;
+    area.y = 50;
+    area.w = 2540;
+    area.h = 1000;
+    view_center_area(&area, 2540, 0.8f);
+    TEST_CHECK((int) area.y, 50);
+    TEST_CHECK((int) area.h, 1000);
 });
