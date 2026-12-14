@@ -76,6 +76,6 @@ Report a problem with this build in the [issues of this repository](https://gith
 
 ## Credits and licence
 
-yabai is by Åsmund Vikane and the yabai contributors. To support the original project, see [asmvik on GitHub Sponsors](https://github.com/sponsors/asmvik). The fix for hidden windows is by Daniel Walker.
+yabai is by Åsmund Vikane and the yabai contributors. To support the original project, see [asmvik on GitHub Sponsors](https://github.com/sponsors/asmvik).
 
 yabai is under the [MIT License](LICENSE.txt). This build is a modified version. The commit history documents the changes.
