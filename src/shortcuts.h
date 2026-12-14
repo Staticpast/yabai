@@ -24,6 +24,10 @@ struct shortcut_command
 void shortcuts_begin(void);
 void shortcuts_pause(bool is_paused);
 
+bool shortcuts_is_skhd_running(void);
+NSString *shortcuts_skhd_file(void);
+
+int shortcuts_count(void);
 bool shortcuts_get(int index, struct shortcut *shortcut);
 void shortcuts_set(int index, struct shortcut *shortcut);
 void shortcuts_use_suggestions(void);

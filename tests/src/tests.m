@@ -66,6 +66,7 @@ typedef TEST_SIG(function);
     TEST_ENTRY(centered_layout_counts_the_columns_side_by_side) \
     TEST_ENTRY(centered_layout_adds_a_column_while_it_has_space) \
     TEST_ENTRY(centered_layout_needs_a_wide_display) \
+    TEST_ENTRY(centered_layout_has_space_on_all_sides) \
     TEST_ENTRY(centered_layout_has_equal_columns) \
     TEST_ENTRY(centered_column_width_can_change_by_a_step) \
     TEST_ENTRY(shortcuts_have_one_command) \

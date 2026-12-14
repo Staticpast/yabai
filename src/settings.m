@@ -11,6 +11,7 @@ static const char *settings_command[SETTING_COUNT] =
     [SETTING_RIGHT_PADDING]       = "right_padding",
     [SETTING_CENTERED]            = "centered_layout",
     [SETTING_COLUMN_WIDTH]        = "centered_column_width",
+    [SETTING_CENTERED_HEIGHT]     = "centered_height",
     [SETTING_PLACEMENT]           = "window_placement",
     [SETTING_INSERTION_POINT]     = "window_insertion_point",
     [SETTING_SPLIT_TYPE]          = "split_type",
@@ -56,7 +57,7 @@ static const char *settings_accepted_value(enum setting setting, const char *val
 
 static inline bool settings_is_fraction(enum setting setting)
 {
-    return setting == SETTING_SPLIT_RATIO || setting == SETTING_MENUBAR_OPACITY;
+    return setting == SETTING_SPLIT_RATIO || setting == SETTING_MENUBAR_OPACITY || setting == SETTING_CENTERED_HEIGHT;
 }
 
 static int settings_number_from_value(enum setting setting, const char *value)
@@ -309,6 +310,7 @@ static const struct { const char *title; const char *symbol; } settings_pane[] =
     NSString *layout;
     int gap;
     int padding;
+    int height_percent;
     bool is_centered;
 }
 @end
@@ -376,7 +378,8 @@ static const struct { const char *title; const char *symbol; } settings_pane[] =
     // NOTE: The windows. The picture shows the gaps at a smaller scale.
     CGFloat edge = 4 + padding * 0.16;
     CGFloat space = 1.5 + gap * 0.16;
-    NSRect area = NSInsetRect(picture, edge + (is_centered ? 16 : 0), edge);
+    NSRect area = NSInsetRect(picture, edge, edge);
+    if (is_centered) area = NSInsetRect(area, 16, area.size.height * (100 - height_percent) / 200.0);
 
     if ([layout isEqualToString:@"bsp"]) {
         CGFloat width = (area.size.width - space) / 2;
@@ -528,6 +531,11 @@ static const struct { const char *title; const char *symbol; } settings_pane[] =
     NSTextField *config_path;
     NSButton *config_button;
     NSPopUpButton *space_popup;
+    NSView *skhd_card;
+    NSTextField *skhd_path;
+    NSButton *skhd_show;
+    NSStackView *shortcuts_content;
+    bool show_shortcuts;
     NSButton *space_reset;
     ShortcutButton *shortcut_button[array_count(shortcut_commands)];
     NSDictionary *apps;
@@ -751,7 +759,8 @@ static Settings *g_settings;
 
     NSView *large_screens = [self section:@"Large Screens" rows:@[
         [self row:@"Center windows" detail:@"Keeps windows in the middle of a screen that is much wider than one column" view:[self toggle:SETTING_CENTERED] setting:SETTING_CENTERED],
-        [self row:@"Column width" detail:nil view:[self slider:SETTING_COLUMN_WIDTH min:600 max:2400] setting:SETTING_COLUMN_WIDTH]
+        [self row:@"Column width" detail:nil view:[self slider:SETTING_COLUMN_WIDTH min:600 max:2400] setting:SETTING_COLUMN_WIDTH],
+        [self row:@"Height" detail:nil view:[self slider:SETTING_CENTERED_HEIGHT min:40 max:100] setting:SETTING_CENTERED_HEIGHT]
     ]];
 
     NSArray *actions = @[@[@"Move window", @"move"], @[@"Resize window", @"resize"]];
@@ -890,11 +899,20 @@ static Settings *g_settings;
     NSTextField *shortcuts_text = [self smallLabel:@"Click a shortcut, then press the keys. If skhd has the same shortcut, skhd gets the keys." width:250];
     [shortcut_sections insertObject:[self card:@[[self rowWithLeft:@[shortcuts_text] right:@[suggest, clear]]]] atIndex:0];
 
+    skhd_path = [self smallLabel:@"" width:280];
+    NSStackView *skhd_text = [self vertical:@[[NSTextField labelWithString:@"You use skhd for shortcuts"], skhd_path] spacing:2];
+    [skhd_text setEdgeInsets:NSEdgeInsetsMake(8, 0, 8, 0)];
+    skhd_show = [NSButton buttonWithTitle:@"" target:self action:@selector(toggleShortcuts:)];
+    NSButton *skhd_edit = [NSButton buttonWithTitle:@"Edit" target:self action:@selector(editSkhdFile:)];
+    [skhd_edit setAccessibilityLabel:@"Edit skhd file"];
+    skhd_card = [self card:@[[self rowWithLeft:@[skhd_text] right:@[skhd_show, skhd_edit]]]];
+    shortcuts_content = [self vertical:shortcut_sections spacing:20];
+
     pane[0] = [self vertical:@[space_card, layout, spacing, large_screens] spacing:20];
     pane[1] = [self vertical:@[new_windows, windows] spacing:20];
     pane[2] = app_list;
     pane[3] = [self vertical:@[mouse_focus, mouse_drag] spacing:20];
-    pane[4] = [self vertical:shortcut_sections spacing:20];
+    pane[4] = [self vertical:@[skhd_card, shortcuts_content] spacing:20];
     pane[5] = general;
     pane[6] = [self vertical:@[edges, system, missing] spacing:20];
 
@@ -1120,6 +1138,43 @@ static Settings *g_settings;
     for (int i = 0; i < array_count(shortcut_commands); ++i) [shortcut_button[i] showShortcut];
 }
 
+//
+// NOTE: The shortcuts of skhd are in its own file. Hide the list, so that the user does not have shortcuts
+// in two places. Show it if it has shortcuts already.
+//
+
+- (void)loadSkhd
+{
+    bool has_skhd = shortcuts_is_skhd_running();
+    bool has_shortcuts = shortcuts_count() > 0;
+    NSString *path = shortcuts_skhd_file();
+
+    [skhd_card setHidden:!has_skhd];
+    [skhd_path setStringValue:path ? [path stringByAbbreviatingWithTildeInPath] : @"It has no file with shortcuts"];
+    [skhd_show setTitle:show_shortcuts ? @"Hide yabai Shortcuts" : @"Show yabai Shortcuts"];
+    [skhd_show setHidden:has_shortcuts];
+    [shortcuts_content setHidden:has_skhd && !has_shortcuts && !show_shortcuts];
+}
+
+- (void)toggleShortcuts:(id)sender
+{
+    (void) sender;
+    show_shortcuts = !show_shortcuts;
+    [self loadSkhd];
+    [self fitWindow];
+}
+
+- (void)editSkhdFile:(id)sender
+{
+    (void) sender;
+    NSString *path = shortcuts_skhd_file();
+    if (path) {
+        menu_bar_open_file([path fileSystemRepresentation]);
+    } else {
+        NSBeep();
+    }
+}
+
 - (void)useSuggestedShortcuts:(id)sender
 {
     (void) sender;
@@ -1277,8 +1332,11 @@ static Settings *g_settings;
     }
     [self updateTiles];
 
-    // NOTE: The width is the same for all spaces.
-    if (selected_space) [control[SETTING_COLUMN_WIDTH] setEnabled:NO];
+    // NOTE: The size is the same for all spaces.
+    if (selected_space) {
+        [control[SETTING_COLUMN_WIDTH] setEnabled:NO];
+        [control[SETTING_CENTERED_HEIGHT] setEnabled:NO];
+    }
 
     [updates_toggle setState:updates_is_enabled() ? NSControlStateValueOn : NSControlStateValueOff];
 
@@ -1289,6 +1347,7 @@ static Settings *g_settings;
     [config_button setTitle:has_config_file ? @"Edit" : @"Create…"];
     [config_button setToolTip:has_config_file ? nil : @"Creates a file with these settings. The file controls them from the next start."];
 
+    [self loadSkhd];
     if (apps_changed) [self loadAppRows];
     [self fitWindow];
 }
@@ -1297,6 +1356,7 @@ static Settings *g_settings;
 {
     for (int i = 0; i < 3; ++i) {
         tile[i]->is_centered = [(NSSwitch *) control[SETTING_CENTERED] state] == NSControlStateValueOn;
+        tile[i]->height_percent = [control[SETTING_CENTERED_HEIGHT] intValue];
         tile[i]->gap = [control[SETTING_GAP] intValue];
         tile[i]->padding = [control[SETTING_ALL_EDGES] intValue];
         [tile[i] setNeedsDisplay:YES];

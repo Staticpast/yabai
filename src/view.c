@@ -192,6 +192,22 @@ bool view_is_centered(struct view *view)
     return view->is_centered_by_user || 2 * view->available_width >= 3 * g_space_manager.centered_column_width;
 }
 
+//
+// NOTE: The height is a part of the height of the display. A layout without space at the sides uses
+// the full height, because it fills the display.
+//
+
+static void view_center_area(struct area *area, int width, float height_ratio)
+{
+    if (width >= (int) area->w) return;
+
+    int height = area->h * height_ratio;
+    area->x += (int)((area->w - width) / 2);
+    area->y += (int)((area->h - height) / 2);
+    area->w  = width;
+    area->h  = height;
+}
+
 static inline int view_layout_width(struct view *view)
 {
     if (!view_is_centered(view)) return view->available_width;
@@ -1216,9 +1232,7 @@ void view_update(struct view *view)
     view->available_width = view->root->area.w;
     view->root->zoom_area = view->root->area;
     if (view_is_centered(view)) {
-        int width = view_layout_width(view);
-        view->root->area.x += (int)((view->root->area.w - width) / 2);
-        view->root->area.w  = width;
+        view_center_area(&view->root->area, view_layout_width(view), g_space_manager.centered_height);
     }
 
     window_node_update(view, view->root);

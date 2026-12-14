@@ -187,6 +187,10 @@ Global Settings
 *centered_column_width* ['[+|-]<integer number>']::
     The width of one column of a centered layout. The default is 1400. With a sign, the value changes the current width.
 
+*centered_height* ['<FLOAT_SEL>']::
+    The height of a centered layout as a part of the height of the display, from 0.3 to 1.0. The default is 0.85. +
+    A layout that is as wide as the display uses the full height.
+
 *menu_bar_icon* ['<BOOL_SEL>']::
     Show a menu bar item with the layout of the active space. Enabled by default. +
     The item is always visible while yabai waits for a permission or a system setting.

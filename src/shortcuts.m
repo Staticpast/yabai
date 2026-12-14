@@ -191,6 +191,54 @@ void shortcuts_pause(bool is_paused)
     shortcuts_register();
 }
 
+int shortcuts_count(void)
+{
+    NSDictionary *saved = shortcuts_saved();
+    int result = 0;
+
+    for (int i = 0; i < array_count(shortcut_commands); ++i) {
+        struct shortcut shortcut;
+        if (shortcuts_read(saved, i, &shortcut)) ++result;
+    }
+
+    return result;
+}
+
+bool shortcuts_is_skhd_running(void)
+{
+    pid_t pid_list[4096];
+    int count = proc_listallpids(pid_list, sizeof(pid_list));
+
+    for (int i = 0; i < count && i < array_count(pid_list); ++i) {
+        char name[2 * MAXCOMLEN + 1] = {0};
+        if (proc_name(pid_list[i], name, sizeof(name)) > 0 && string_equals(name, "skhd")) return true;
+    }
+
+    return false;
+}
+
+//
+// NOTE: The places where skhd looks for its file, in the same order.
+//
+
+NSString *shortcuts_skhd_file(void)
+{
+    NSMutableArray *paths = [NSMutableArray array];
+    char *xdg_home = getenv("XDG_CONFIG_HOME");
+    char *home = getenv("HOME");
+
+    if (xdg_home && *xdg_home) [paths addObject:[NSString stringWithFormat:@"%s/skhd/skhdrc", xdg_home]];
+    if (home && *home) {
+        [paths addObject:[NSString stringWithFormat:@"%s/.config/skhd/skhdrc", home]];
+        [paths addObject:[NSString stringWithFormat:@"%s/.skhdrc", home]];
+    }
+
+    for (NSString *path in paths) {
+        if ([[NSFileManager defaultManager] fileExistsAtPath:path]) return path;
+    }
+    return nil;
+}
+
 bool shortcuts_get(int index, struct shortcut *shortcut)
 {
     return shortcuts_read(shortcuts_saved(), index, shortcut);

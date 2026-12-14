@@ -267,15 +267,26 @@ void space_manager_set_centered_layout_for_all_spaces(struct space_manager *sm, 
     })
 }
 
-void space_manager_set_centered_column_width(struct space_manager *sm, int width)
+static void space_manager_update_centered_views(struct space_manager *sm)
 {
-    sm->centered_column_width = min(max(width, CENTERED_COLUMN_WIDTH_MIN), CENTERED_COLUMN_WIDTH_MAX);
     table_for (struct view *view, sm->view, {
         if (view->is_centered) {
             view_update(view);
             view_flush(view);
         }
     })
+}
+
+void space_manager_set_centered_column_width(struct space_manager *sm, int width)
+{
+    sm->centered_column_width = min(max(width, CENTERED_COLUMN_WIDTH_MIN), CENTERED_COLUMN_WIDTH_MAX);
+    space_manager_update_centered_views(sm);
+}
+
+void space_manager_set_centered_height(struct space_manager *sm, float height)
+{
+    sm->centered_height = height;
+    space_manager_update_centered_views(sm);
 }
 
 bool space_manager_toggle_centered_for_space(struct space_manager *sm, uint64_t sid)
@@ -1225,6 +1236,7 @@ void space_manager_begin(struct space_manager *sm)
     sm->skip_window_focus_animation = false;
     sm->centered_layout = false;
     sm->centered_column_width = 1400;
+    sm->centered_height = 0.85f;
     table_init(&sm->view, 23, hash_view, compare_view);
 
     int display_count;
