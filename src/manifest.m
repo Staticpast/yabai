@@ -19,7 +19,6 @@
 #include <assert.h>
 #include <fcntl.h>
 #include <regex.h>
-#include <execinfo.h>
 #include <signal.h>
 #include <unistd.h>
 #include <sys/wait.h>
@@ -42,7 +41,6 @@
 #include "misc/macros.h"
 #include "misc/memory_pool.h"
 #include "misc/ts.h"
-//#include "misc/autorelease.h"
 #include "misc/notify.h"
 #include "misc/log.h"
 #include "misc/helpers.h"
