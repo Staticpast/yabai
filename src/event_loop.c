@@ -175,7 +175,17 @@ static EVENT_HANDLER(APPLICATION_LAUNCHED)
     event_signal_push(SIGNAL_APPLICATION_LAUNCHED, application);
 
     int window_count;
-    struct window **window_list = window_manager_add_application_windows(&g_space_manager, &g_window_manager, application, &window_count);
+    window_manager_add_application_windows(&g_space_manager, &g_window_manager, application, &window_count);
+
+    //
+    // NOTE: An application can restore its windows on an inactive space while it launches (e.g. relaunch after
+    // an update). The first call does not find those windows, so resolve them here. Then list every window of the
+    // application, because WINDOW_CREATED ignores a window that is already tracked and would never tile it.
+    //
+
+    window_manager_add_existing_application_windows(&g_space_manager, &g_window_manager, application, -1);
+    struct window **window_list = window_manager_find_application_windows(&g_window_manager, application, &window_count);
+
     uint32_t prev_window_id = g_window_manager.focused_window_id;
 
     uint64_t sid;
