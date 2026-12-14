@@ -71,7 +71,7 @@ static enum config_file_option config_file_test_find(const char *text)
     return config_file_find_option(text, NULL, "window_gap", &offset, &length);
 }
 
-TEST_FUNC(config_file_finds_options_that_the_window_cannot_change,
+TEST_FUNC(config_file_finds_the_options_for_all_spaces,
 {
     TEST_CHECK(config_file_test_find(""), CONFIG_FILE_OPTION_NONE);
     TEST_CHECK(config_file_test_find("# yabai -m config window_gap 10\n"), CONFIG_FILE_OPTION_NONE);

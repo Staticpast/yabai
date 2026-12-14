@@ -2,8 +2,9 @@
 #define CONFIG_FILE_H
 
 //
-// NOTE: The config file is a shell script. yabai does not change the commands in it. It finds the options
-// that the file sets, so that the settings window can show a lock for them. An option is simple if:
+// NOTE: The config file is a shell script. yabai finds the options that the file sets, so that the
+// settings window can show a lock for them. yabai changes the file only when the user moves commands to the
+// settings file. An option is simple if:
 //
 //          1. The command starts at the first column, so it is not in a condition or a loop.
 //          2. The command has only plain words. It has no variables, quotes or other commands.

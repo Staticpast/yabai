@@ -71,7 +71,7 @@ typedef TEST_SIG(function);
     TEST_ENTRY(settings_config_message_changes_its_setting) \
     TEST_ENTRY(config_file_finds_the_value_of_a_simple_option) \
     TEST_ENTRY(config_file_finds_no_value_for_an_option_that_is_not_simple) \
-    TEST_ENTRY(config_file_finds_options_that_the_window_cannot_change) \
+    TEST_ENTRY(config_file_finds_the_options_for_all_spaces) \
     TEST_ENTRY(config_file_finds_the_options_of_one_space) \
     TEST_ENTRY(settings_locks_the_options_of_the_config_file) \
     TEST_ENTRY(settings_window_shows_the_values_of_the_selected_space) \
