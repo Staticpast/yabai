@@ -30,6 +30,8 @@ extern bool g_verbose;
 #define COMMAND_CONFIG_WINDOW_ZOOM_PERSIST   "window_zoom_persist"
 #define COMMAND_CONFIG_WINDOW_NATIVE_TABS    "window_native_tabs"
 #define COMMAND_CONFIG_MENU_BAR_ICON         "menu_bar_icon"
+#define COMMAND_CONFIG_CENTERED_LAYOUT       "centered_layout"
+#define COMMAND_CONFIG_CENTERED_COLUMN_WIDTH "centered_column_width"
 #define COMMAND_CONFIG_OPACITY               "window_opacity"
 #define COMMAND_CONFIG_OPACITY_DURATION      "window_opacity_duration"
 #define COMMAND_CONFIG_ANIMATION_DURATION    "window_animation_duration"
@@ -122,6 +124,7 @@ extern bool g_verbose;
 #define ARGUMENT_SPACE_GAP          "%255[^:]:%d"
 #define ARGUMENT_SPACE_TGL_PADDING  "padding"
 #define ARGUMENT_SPACE_TGL_GAP      "gap"
+#define ARGUMENT_SPACE_TGL_CENTERED "centered"
 #define ARGUMENT_SPACE_TGL_MC       "mission-control"
 #define ARGUMENT_SPACE_TGL_SD       "show-desktop"
 #define ARGUMENT_SPACE_LAYOUT_BSP   "bsp"
@@ -1140,6 +1143,25 @@ static struct selector parse_insert_selector(FILE *rsp, char **message)
     return result;
 }
 
+//
+// NOTE: The value is a width, or a change with a sign, for example "+100".
+//
+
+static bool parse_centered_column_width(struct token token, int width, int *result)
+{
+    int sign = token.text[0] == '+' ? 1 : token.text[0] == '-' ? -1 : 0;
+    if (sign) {
+        ++token.text;
+        --token.length;
+    }
+
+    int value;
+    if (token.length < 1 || token.length > 5 || !token_is_positive_integer(token, &value)) return false;
+
+    *result = sign ? width + sign * value : value;
+    return true;
+}
+
 static void handle_domain_config(FILE *rsp, struct token domain, char *message)
 {
     TIME_FUNCTION;
@@ -1262,6 +1284,27 @@ static void handle_domain_config(FILE *rsp, struct token domain, char *message)
                 native_tabs_disable();
             } else if (token_equals(value, ARGUMENT_COMMON_VAL_ON)) {
                 native_tabs_enable();
+            } else {
+                daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.length, value.text, command.length, command.text, domain.length, domain.text);
+            }
+        } else if (token_equals(command, COMMAND_CONFIG_CENTERED_LAYOUT)) {
+            struct token value = get_token(&message);
+            if (!token_is_valid(value)) {
+                fprintf(rsp, "%s\n", bool_str[g_space_manager.centered_layout]);
+            } else if (token_equals(value, ARGUMENT_COMMON_VAL_OFF)) {
+                space_manager_set_centered_layout_for_all_spaces(&g_space_manager, false);
+            } else if (token_equals(value, ARGUMENT_COMMON_VAL_ON)) {
+                space_manager_set_centered_layout_for_all_spaces(&g_space_manager, true);
+            } else {
+                daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.length, value.text, command.length, command.text, domain.length, domain.text);
+            }
+        } else if (token_equals(command, COMMAND_CONFIG_CENTERED_COLUMN_WIDTH)) {
+            struct token value = get_token(&message);
+            int width;
+            if (!token_is_valid(value)) {
+                fprintf(rsp, "%d\n", g_space_manager.centered_column_width);
+            } else if (parse_centered_column_width(value, g_space_manager.centered_column_width, &width)) {
+                space_manager_set_centered_column_width(&g_space_manager, width);
             } else {
                 daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.length, value.text, command.length, command.text, domain.length, domain.text);
             }
@@ -1993,6 +2036,10 @@ static void handle_domain_space(FILE *rsp, struct token domain, char *message)
             } else if (token_equals(value, ARGUMENT_SPACE_TGL_GAP)) {
                 if (!space_manager_toggle_gap_for_space(&g_space_manager, acting_sid)) {
                     daemon_fail(rsp, "cannot toggle gap for a non-managed space.\n");
+                }
+            } else if (token_equals(value, ARGUMENT_SPACE_TGL_CENTERED)) {
+                if (!space_manager_toggle_centered_for_space(&g_space_manager, acting_sid)) {
+                    daemon_fail(rsp, "cannot center the windows of a non-managed space.\n");
                 }
             } else if (token_equals(value, ARGUMENT_SPACE_TGL_MC)) {
                 space_manager_toggle_mission_control(acting_sid);

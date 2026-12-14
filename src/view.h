@@ -153,6 +153,7 @@ struct feedback_window
 struct window_node
 {
     struct area area;
+    struct area zoom_area;
     struct window_node *parent;
     struct window_node *left;
     struct window_node *right;
@@ -166,6 +167,15 @@ struct window_node
     int insert_dir;
     struct feedback_window feedback_window;
 };
+
+//
+// NOTE: The area of a window with a zoom. A fullscreen zoom uses the space at the sides of a centered layout.
+//
+
+static inline struct area window_node_zoom_area(struct window_node *node)
+{
+    return node->zoom->parent ? node->zoom->area : node->zoom->zoom_area;
+}
 
 enum view_type
 {
@@ -213,6 +223,9 @@ struct view
     int right_padding;
     int window_gap;
     uint32_t auto_balance;
+    bool is_centered;
+    bool is_centered_by_user;
+    int available_width;
     uint64_t flags;
 };
 
@@ -248,6 +261,7 @@ uint32_t *view_find_window_list(struct view *view, int *window_count);
 void view_serialize(FILE *rsp, struct view *view, uint64_t flags);
 bool view_is_invalid(struct view *view);
 bool view_is_dirty(struct view *view);
+bool view_is_centered(struct view *view);
 void view_flush(struct view *view);
 void view_update(struct view *view);
 struct view *view_create(uint64_t sid);

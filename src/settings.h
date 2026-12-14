@@ -2,7 +2,8 @@
 #define SETTINGS_H
 
 //
-// NOTE: The settings window changes a small set of the config commands. yabai keeps the choices in
+// NOTE: The settings window has the config commands that work on macOS 27. The commands for opacity,
+// shadow and animation need the scripting addition, so they are not in the window. yabai keeps the choices in
 // its preferences and applies them at the start, before the config file runs. The config file wins.
 // If the config file sets an option in a simple way, the window changes the value in the file.
 //
@@ -11,13 +12,38 @@ enum setting
 {
     SETTING_LAYOUT,
     SETTING_GAP,
-    SETTING_PADDING,
+    SETTING_TOP_PADDING,
+    SETTING_BOTTOM_PADDING,
+    SETTING_LEFT_PADDING,
+    SETTING_RIGHT_PADDING,
+    SETTING_CENTERED,
+    SETTING_COLUMN_WIDTH,
     SETTING_PLACEMENT,
+    SETTING_INSERTION_POINT,
+    SETTING_SPLIT_TYPE,
+    SETTING_SPLIT_RATIO,
+    SETTING_ORIGIN_DISPLAY,
     SETTING_BALANCE,
-    SETTING_FOCUS_FOLLOWS_MOUSE,
     SETTING_NATIVE_TABS,
+    SETTING_ZOOM_PERSIST,
+    SETTING_FOCUS_FOLLOWS_MOUSE,
+    SETTING_MOUSE_FOLLOWS_FOCUS,
+    SETTING_MOUSE_MODIFIER,
+    SETTING_MOUSE_ACTION1,
+    SETTING_MOUSE_ACTION2,
+    SETTING_MOUSE_DROP_ACTION,
     SETTING_MENU_BAR_ICON,
-    SETTING_COUNT
+    SETTING_EXTERNAL_BAR,
+    SETTING_DISPLAY_ORDER,
+    SETTING_MENUBAR_OPACITY,
+    SETTING_SKIP_ANIMATION,
+    SETTING_FEEDBACK_COLOR,
+    SETTING_DEBUG_OUTPUT,
+    SETTING_COUNT,
+
+    // NOTE: One control that changes the padding at all edges.
+    SETTING_ALL_EDGES = SETTING_COUNT,
+    SETTING_CONTROL_COUNT
 };
 
 enum settings_action

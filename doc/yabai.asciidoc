@@ -179,6 +179,14 @@ Global Settings
     Keep the native macOS tabs of an application (Terminal, Finder, Ghostty) in a single tile. Disabled by default. +
     Only the selected tab takes part in the layout, so opening, switching and closing tabs leaves it alone. A tab dragged out of the tab bar becomes its own tile, and a tab dragged into another window joins that group.
 
+*centered_layout* ['<BOOL_SEL>']::
+    Center the layout on the display and leave space at the sides. Disabled by default. +
+    The layout is as wide as its columns, up to the width of the display. The number of columns is the number of windows that are side by side. All columns have the same width when a window opens or closes. +
+    This has no effect on a display that is less than 1.5 times as wide as one column. To center the layout there, use the command *space --toggle centered*.
+
+*centered_column_width* ['[+|-]<integer number>']::
+    The width of one column of a centered layout. The default is 1400. With a sign, the value changes the current width.
+
 *menu_bar_icon* ['<BOOL_SEL>']::
     Show a menu bar item with the layout of the active space. Enabled by default. +
     The item is always visible while yabai waits for a permission or a system setting.
@@ -356,7 +364,7 @@ COMMAND
 *--gap* 'abs|rel:<gap>'::
     Size of the gap that separates windows on the selected space.
 
-*--toggle* 'padding|gap|mission-control|show-desktop'::
+*--toggle* 'padding|gap|centered|mission-control|show-desktop'::
     Toggle space setting on or off for the selected space.
 
 *--layout* 'bsp|stack|float'::
