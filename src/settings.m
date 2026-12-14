@@ -250,27 +250,22 @@ static bool settings_socket_is_from_config_file(int sockfd)
 //
 
 //
-// NOTE: The settings that the config file set at the start, for all spaces and for one space.
+// NOTE: The settings that the config file set at the start, for all spaces and for one space. The key is the
+// number of the space, or 0 for another selector, for example a label. Such a command can be for each space.
 //
 
 static uint32_t g_settings_set_at_start;
 static NSMutableDictionary *g_settings_set_at_start_for_space;
 
-static void settings_keep_config_file_message(const char *message)
+static uint32_t settings_space_mask(int index)
 {
-    uint32_t settings = settings_changed_by_message(message);
-    const char *space = settings_message_space(message);
+    return [g_settings_set_at_start_for_space[@(index)] unsignedIntValue];
+}
 
-    if (!space) {
-        g_settings_set_at_start |= settings;
-        return;
-    }
-
-    // NOTE: The key is the number of the space, or an empty string for another selector, for example a label.
-    int number = atoi(space);
-    NSString *key = number > 0 ? [NSString stringWithFormat:@"%d", number] : @"";
+static void settings_set_space_mask(int index, uint32_t mask)
+{
     if (!g_settings_set_at_start_for_space) g_settings_set_at_start_for_space = [[NSMutableDictionary alloc] init];
-    g_settings_set_at_start_for_space[key] = @([g_settings_set_at_start_for_space[key] unsignedIntValue] | settings);
+    g_settings_set_at_start_for_space[@(index)] = @(mask);
 }
 
 //
@@ -279,13 +274,22 @@ static void settings_keep_config_file_message(const char *message)
 
 void settings_message_received(const char *message, int sockfd)
 {
-    if (settings_socket_is_from_config_file(sockfd)) settings_keep_config_file_message(message);
+    if (!settings_socket_is_from_config_file(sockfd)) return;
+
+    uint32_t settings = settings_changed_by_message(message);
+    const char *space = settings_message_space(message);
+
+    if (space) {
+        int index = max(atoi(space), 0);
+        settings_set_space_mask(index, settings_space_mask(index) | settings);
+    } else {
+        g_settings_set_at_start |= settings;
+    }
 }
 
 uint32_t settings_set_at_start_for_space(int index)
 {
-    NSString *key = [NSString stringWithFormat:@"%d", index];
-    return [g_settings_set_at_start_for_space[key] unsignedIntValue] | [g_settings_set_at_start_for_space[@""] unsignedIntValue];
+    return settings_space_mask(index) | settings_space_mask(0);
 }
 
 static void settings_run_config(const char *command, const char *value, char *response, int size)
@@ -376,8 +380,8 @@ static EVENT_HANDLER(SETTINGS_ACTION)
         // NOTE: The spaces have these values from the config file. Now they have them from the settings file.
         NSDictionary *space_values = moved[SETTINGS_FILE_SPACE_CHANGES];
         for (NSNumber *space in space_values) {
-            NSString *key = [space stringValue];
-            g_settings_set_at_start_for_space[key] = @([g_settings_set_at_start_for_space[key] unsignedIntValue] & ~settings_mask(space_values[space]));
+            int index = [space intValue];
+            settings_set_space_mask(index, settings_space_mask(index) & ~settings_mask(space_values[space]));
         }
         if ([space_values count]) space_settings_load(moved[SETTINGS_FILE_SPACES], space_values);
 

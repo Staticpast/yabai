@@ -79,6 +79,11 @@ TEST_FUNC(settings_knows_the_commands_of_the_config_file,
     TEST_CHECK((int) settings_set_at_start_for_space(3), gap);
     TEST_CHECK((int) settings_set_at_start_for_space(4), 0);
 
+    // A label can be each space.
+    settings_message_received("config\0--space\0code\0layout\0bsp\0", sockets[0]);
+    TEST_CHECK((int) settings_set_at_start_for_space(3), gap | layout);
+    TEST_CHECK((int) settings_set_at_start_for_space(4), layout);
+
     // A socket that is not open has no process.
     close(sockets[0]);
     close(sockets[1]);
