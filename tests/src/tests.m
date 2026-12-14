@@ -14,6 +14,7 @@ typedef TEST_SIG(function);
 #include "area.c"
 #include "backports.c"
 #include "native_tabs.c"
+#include "mouse_drag.c"
 
 #define TEST_ENTRY(name) { #name, test_##name },
 #define TEST_LIST                                              \
@@ -24,7 +25,9 @@ typedef TEST_SIG(function);
     TEST_ENTRY(process_recovery_delay_has_limit)               \
     TEST_ENTRY(view_swap_node_window_single)                   \
     TEST_ENTRY(view_swap_node_window_stack)                    \
-    TEST_ENTRY(view_swap_node_window_insertion_point)
+    TEST_ENTRY(view_swap_node_window_insertion_point)          \
+    TEST_ENTRY(drag_feedback_node_resets_when_its_window_is_removed) \
+    TEST_ENTRY(drag_feedback_node_resets_when_its_content_moves_to_the_parent)
 
 static struct {
     char *name;

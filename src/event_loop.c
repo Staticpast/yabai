@@ -1321,6 +1321,8 @@ out:
 
 static EVENT_HANDLER(MOUSE_UP)
 {
+    mouse_clear_feedback(&g_mouse_state);
+
     // NOTE: A window can be dropped on a space in mission-control. The drag ends here also.
     if (mission_control_is_active()) goto err;
     if (!g_mouse_state.window)       goto res;
@@ -1356,12 +1358,6 @@ static EVENT_HANDLER(MOUSE_UP)
         struct window_node *b_node = window ? view_find_window_node(dst_view, window->id) : NULL;
 
         if (a_node && b_node && a_node != b_node) {
-            if (g_mouse_state.feedback_node) {
-                g_mouse_state.feedback_node->insert_dir = 0;
-                insert_feedback_destroy(g_mouse_state.feedback_node);
-                g_mouse_state.feedback_node = NULL;
-            }
-
             enum mouse_drop_action drop_action = mouse_determine_drop_action(&g_mouse_state, a_node, window, point);
             switch (drop_action) {
             case MOUSE_DROP_ACTION_STACK: {
@@ -1461,10 +1457,7 @@ static EVENT_HANDLER(MOUSE_DRAGGED)
         struct window_node *b_node = window ? view_find_window_node(dst_view, window->id) : NULL;
 
         if (a_node && b_node && a_node != b_node) {
-            if (g_mouse_state.feedback_node && g_mouse_state.feedback_node != b_node) {
-                g_mouse_state.feedback_node->insert_dir = 0;
-                insert_feedback_destroy(g_mouse_state.feedback_node);
-            }
+            if (g_mouse_state.feedback_node != b_node) mouse_clear_feedback(&g_mouse_state);
 
             int insert_dir = 0;
             enum mouse_drop_action drop_action = mouse_determine_drop_action(&g_mouse_state, a_node, window, point);
@@ -1498,11 +1491,7 @@ static EVENT_HANDLER(MOUSE_DRAGGED)
                 g_mouse_state.feedback_node = b_node;
             }
         } else if (!b_node) {
-            if (g_mouse_state.feedback_node) {
-                g_mouse_state.feedback_node->insert_dir = 0;
-                insert_feedback_destroy(g_mouse_state.feedback_node);
-                g_mouse_state.feedback_node = NULL;
-            }
+            mouse_clear_feedback(&g_mouse_state);
         }
     }
 

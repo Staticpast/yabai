@@ -2,6 +2,7 @@ extern int g_connection;
 extern struct display_manager g_display_manager;
 extern struct space_manager g_space_manager;
 extern struct window_manager g_window_manager;
+extern struct mouse_state g_mouse_state;
 
 #define INSERT_FEEDBACK_WIDTH 2
 #define INSERT_FEEDBACK_RADIUS 9
@@ -103,8 +104,15 @@ void insert_feedback_show(struct window_node *node)
     CFRelease(frame_region);
 }
 
+//
+// NOTE: Call this before a node is freed. It also resets the node that a mouse drag shows
+// feedback for, so that the drag does not keep a pointer to freed memory.
+//
+
 void insert_feedback_destroy(struct window_node *node)
 {
+    if (g_mouse_state.feedback_node == node) g_mouse_state.feedback_node = NULL;
+
     if (node->feedback_window.id) {
         table_remove(&g_window_manager.insert_feedback, &node->feedback_window.wid);
 
@@ -738,6 +746,7 @@ struct window_node *view_remove_window_node(struct view *view, struct window *wi
                       : view->root;
 
     if (child->insert_dir) {
+        if (g_mouse_state.feedback_node == child) g_mouse_state.feedback_node = parent;
         parent->feedback_window = child->feedback_window;
         parent->insert_dir      = child->insert_dir;
         parent->split           = child->split;
