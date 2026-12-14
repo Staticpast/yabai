@@ -863,8 +863,17 @@ bool space_manager_focus_space_using_gesture(uint32_t new_did, uint64_t new_sid)
         return true;
     }
 
-    if (!__sync_bool_compare_and_swap(&__pending_synthesized_gesture, false, true)) {
+    // NOTE: Wait for the last switch, because the index of the space is not correct before its end. If macOS
+    // ignores the swipe, there is no end, so do not wait for a long time.
+    float elapsed = ((float) (read_os_timer() - g_space_manager.gesture_time)) * (1000.0f / (float) read_os_freq());
+    if (g_space_manager.gesture_sid && elapsed < SPACE_GESTURE_TIMEOUT_MS) {
+        debug("%s: the switch to space %lld is not complete after %.0f ms, ignoring space %lld..\n", __FUNCTION__, g_space_manager.gesture_sid, elapsed, new_sid);
         return false;
+    }
+
+    // NOTE: Always log this, because it is rare and the cause is not known.
+    if (g_space_manager.gesture_sid) {
+        warn("yabai: macOS did not complete the last switch to space %d, the display is on space %d\n", space_manager_mission_control_index(g_space_manager.gesture_sid), cur_index);
     }
 
     CGPoint point = display_center(new_did);
@@ -884,23 +893,14 @@ bool space_manager_focus_space_using_gesture(uint32_t new_did, uint64_t new_sid)
     // Technique first observed in practice, and reverse-engineered from, BetterTouchTool.
     //
 
-    CGEventRef event_dock_control = CGEventCreate(NULL);
-    if (!event_dock_control) return false;
-
-    float sign = (new_index - cur_index) > 0 ? 1.0 : -1.0;
-    CGEventSetIntegerValueField(event_dock_control, /* kCGSEventTypeField            */  55, /* kCGSEventDockControl       */ 30);
-    CGEventSetIntegerValueField(event_dock_control, /* kCGEventGestureHIDType        */ 110, /* kIOHIDEventTypeDockSwipe   */ 23);
-    CGEventSetIntegerValueField(event_dock_control, /* kCGEventGestureSwipeMotion    */ 123, /* kCGGestureMotionHorizontal */  1);
-    CGEventSetDoubleValueField(event_dock_control,  /* kCGEventGestureSwipeProgress  */ 124, sign);
-    CGEventSetDoubleValueField(event_dock_control,  /* kCGEventGestureSwipeVelocityX */ 129, sign * 9999.0);
-
-    for (int i = 0; i < count; ++i) {
-        CGEventSetIntegerValueField(event_dock_control, /* kCGEventGesturePhase */ 132, /* kCGSGesturePhaseBegan */ 1);
-        CGEventPost(kCGSessionEventTap, event_dock_control);
-        CGEventSetIntegerValueField(event_dock_control, /* kCGEventGesturePhase */ 132, /* kCGSGesturePhaseEnded */ 4);
-        CGEventPost(kCGSessionEventTap, event_dock_control);
+    debug("%s: %d -> %d on display %d, pointer on display %d\n", __FUNCTION__, cur_index, new_index, new_did, cur_did);
+    g_space_manager.gesture_sid  = new_sid;
+    g_space_manager.gesture_time = read_os_timer();
+    if (!space_gesture_post(count, new_index > cur_index)) {
+        warn("yabai: could not create the swipe to focus a space\n");
+        g_space_manager.gesture_sid = 0;
+        return false;
     }
-    CFRelease(event_dock_control);
 
     if (focus_display) {
         display_manager_set_active_display_id(new_did);

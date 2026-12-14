@@ -13,6 +13,8 @@ struct space_label
 // NOTE: macOS has a limit of 16 spaces for each display.
 #define SPACE_GRID_COLUMNS_MAX 16
 
+#define SPACE_GESTURE_TIMEOUT_MS 1000.0f
+
 struct space_manager
 {
     struct table view;
@@ -37,6 +39,8 @@ struct space_manager
     int centered_column_width;
     float centered_height;
     int space_grid_columns;
+    uint64_t gesture_sid;
+    uint64_t gesture_time;
 };
 
 enum space_op_error
