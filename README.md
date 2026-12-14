@@ -132,4 +132,8 @@ This is an unofficial build of [yabai](https://github.com/asmvik/yabai) by Åsmu
 - [How this build differs](doc/differences.md)
 - [Build, release and follow upstream](doc/development.md)
 
-[MIT License](LICENSE.txt). The original copyright is of Åsmund Vikane. Staticpast LTD has the copyright of its changes.
+Some stability fixes come from [Christian-SC26/yabai](https://github.com/Christian-SC26/yabai).
+
+## License
+
+[MIT](LICENSE.txt). Copyright © 2019 Åsmund Vikane. Changes by Staticpast are copyright © 2026 Staticpast LTD.
