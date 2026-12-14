@@ -76,6 +76,7 @@
 #include "space_manager.h"
 #include "window_manager.h"
 #include "mouse_handler.h"
+#include "native_tabs.h"
 
 #include "sa.m"
 #include "mission_control.c"
@@ -93,5 +94,6 @@
 #include "display_manager.c"
 #include "space_manager.c"
 #include "window_manager.c"
+#include "native_tabs.c"
 #include "mouse_handler.c"
 #include "yabai.c"

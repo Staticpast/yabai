@@ -2621,6 +2621,9 @@ static void window_manager_check_for_windows_on_space(struct window_manager *wm,
         struct window *window = window_manager_find_window(wm, window_list[i]);
         if (!window || !window_manager_should_manage_window(window)) continue;
 
+        // NOTE: A hidden tab gets its tile from native_tabs_promote or from a tab change.
+        if (window_check_flag(window, WINDOW_TAB_MEMBER)) continue;
+
         struct view *existing_view = window_manager_find_managed_window(wm, window);
         if (existing_view && existing_view->layout != VIEW_FLOAT && existing_view != view) {
 
@@ -2759,6 +2762,7 @@ void window_manager_init(struct window_manager *wm)
     wm->active_window_opacity = 1.0f;
     wm->normal_window_opacity = 1.0f;
     wm->window_opacity_duration = 0.0f;
+    wm->window_native_tabs = false;
     wm->window_animation_duration = 0.0f;
     wm->window_animation_easing = ease_out_circ_type;
     wm->insert_feedback_color = rgba_color_from_hex(0xffd75f5f);
