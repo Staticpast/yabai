@@ -276,6 +276,7 @@ static void menu_bar_open_file(const char *path)
     [self addHelpTo:menu];
     [menu addItem:[NSMenuItem separatorItem]];
 
+    [self add:@"About Yabai" action:@selector(showAbout:) to:menu];
     NSMenuItem *quit = [self add:@"Quit Yabai" action:@selector(quit:) to:menu];
     if (is_service) [quit setToolTip:@"Yabai starts again at the next login"];
 }
@@ -363,7 +364,6 @@ static void menu_bar_open_file(const char *path)
     [help setAutoenablesItems:NO];
 
     NSString *version = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-    [help addItem:[NSMenuItem sectionHeaderWithTitle:version ? [APP_NAME @" " stringByAppendingString:version] : APP_NAME]];
     if (version) [self add:@"Check for Updates…" action:@selector(checkForUpdates:) to:help];
     [self add:@"Documentation" action:@selector(openDocumentation:) to:help];
     [[self add:@"Report a Problem…" action:@selector(reportProblem:) to:help] setToolTip:@"Opens GitHub and copies the log"];
@@ -423,6 +423,12 @@ static void menu_bar_open_file(const char *path)
 {
     (void) sender;
     updates_check_now();
+}
+
+- (void)showAbout:(id)sender
+{
+    (void) sender;
+    about_show();
 }
 
 - (void)openDocumentation:(id)sender
@@ -542,6 +548,8 @@ static void menu_bar_create_main_menu(void)
     NSMenu *main_menu = [[[NSMenu alloc] init] autorelease];
 
     NSMenu *app_menu = [[[NSMenu alloc] initWithTitle:APP_NAME] autorelease];
+    [[app_menu addItemWithTitle:@"About Yabai" action:@selector(showAbout:) keyEquivalent:@""] setTarget:g_menu_bar];
+    [app_menu addItem:[NSMenuItem separatorItem]];
     [[app_menu addItemWithTitle:@"Settings…" action:@selector(openSettings:) keyEquivalent:@","] setTarget:g_menu_bar];
     [app_menu addItem:[NSMenuItem separatorItem]];
     [[app_menu addItemWithTitle:@"Quit Yabai" action:@selector(quit:) keyEquivalent:@"q"] setTarget:g_menu_bar];

@@ -189,7 +189,7 @@ static int view_centered_width(int available_width, int column_count, int column
 bool view_is_centered(struct view *view)
 {
     if (!view->is_centered) return false;
-    return view->is_centered_by_user || 2 * view->available_width >= 3 * g_space_manager.centered_column_width;
+    return view->is_centered_by_user || 5 * view->available_width >= 7 * g_space_manager.centered_column_width;
 }
 
 //

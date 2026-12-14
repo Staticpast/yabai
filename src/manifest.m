@@ -80,6 +80,7 @@
 #include "sa.m"
 #include "mission_control.c"
 #include "layout_tile.m"
+#include "about.m"
 #include "menu_bar.m"
 #include "shortcuts.m"
 #include "settings.m"

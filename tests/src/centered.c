@@ -66,6 +66,12 @@ TEST_FUNC(centered_layout_needs_a_wide_display,
     view.available_width = 2560;
     TEST_CHECK(view_is_centered(&view), true);
 
+    // A display of 2560 points has 2540 points between the edges.
+    g_space_manager.centered_column_width = 1700;
+    view.available_width = 2540;
+    TEST_CHECK(view_is_centered(&view), true);
+    g_space_manager.centered_column_width = 1400;
+
     view.available_width = 1800;
     view.is_centered_by_user = true;
     TEST_CHECK(view_is_centered(&view), true);

@@ -145,4 +145,4 @@ Report a problem with this build in the [issues of this repository](https://gith
 
 yabai is by Åsmund Vikane and the yabai contributors. To support the original project, see [asmvik on GitHub Sponsors](https://github.com/sponsors/asmvik).
 
-yabai is under the [MIT License](LICENSE.txt). This build is a modified version. The commit history documents the changes.
+yabai is under the [MIT License](LICENSE.txt). This build is a modified version. Staticpast LTD has the copyright of its changes. The commit history documents the changes.
