@@ -63,7 +63,7 @@ bool application_observe(struct application *application)
         }
 
         application->is_observing = true;
-        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(application->observer_ref), kCFRunLoopDefaultMode);
+        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(application->observer_ref), kCFRunLoopCommonModes);
     }
 
     return (application->notification & AX_APPLICATION_ALL) == AX_APPLICATION_ALL;

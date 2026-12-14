@@ -1727,6 +1727,7 @@ static void *event_loop_run(void *context)
             }
 
             event_signal_flush();
+            menu_bar_event_handled(__atomic_load_n(&next->type, __ATOMIC_RELAXED));
             ts_reset();
 
             profile_end_and_print();

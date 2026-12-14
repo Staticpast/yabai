@@ -179,6 +179,10 @@ Global Settings
     Keep the native macOS tabs of an application (Terminal, Finder, Ghostty) in a single tile. Disabled by default. +
     Only the selected tab takes part in the layout, so opening, switching and closing tabs leaves it alone. A tab dragged out of the tab bar becomes its own tile, and a tab dragged into another window joins that group.
 
+*menu_bar_icon* ['<BOOL_SEL>']::
+    Show a menu bar item with the layout of the active space. Enabled by default. +
+    The item is always visible while yabai waits for a permission or a system setting.
+
 *skip_window_focus_animation* ['<BOOL_SEL>']::
     Bypass macOS space animation when an application or window on an inactive space is focused. +
     You should only enable this if you do NOT use the scripting addition. +

@@ -29,6 +29,7 @@ extern bool g_verbose;
 #define COMMAND_CONFIG_WINDOW_INSERT_POINT   "window_insertion_point"
 #define COMMAND_CONFIG_WINDOW_ZOOM_PERSIST   "window_zoom_persist"
 #define COMMAND_CONFIG_WINDOW_NATIVE_TABS    "window_native_tabs"
+#define COMMAND_CONFIG_MENU_BAR_ICON         "menu_bar_icon"
 #define COMMAND_CONFIG_OPACITY               "window_opacity"
 #define COMMAND_CONFIG_OPACITY_DURATION      "window_opacity_duration"
 #define COMMAND_CONFIG_ANIMATION_DURATION    "window_animation_duration"
@@ -1261,6 +1262,17 @@ static void handle_domain_config(FILE *rsp, struct token domain, char *message)
                 native_tabs_disable();
             } else if (token_equals(value, ARGUMENT_COMMON_VAL_ON)) {
                 native_tabs_enable();
+            } else {
+                daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.length, value.text, command.length, command.text, domain.length, domain.text);
+            }
+        } else if (token_equals(command, COMMAND_CONFIG_MENU_BAR_ICON)) {
+            struct token value = get_token(&message);
+            if (!token_is_valid(value)) {
+                fprintf(rsp, "%s\n", bool_str[menu_bar_is_enabled()]);
+            } else if (token_equals(value, ARGUMENT_COMMON_VAL_OFF)) {
+                menu_bar_set_enabled(false);
+            } else if (token_equals(value, ARGUMENT_COMMON_VAL_ON)) {
+                menu_bar_set_enabled(true);
             } else {
                 daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.length, value.text, command.length, command.text, domain.length, domain.text);
             }
