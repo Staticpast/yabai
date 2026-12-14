@@ -63,7 +63,7 @@ TEST_FUNC(file_rules_stay_between_the_rules_for_apps_and_the_rules_of_the_config
         NSString *pattern = [@"app=^(" stringByAppendingString:[[@"" stringByPaddingToLength:599 withString:@"Mail|" startingAtIndex:0] stringByAppendingString:@")$"]];
         NSArray *rules = (@[ @[@"app=^Mail$", @"manage=off"], @[@"label=mine", @"app!=^Notes$", @"title=^Draft"], @[pattern, @"manage=on"] ]);
 
-        file_rules_load(rules);
+        file_rules_load(rules, true);
         TEST_CHECK(test_rule_order_is("app:Notes file:1 mine file:3 a"), true);
         TEST_CHECK(g_window_manager.rules[1].effects.manage == RULE_PROP_OFF, true);
         TEST_CHECK(rule_check_flag(&g_window_manager.rules[2], RULE_APP_EXCLUDE), true);
@@ -71,24 +71,33 @@ TEST_FUNC(file_rules_stay_between_the_rules_for_apps_and_the_rules_of_the_config
 
         // The rule with an error is not in the list, and the other rules keep their labels.
         rules = (@[ @[@"app=^Mail$", @"manage=maybe"], @[@"app=^Safari$", @"manage=off"] ]);
-        file_rules_load(rules);
+        file_rules_load(rules, true);
         TEST_CHECK(test_rule_order_is("app:Notes file:2 a"), true);
 
         // The rule command keeps a rule with a key that this version does not have. The rule stays at its place.
         rules = (@[ @[@"app=^Mail$", @"opacity=0.5", @"manage=off"], @[@"app=^Safari$"] ]);
-        file_rules_load(rules);
+        file_rules_load(rules, true);
         TEST_CHECK(test_rule_order_is("app:Notes file:1 file:2 a"), true);
         TEST_CHECK(g_window_manager.rules[1].effects.manage == RULE_PROP_OFF, true);
 
         // A rule does not replace a rule with the same label, and the labels of yabai are not for the user.
         rules = (@[ @[@"label=mine", @"app=^Mail$"], @[@"label=mine", @"app=^Safari$"], @[@"label=a", @"app=^Safari$"], @[@"label=app:Notes", @"app=^Safari$"], @[@"label=file:9", @"app=^Safari$"], @[@"label=", @"app=^Safari$"], @[@"app=^Music$"] ]);
-        file_rules_load(rules);
+        file_rules_load(rules, true);
         TEST_CHECK(test_rule_order_is("app:Notes mine file:7 a"), true);
         TEST_CHECK(string_equals(g_window_manager.rules[1].app, "^Mail$"), true);
         TEST_CHECK(string_equals(g_window_manager.rules[3].app, "Notes"), true);
 
-        file_rules_load(@[]);
-        TEST_CHECK(test_rule_order_is("app:Notes a"), true);
+        // The config file runs after the start. Its rule with the label of a file rule replaces it and stays.
+        rules = (@[ @[@"label=mine", @"app=^Mail$"], @[@"app=^Music$"] ]);
+        file_rules_load(rules, true);
+        test_add_rule("label=mine|app=Safari");
+        TEST_CHECK(test_rule_order_is("app:Notes file:2 a mine"), true);
+        file_rules_load(rules, true);
+        TEST_CHECK(test_rule_order_is("app:Notes file:2 a mine"), true);
+        TEST_CHECK(string_equals(g_window_manager.rules[3].app, "Safari"), true);
+
+        file_rules_load(@[], true);
+        TEST_CHECK(test_rule_order_is("app:Notes a mine"), true);
 
         while (rule_remove_by_index(0)) {}
     }

@@ -7,6 +7,6 @@
 // and before the rules of the config file, so the config file wins. All functions run on the event loop thread.
 //
 
-void file_rules_load(NSArray *rules);
+void file_rules_load(NSArray *rules, bool applies_to_open_windows);
 
 #endif

@@ -143,7 +143,10 @@ yabai -m rule --add app="^Calculator$" manage=off
 
 The config file wins over the settings file. A rule of the config file wins over a rule of the settings file. If the config file sets an option with a plain line, a change in the window updates that line. A lock shows an option that only the config file can change.
 
-The window offers to move the plain `yabai -m config` lines from the config file to the settings file. Yabai keeps a copy of the old config file as `yabairc.bak`.
+The window offers to move the plain `yabai -m config` and `yabai -m rule --add` lines from the config file to the settings file. Yabai keeps a copy of the old config file as `yabairc.bak`.
+
+- A line is plain if it starts at the first column and has no variables, commands or conditions.
+- A rule moves only if it is before the first rule line that is not plain. This keeps the order of the rules.
 
 Most actions are also commands, so you can use them in a script or a shortcut:
 

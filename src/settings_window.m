@@ -955,18 +955,33 @@ static Settings *g_settings;
     [updates_toggle setState:updates_is_enabled() ? NSControlStateValueOn : NSControlStateValueOff];
 }
 
+//
+// NOTE: For example "3 settings and 1 rule".
+//
+
+static NSString *settings_window_movable_text(int settings, int rules)
+{
+    NSMutableArray *parts = [NSMutableArray array];
+    if (settings) [parts addObject:[NSString stringWithFormat:@"%d %s", settings, settings == 1 ? "setting" : "settings"]];
+    if (rules)    [parts addObject:[NSString stringWithFormat:@"%d %s", rules, rules == 1 ? "rule" : "rules"]];
+    return [parts componentsJoinedByString:@" and "];
+}
+
 - (void)showConfigFile
 {
     bool has_config_file = config_file_exists();
     NSString *error = settings_file_error();
     bool is_closed = [[NSUserDefaults standardUserDefaults] boolForKey:SETTINGS_MOVE_CLOSED_KEY];
-    int movable = error || is_closed ? 0 : __builtin_popcount(settings_file_movable(config_file_read()));
+    NSString *config_text = error || is_closed ? nil : config_file_read();
+    int movable_settings = __builtin_popcount(settings_file_movable(config_text));
+    int movable_rules = settings_file_movable_rules(config_text);
+    bool movable = movable_settings || movable_rules;
 
     [lock_banner setHidden:file.locked == 0];
     [error_banner setHidden:!error];
     [move_banner setHidden:!movable];
     if (error)   [error_text setStringValue:[NSString stringWithFormat:@"This window cannot save a change, because config.toml has an error. %@.", error]];
-    if (movable) [move_text setStringValue:[NSString stringWithFormat:@"Your config file sets %d %s that config.toml can have. Yabai keeps a copy of the config file.", movable, movable == 1 ? "setting" : "settings"]];
+    if (movable) [move_text setStringValue:[NSString stringWithFormat:@"Your config file has %@ that config.toml can have. Yabai keeps a copy of the config file.", settings_window_movable_text(movable_settings, movable_rules)]];
 
     [settings_path setStringValue:settings_file_display_path()];
     [config_path setStringValue:has_config_file ? config_file_display_path() : @"A script for rules, signals and conditions"];

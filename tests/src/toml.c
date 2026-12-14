@@ -154,7 +154,11 @@ TEST_FUNC(toml_changes_a_value_and_keeps_the_other_text,
 
     // The text has an error.
     TEST_CHECK(toml_test_edit("layout = bsp\n", "layout", "\"stack\"", NULL), true);
-    TEST_CHECK(toml_test_edit("layout = \"bsp\"\n", "not a bare key", "1", NULL), true);
+    // A key with other characters goes in quotes.
+    TEST_CHECK(toml_test_edit("app = \"Mail\"\n", "title!", "\"^Draft\"", "app = \"Mail\"\n\"title!\" = \"^Draft\"\n"), true);
+    TEST_CHECK(toml_test_edit("\"title!\" = 'a'\n", "title!", "\"b\"", "\"title!\" = \"b\"\n"), true);
+    TEST_CHECK(toml_test_edit("layout = \"bsp\"\n", "a \"key\"", "1", NULL), true);
+    TEST_CHECK(toml_test_edit("layout = \"bsp\"\n", "", "1", NULL), true);
 });
 
 TEST_FUNC(toml_adds_a_new_key_to_the_root_table,
@@ -264,6 +268,9 @@ TEST_FUNC(toml_adds_and_removes_a_table,
         return toml_remove_table(t, d, table);
     }), true);
     TEST_CHECK(toml_test_table_edit("[space.2]\nlayout = \"float\"\n", "space.2", false, "", ^(const char *t, struct toml_document *d, int table) {
+        return toml_remove_table(t, d, table);
+    }), true);
+    TEST_CHECK(toml_test_table_edit("layout = \"bsp\"\r\n\r\n  \r\n[space.2]\r\nlayout = \"float\"\r\n", "space.2", false, "layout = \"bsp\"\r\n", ^(const char *t, struct toml_document *d, int table) {
         return toml_remove_table(t, d, table);
     }), true);
 });

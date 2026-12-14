@@ -59,6 +59,22 @@ static NSString *settings_file_item_value(const char *text, struct toml_item *it
     return @(value) ?: @"";
 }
 
+//
+// NOTE: The value of a rule can be a long pattern, so it has no fixed size.
+//
+
+static NSString *settings_file_item_long_value(const char *text, struct toml_item *item)
+{
+    if (item->type == TOML_BOOLEAN) return settings_file_item_value(text, item);
+
+    // NOTE: The plain text is not longer than the text in the file.
+    int size = item->value_length + 1;
+    char *value = malloc(size);
+    NSString *result = value && toml_value_text(text, item, value, size) ? @(value) : nil;
+    free(value);
+    return result ?: @"";
+}
+
 static NSString *settings_file_item_key(const char *text, struct toml_item *item)
 {
     return [[[NSString alloc] initWithBytes:text + item->key_offset length:item->key_length encoding:NSUTF8StringEncoding] autorelease] ?: @"";
@@ -164,7 +180,7 @@ static NSDictionary *settings_file_document_of(const char *text, NSString **erro
                 problem = @"is not correct for an app";
             }
         } else if (kind[item->table] == TABLE_RULE) {
-            [(NSMutableArray *) entries[item->table] addObject:[NSString stringWithFormat:@"%@=%@", key, value]];
+            [(NSMutableArray *) entries[item->table] addObject:[NSString stringWithFormat:@"%@=%@", key, settings_file_item_long_value(text, item)]];
         } else if (kind[item->table] == TABLE_SHORTCUTS) {
             struct shortcut shortcut;
             bool is_command = false;
@@ -417,6 +433,61 @@ static NSString *settings_file_text_with_shortcuts(NSString *text, NSDictionary 
         return is_empty ? toml_remove_table(old, document, table) : strdup(old);
     });
 
+    return settings_file_finish(current);
+}
+
+//
+// NOTE: Writes the value of a part of a rule as it is in the file. Returns false if the value is too long.
+//
+
+static bool settings_file_toml_from_rule_value(const char *value, char *buffer, int size)
+{
+    if (string_equals(value, "on"))  return snprintf(buffer, size, "true") < size;
+    if (string_equals(value, "off")) return snprintf(buffer, size, "false") < size;
+
+    // NOTE: A number with a zero at its start is not an integer in TOML.
+    int length = strlen(value);
+    bool is_integer = length > 0 && length < 10 && config_file_is_number(value, length) && (value[0] != '0' || length == 1);
+    if (is_integer) return snprintf(buffer, size, "%s", value) < size;
+
+    return toml_quote(value, buffer, size);
+}
+
+//
+// NOTE: Adds rules at the end of the text. A rule is a list of "<key>=<value>" texts.
+//
+
+static NSString *settings_file_text_with_rules(NSString *text, NSArray *rules)
+{
+    char *current = strdup([text UTF8String]);
+    bool success = true;
+
+    for (NSArray *rule in rules) {
+        success = success && settings_file_step(&current, ^char *(const char *old, struct toml_document *document) {
+            (void) document;
+            return toml_append_table(old, SETTINGS_FILE_TABLE_RULE, true);
+        });
+
+        for (NSString *part in rule) {
+            NSUInteger equals = [part rangeOfString:@"="].location;
+            if (!success || equals == NSNotFound) break;
+
+            const char *key = [[part substringToIndex:equals] UTF8String];
+            const char *value = [[part substringFromIndex:equals + 1] UTF8String];
+
+            int size = 6 * strlen(value) + 8;
+            char *toml = malloc(size);
+            success = toml && settings_file_toml_from_rule_value(value, toml, size) && settings_file_step(&current, ^char *(const char *old, struct toml_document *document) {
+                return toml_set(old, document, buf_len(document->tables) - 1, key, toml);
+            });
+            free(toml);
+        }
+    }
+
+    if (!success) {
+        free(current);
+        current = NULL;
+    }
     return settings_file_finish(current);
 }
 
@@ -987,17 +1058,46 @@ uint32_t settings_file_movable(NSString *config_text)
     return config_text ? settings_file_mask(settings_file_values_in_config_text([config_text UTF8String], NULL)) : 0;
 }
 
+int settings_file_movable_rules(NSString *config_text)
+{
+    return config_text ? (int) [config_file_plain_rules([config_text UTF8String], NULL) count] : 0;
+}
+
 bool settings_file_move_from_config_file(void)
 {
     NSString *text = config_file_read();
-    char *new_text = NULL;
-    NSDictionary *values = text ? settings_file_values_in_config_text([text UTF8String], &new_text) : nil;
-    if (!values) return false;
+    if (!text) return false;
 
-    // NOTE: The settings file is first. If the change to the config file fails, the two files have the same values.
-    bool success = settings_file_write(^(NSString *old) { return settings_file_text_with_values(old, values); }) && config_file_remove_commands([text UTF8String], new_text);
-    free(new_text);
+    char *without_settings = NULL;
+    char *without_rules = NULL;
+    NSDictionary *values = settings_file_values_in_config_text([text UTF8String], &without_settings);
+    NSArray *rules = config_file_plain_rules(without_settings ?: [text UTF8String], &without_rules);
+    const char *new_text = without_rules ?: without_settings;
 
-    if (success) settings_post_object(SETTINGS_ACTION_MOVED, @(settings_file_mask(values)));
-    return success;
+    // NOTE: The settings file is first. If the change to the config file fails, the two files have the same content.
+    bool success = new_text && settings_file_write(^(NSString *old) {
+        NSString *result = settings_file_text_with_values(old, values ?: @{});
+        return result ? settings_file_text_with_rules(result, rules ?: @[]) : nil;
+    });
+    success = success && config_file_remove_commands([text UTF8String], new_text);
+
+    free(without_settings);
+    free(without_rules);
+    if (!success) return false;
+
+    NSMutableDictionary *moved = [NSMutableDictionary dictionaryWithObject:@(settings_file_mask(values)) forKey:@"settings"];
+    if ([rules count]) {
+        NSMutableArray *labels = [NSMutableArray array];
+        for (NSArray *rule in rules) {
+            for (NSString *part in rule) {
+                if ([part hasPrefix:@"label="]) [labels addObject:[part substringFromIndex:6]];
+            }
+        }
+
+        moved[@"labels"] = labels;
+        moved[SETTINGS_FILE_RULES] = g_settings_file_document[SETTINGS_FILE_RULES];
+    }
+
+    settings_post_object(SETTINGS_ACTION_MOVED, moved);
+    return true;
 }

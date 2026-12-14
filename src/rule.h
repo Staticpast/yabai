@@ -16,7 +16,8 @@ enum rule_flag
     RULE_ROLE_EXCLUDE    = 0x040,
     RULE_SUBROLE_EXCLUDE = 0x080,
     RULE_ONE_SHOT        = 0x100,
-    RULE_ONE_SHOT_REMOVE = 0x200
+    RULE_ONE_SHOT_REMOVE = 0x200,
+    RULE_FROM_FILE       = 0x400
 };
 
 enum rule_effects_flag

@@ -2,9 +2,8 @@ extern struct window_manager g_window_manager;
 
 #define FILE_RULES_LABEL_KEY "label="
 
-// NOTE: The rules that yabai added last, and the label of each rule. A rule that yabai could not add has an empty label.
+// NOTE: The rules of the settings file that yabai read last. Each rule that yabai added has the flag RULE_FROM_FILE.
 static NSArray *g_file_rules;
-static NSArray *g_file_rule_labels;
 
 //
 // NOTE: The label that the user gave to the rule, or the label for its place in the file.
@@ -120,40 +119,44 @@ static bool file_rules_add(NSArray *rule, NSString *label, int place)
     bool is_added = last >= 0 && g_window_manager.rules[last].label && string_equals(g_window_manager.rules[last].label, [label UTF8String]);
     bool has_message = response[0] == FAILURE_MESSAGE[0];
 
-    if (is_added) file_rules_move_last_to(place);
+    if (is_added) {
+        rule_set_flag(&g_window_manager.rules[last], RULE_FROM_FILE);
+        file_rules_move_last_to(place);
+    }
     if (has_message || !is_added) file_rules_report(label, has_message ? response + 1 : "the rule is not correct");
     return is_added;
 }
 
 //
 // NOTE: The rules are all rules of the settings file, at the start and after the user changes the file.
-// A rule that is new or changed applies also to the windows that are open. The effect of a rule that the
+// A rule that is new or changed can apply also to the windows that are open. The effect of a rule that the
 // user removed stays on the windows that are open.
 //
+// A rule of the config file with the label of a file rule replaces it and does not have the flag, so it stays.
+//
 
-void file_rules_load(NSArray *rules)
+void file_rules_load(NSArray *rules, bool applies_to_open_windows)
 {
-    for (NSString *label in g_file_rule_labels) {
-        if ([label length]) rule_remove_by_label((char *) [label UTF8String]);
+    for (int i = buf_len(g_window_manager.rules) - 1; i >= 0; --i) {
+        if (rule_check_flag(&g_window_manager.rules[i], RULE_FROM_FILE)) rule_remove_by_index(i);
     }
 
-    NSMutableArray *labels = [NSMutableArray array];
     NSMutableArray *new_labels = [NSMutableArray array];
     int place = file_rules_first_place();
+    int number = 0;
 
     for (NSArray *rule in rules) {
-        NSString *label = file_rules_label(rule, (int) [labels count] + 1);
-        bool is_added = file_rules_add(rule, label, place);
+        NSString *label = file_rules_label(rule, ++number);
+        if (!file_rules_add(rule, label, place)) continue;
 
-        if (is_added) ++place;
-        if (is_added && ![g_file_rules containsObject:rule]) [new_labels addObject:label];
-        [labels addObject:is_added ? label : @""];
+        ++place;
+        if (![g_file_rules containsObject:rule]) [new_labels addObject:label];
     }
 
-    for (NSString *label in new_labels) rule_reapply_by_label((char *) [label UTF8String]);
+    if (applies_to_open_windows) {
+        for (NSString *label in new_labels) rule_reapply_by_label((char *) [label UTF8String]);
+    }
 
     [g_file_rules release];
     g_file_rules = [rules copy];
-    [g_file_rule_labels release];
-    g_file_rule_labels = [labels copy];
 }

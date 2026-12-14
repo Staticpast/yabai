@@ -66,10 +66,12 @@ bool settings_file_set_app(NSString *app, NSDictionary *entry);
 bool settings_file_set_shortcuts(NSDictionary *texts);
 
 //
-// NOTE: The settings that the config file sets with commands that the settings file can replace.
+// NOTE: The settings that the config file sets with commands that the settings file can replace, and the
+// number of its rules that the settings file can have.
 //
 
 uint32_t settings_file_movable(NSString *config_text);
+int settings_file_movable_rules(NSString *config_text);
 bool settings_file_move_from_config_file(void);
 
 #endif

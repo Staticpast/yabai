@@ -162,3 +162,64 @@ TEST_FUNC(config_file_removes_the_commands_that_the_settings_file_can_have,
     // One command moves and the other stays.
     TEST_CHECK(config_file_test_move("yabai -m config layout $layout\nyabai -m config window_gap 10\n", "yabai -m config layout $layout\n", "10", NULL), true);
 });
+
+static const char *config_file_test_other_commands[] =
+{
+    "  yabai -m rule --add app=Mail manage=off\n",
+    "yabai -m rule --add --one-shot app=Mail manage=off\n",
+    "yabai -m rule --add app=Mail manage=off && yabai -m rule --apply\n",
+    "yabai -m rule --add app=Mail manage=off; echo done\n",
+    "yabai -m rule --add app=^Mail$ manage=off\n",
+    "yabai -m rule --add app=\"$(cat name)\" manage=off\n",
+    "yabai -m rule --add app=\"`cat name`\" manage=off\n",
+    "yabai -m rule --add app=\"a\\\"b\" manage=off\n",
+    "yabai -m rule --add app=\"${NAME}$\" manage=off\n",
+    "yabai -m rule --add app=Mail* manage=off\n",
+    "yabai -m rule --add app=\"Mail manage=off\n",
+    "yabai -m rule --add =Mail\n",
+    "yabai -m rule --add\n",
+    "yabai -m rule --remove mail\n",
+    "yabai -m signal --add event=window_created action=\"echo\"\n",
+    "$YABAI -m rule --add app=Mail manage=off\n"
+};
+
+TEST_FUNC(config_file_finds_the_rules_that_the_settings_file_can_have,
+{
+    @autoreleasepool {
+        char *new_text = NULL;
+        const char *text = "#!/usr/bin/env sh\n"
+                           "yabai -m config layout bsp\n"
+                           "# yabai -m rule --add app=\"^Old$\" manage=off\n"
+                           "yabai -m rule --add app=\"^Calculator$\" manage=off # float\n"
+                           "yabai -m rule --add label=prefs app='^System (Settings|Preferences)$' \\\n"
+                           "    title!=\"^Chrome\\.app (a|b)$\" space=2 grid=4:4:1:1:2:2\n"
+                           "yabai -m rule --add app=Finder native-fullscreen=on\n"
+                           "yabai -m rule --add app=\"$BROWSER\" space=3\n"
+                           "yabai -m rule --add app=Mail manage=off\n"
+                           "yabai -m rule --apply\n";
+
+        // The commands after the first command that stays do not move, so the order of the rules stays.
+        NSArray *rules = config_file_plain_rules(text, &new_text);
+        NSArray *expected = (@[ @[@"app=^Calculator$", @"manage=off"],
+                                @[@"label=prefs", @"app=^System (Settings|Preferences)$", @"title!=^Chrome\\.app (a|b)$", @"space=2", @"grid=4:4:1:1:2:2"],
+                                @[@"app=Finder", @"native-fullscreen=on"] ]);
+        TEST_CHECK([rules isEqual:expected], true);
+        if (![rules isEqual:expected]) printf("got: %s\n", [[rules description] UTF8String]);
+
+        const char *expected_text = "#!/usr/bin/env sh\n"
+                                    "yabai -m config layout bsp\n"
+                                    "# yabai -m rule --add app=\"^Old$\" manage=off\n"
+                                    "yabai -m rule --add app=\"$BROWSER\" space=3\n"
+                                    "yabai -m rule --add app=Mail manage=off\n"
+                                    "yabai -m rule --apply\n";
+        TEST_CHECK(new_text && string_equals(new_text, expected_text), true);
+        free(new_text);
+
+        // These commands are not plain.
+        for (int i = 0; i < array_count(config_file_test_other_commands); ++i) {
+            TEST_CHECK(config_file_plain_rules(config_file_test_other_commands[i], NULL) == nil, true);
+        }
+
+        TEST_CHECK((int) [config_file_plain_rules("yabai -m rule --add app=Mail manage=off", NULL) count], 1);
+    }
+});

@@ -294,7 +294,7 @@ static EVENT_HANDLER(SETTINGS_ACTION)
         g_settings_start_time = read_os_timer();
         settings_apply_values(document[SETTINGS_FILE_SETTINGS], 0);
         space_settings_load(document[SETTINGS_FILE_SPACES], nil);
-        file_rules_load(document[SETTINGS_FILE_RULES]);
+        file_rules_load(document[SETTINGS_FILE_RULES], true);
         app_rules_load(document[SETTINGS_FILE_APPS]);
     } return;
     case SETTINGS_ACTION_APPLY_FILE: {
@@ -302,13 +302,19 @@ static EVENT_HANDLER(SETTINGS_ACTION)
         NSDictionary *changes = [(NSDictionary *) context autorelease];
         settings_apply_values(changes[SETTINGS_FILE_SETTINGS], g_settings_set_at_start);
         if (changes[SETTINGS_FILE_SPACES]) space_settings_load(changes[SETTINGS_FILE_SPACES], changes[SETTINGS_FILE_SPACE_CHANGES]);
-        if (changes[SETTINGS_FILE_RULES])  file_rules_load(changes[SETTINGS_FILE_RULES]);
+        if (changes[SETTINGS_FILE_RULES])  file_rules_load(changes[SETTINGS_FILE_RULES], true);
         if (changes[SETTINGS_FILE_APPS])   app_rules_load(changes[SETTINGS_FILE_APPS]);
     } break;
-    case SETTINGS_ACTION_MOVED:
-        // NOTE: The settings file now has these settings, and the config file does not.
-        g_settings_set_at_start &= ~[[(NSNumber *) context autorelease] unsignedIntValue];
-        break;
+    case SETTINGS_ACTION_MOVED: {
+        // NOTE: The settings file now has these settings and rules, and the config file does not. The rules
+        // of the config file stay in the list until the next start. A rule with a label can be in the list
+        // one time, so the rule of the config file goes out now.
+        NSDictionary *moved = [(NSDictionary *) context autorelease];
+        g_settings_set_at_start &= ~[moved[@"settings"] unsignedIntValue];
+
+        for (NSString *label in moved[@"labels"]) rule_remove_by_label((char *) [label UTF8String]);
+        if (moved[SETTINGS_FILE_RULES]) file_rules_load(moved[SETTINGS_FILE_RULES], false);
+    } break;
     case SETTINGS_ACTION_CHANGE: {
         NSDictionary *change = [(NSDictionary *) context autorelease];
         settings_run_config(settings_command[[change[@"setting"] intValue]], [change[@"value"] UTF8String], NULL, 0);

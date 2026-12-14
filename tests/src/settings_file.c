@@ -370,3 +370,27 @@ TEST_FUNC(settings_file_finds_the_parts_that_changed,
         TEST_CHECK([changes isEqual:expected], true);
     }
 });
+
+TEST_FUNC(settings_file_takes_the_rules_of_the_config_file,
+{
+    @autoreleasepool {
+        NSString *pattern = [@"app=^(" stringByAppendingString:[[@"" stringByPaddingToLength:299 withString:@"Mail|" startingAtIndex:0] stringByAppendingString:@")$"]];
+        NSArray *rules = (@[ @[@"app=^Calculator$", @"manage=off"],
+                             @[@"label=prefs", @"app=^System \"Settings\"$", @"title!=^Chrome\\.app$", @"space=2", @"grid=4:4:1:1:2:2", @"native-fullscreen=on", @"display=007"],
+                             @[pattern] ]);
+
+        NSString *text = settings_file_text_with_rules(@"layout = \"bsp\"\n\n[[rule]]\napp = \"Mail\"\n", [rules subarrayWithRange:NSMakeRange(0, 2)]);
+        NSString *expected = @"layout = \"bsp\"\n\n[[rule]]\napp = \"Mail\"\n\n"
+                             @"[[rule]]\napp = \"^Calculator$\"\nmanage = false\n\n"
+                             @"[[rule]]\nlabel = \"prefs\"\napp = \"^System \\\"Settings\\\"$\"\n\"title!\" = \"^Chrome\\\\.app$\"\nspace = 2\ngrid = \"4:4:1:1:2:2\"\nnative-fullscreen = true\ndisplay = \"007\"\n";
+        TEST_CHECK([text isEqualToString:expected], true);
+        if (![text isEqualToString:expected]) printf("got: %s\n", [text UTF8String]);
+
+        // The file gives the same rules back, also a rule with a long pattern.
+        text = settings_file_text_with_rules(@"", rules);
+        TEST_CHECK([settings_file_document_of([text UTF8String], NULL, nil)[SETTINGS_FILE_RULES] isEqual:rules], true);
+
+        TEST_CHECK([settings_file_text_with_rules(@"layout = \"bsp\"\n", @[]) isEqualToString:@"layout = \"bsp\"\n"], true);
+        TEST_CHECK(settings_file_text_with_rules(@"layout = bsp\n", rules) == nil, true);
+    }
+});

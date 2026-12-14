@@ -475,9 +475,14 @@ static char *toml_set(const char *text, struct toml_document *document, int tabl
     char *result = NULL;
     char *line = NULL;
 
+    // NOTE: A key with other characters goes in quotes, for example "app!".
+    bool is_bare = true;
+    if (!*key) return NULL;
     for (const char *c = key; *c; ++c) {
-        if (!toml_is_bare_key_char(*c)) return NULL;
+        if (*c == '"' || *c == '\\' || (unsigned char) *c < 0x20) return NULL;
+        if (!toml_is_bare_key_char(*c)) is_bare = false;
     }
+    const char *quote = is_bare ? "" : "\"";
 
     struct toml_item *item = toml_find(text, document, table, key);
     if (item) return toml_replace(text, item->value_offset, item->value_length, value);
@@ -500,7 +505,7 @@ static char *toml_set(const char *text, struct toml_document *document, int tabl
     }
 
     const char *before = (offset > 0 && text[offset - 1] != '\n') ? "\n" : "";
-    if (asprintf(&line, "%s%s = %s\n%s", before, key, value, after) < 0) return NULL;
+    if (asprintf(&line, "%s%s%s%s = %s\n%s", before, quote, key, quote, value, after) < 0) return NULL;
     result = toml_replace(text, offset, 0, line);
     free(line);
     return result;

@@ -76,6 +76,7 @@ typedef TEST_SIG(function);
     TEST_ENTRY(settings_control_uses_the_file_and_the_start) \
     TEST_ENTRY(settings_window_shows_the_values_of_the_selected_space) \
     TEST_ENTRY(config_file_removes_the_commands_that_the_settings_file_can_have) \
+    TEST_ENTRY(config_file_finds_the_rules_that_the_settings_file_can_have) \
     TEST_ENTRY(toml_reads_the_values_of_the_root_table) \
     TEST_ENTRY(toml_keeps_the_tables_apart) \
     TEST_ENTRY(toml_gives_the_line_of_an_error) \
@@ -98,6 +99,7 @@ typedef TEST_SIG(function);
     TEST_ENTRY(settings_file_changes_the_shortcuts) \
     TEST_ENTRY(settings_file_takes_the_spaces_the_apps_and_the_shortcuts_of_an_older_version) \
     TEST_ENTRY(settings_file_finds_the_parts_that_changed) \
+    TEST_ENTRY(settings_file_takes_the_rules_of_the_config_file) \
     TEST_ENTRY(settings_window_turns_the_shortcuts_on_when_the_user_leaves) \
     TEST_ENTRY(settings_converts_numbers_and_values) \
     TEST_ENTRY(settings_applies_the_values_of_the_settings_file) \

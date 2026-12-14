@@ -233,6 +233,149 @@ static char *config_file_text_without_simple_commands(const char *text, const ch
 }
 
 //
+// NOTE: Returns the length of the text in double quotes that starts here, or -1 if the shell changes the
+// text. The shell keeps "$" at the end of a pattern, for example in "^Mail$" and "^(Mail|Notes)$". It also
+// keeps a backslash before a normal character, for example in "Chrome\.app".
+//
+
+static int config_file_plain_quoted_length(const char *c)
+{
+    int length = 0;
+
+    for (; c[length] != '"'; ++length) {
+        if (c[length] == '\0' || c[length] == '\n' || c[length] == '`') return -1;
+        if (c[length] == '$' && !strchr("\")| ", c[length + 1]))         return -1;
+        if (c[length] == '\\' && strchr("$`\"\\\n", c[length + 1]))    return -1;
+    }
+
+    return length;
+}
+
+//
+// NOTE: Reads one word of a shell command and adds it to the data without its quotes. A word is plain if
+// the shell does not change it: it has no variables, commands, patterns or escapes. Returns the end of the
+// word, or NULL if the word is not plain.
+//
+
+static const char *config_file_read_plain_word(const char *c, NSMutableData *word)
+{
+    while (*c && *c != ' ' && *c != '\t' && *c != '\n' && !(c[0] == '\\' && c[1] == '\n')) {
+        if (*c == '\'' || *c == '"') {
+            int length = *c == '"' ? config_file_plain_quoted_length(c + 1) : (int) strcspn(c + 1, "'\n");
+            if (length < 0 || c[1 + length] != *c) return NULL;
+
+            [word appendBytes:c + 1 length:length];
+            c += length + 2;
+        } else if (config_file_is_word_char(*c) || strchr("=!/,+@%", *c)) {
+            [word appendBytes:c length:1];
+            c += 1;
+        } else {
+            return NULL;
+        }
+    }
+
+    return c;
+}
+
+//
+// NOTE: Returns the end of a command that starts here. A backslash continues the command on the next line.
+//
+
+static const char *config_file_command_end(const char *c)
+{
+    while (*c && !(*c == '\n')) c += (c[0] == '\\' && c[1] == '\n') ? 2 : 1;
+    return *c ? c + 1 : c;
+}
+
+//
+// NOTE: Returns the parts of the rule if the command is "yabai -m rule --add <key>=<value> ...", starts at
+// the first column and has only plain words. Each part is a "<key>=<value>" text.
+//
+
+static NSArray *config_file_plain_rule(const char *line, const char *end)
+{
+    static const char *prefix[] = { "yabai", "-m", "rule", "--add" };
+
+    NSMutableArray *parts = [NSMutableArray array];
+    int word_count = 0;
+    if (!config_file_is_word_char(*line)) return nil;
+
+    for (const char *c = line; c < end;) {
+        if (c[0] == '\\' && c[1] == '\n')          { c += 2; continue; }
+        if (*c == ' ' || *c == '\t' || *c == '\n') { c += 1; continue; }
+        if (*c == '#') break;
+
+        NSMutableData *data = [NSMutableData data];
+        c = config_file_read_plain_word(c, data);
+        if (!c) return nil;
+
+        NSString *word = [[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] autorelease];
+        if (!word) return nil;
+
+        if (word_count < array_count(prefix)) {
+            if (![word isEqualToString:@(prefix[word_count])]) return nil;
+        } else {
+            // NOTE: The key has only letters, and "!" at its end for an exclusion.
+            NSUInteger equals = [word rangeOfString:@"="].location;
+            if (equals == NSNotFound || equals == 0) return nil;
+
+            NSString *key = [word substringToIndex:equals];
+            if ([key hasSuffix:@"!"]) key = [key substringToIndex:[key length] - 1];
+            if (![key length] || [key rangeOfCharacterFromSet:[[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyz-_"] invertedSet]].location != NSNotFound) return nil;
+
+            [parts addObject:word];
+        }
+
+        ++word_count;
+    }
+
+    return [parts count] ? parts : nil;
+}
+
+//
+// NOTE: Finds the rule commands that the settings file can replace. The rules of the settings file are
+// before the rules of the config file. So that the order of the rules stays, only the plain commands before
+// the first other rule command move. Returns the rules, or nil if there are none. Free the new text.
+//
+
+static NSArray *config_file_plain_rules(const char *text, char **new_text)
+{
+    NSMutableArray *rules = [NSMutableArray array];
+    char *result = malloc(strlen(text) + 1);
+    int used = 0;
+    bool can_move = true;
+    if (!result) return nil;
+
+    for (const char *c = text; *c;) {
+        const char *line = c;
+        c = config_file_command_end(line);
+
+        NSArray *rule = can_move ? config_file_plain_rule(line, c) : nil;
+        if (rule) {
+            [rules addObject:rule];
+            continue;
+        }
+
+        // NOTE: A line that is not a comment and has these words can add a rule.
+        const char *first = line + strspn(line, " \t");
+        NSString *command = [[[NSString alloc] initWithBytes:line length:c - line encoding:NSUTF8StringEncoding] autorelease];
+        if (*first != '#' && (!command || ([command containsString:@"rule"] && [command containsString:@"--add"]))) can_move = false;
+
+        memcpy(result + used, line, c - line);
+        used += c - line;
+    }
+
+    result[used] = '\0';
+    if (![rules count] || !new_text) {
+        free(result);
+        return [rules count] ? rules : nil;
+    }
+
+    *new_text = result;
+    return rules;
+}
+
+//
 // NOTE: The path where yabai looks first for a file with this name. A new file goes there.
 //
 
