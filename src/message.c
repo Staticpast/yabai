@@ -28,6 +28,7 @@ extern bool g_verbose;
 #define COMMAND_CONFIG_WINDOW_PLACEMENT      "window_placement"
 #define COMMAND_CONFIG_WINDOW_INSERT_POINT   "window_insertion_point"
 #define COMMAND_CONFIG_WINDOW_ZOOM_PERSIST   "window_zoom_persist"
+#define COMMAND_CONFIG_WINDOW_NATIVE_TABS    "window_native_tabs"
 #define COMMAND_CONFIG_OPACITY               "window_opacity"
 #define COMMAND_CONFIG_OPACITY_DURATION      "window_opacity_duration"
 #define COMMAND_CONFIG_ANIMATION_DURATION    "window_animation_duration"
@@ -1260,6 +1261,17 @@ static void handle_domain_config(FILE *rsp, struct token domain, char *message)
                 g_space_manager.window_zoom_persist = false;
             } else if (token_equals(value, ARGUMENT_COMMON_VAL_ON)) {
                 g_space_manager.window_zoom_persist = true;
+            } else {
+                daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.length, value.text, command.length, command.text, domain.length, domain.text);
+            }
+        } else if (token_equals(command, COMMAND_CONFIG_WINDOW_NATIVE_TABS)) {
+            struct token value = get_token(&message);
+            if (!token_is_valid(value)) {
+                fprintf(rsp, "%s\n", bool_str[g_window_manager.window_native_tabs]);
+            } else if (token_equals(value, ARGUMENT_COMMON_VAL_OFF)) {
+                native_tabs_disable();
+            } else if (token_equals(value, ARGUMENT_COMMON_VAL_ON)) {
+                native_tabs_enable();
             } else {
                 daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.length, value.text, command.length, command.text, domain.length, domain.text);
             }
@@ -3005,6 +3017,16 @@ static void *message_loop_run(void *context)
     while (g_message_loop.is_running) {
         int sockfd = accept(g_message_loop.sockfd, NULL, 0);
         if (sockfd == -1) continue;
+
+        //
+        // NOTE: the message is read, and the response written, on the event loop
+        // thread. A client that stops sending or reading would otherwise hold
+        // up all window management until it goes away.
+        //
+
+        struct timeval timeout = { .tv_sec = 1, .tv_usec = 0 };
+        setsockopt(sockfd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+        setsockopt(sockfd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
 
         event_loop_post(&g_event_loop, DAEMON_MESSAGE, NULL, sockfd);
     }

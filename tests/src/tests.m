@@ -12,11 +12,19 @@ typedef TEST_SIG(function);
 #define TEST_CHECK(r, e) if ((r) != (e)) { printf("                   \e[1;33m%s\e[m\e[1;31m#%d %s == %s\e[m \e[1;31m(%d == %d)\e[m\n", test_name, __LINE__, #r, #e, r, e); result = false; }
 
 #include "area.c"
+#include "backports.c"
+#include "native_tabs.c"
 
 #define TEST_ENTRY(name) { #name, test_##name },
 #define TEST_LIST                                              \
     TEST_ENTRY(display_area_is_in_direction)                   \
-    TEST_ENTRY(closest_display_in_direction)
+    TEST_ENTRY(closest_display_in_direction)                   \
+    TEST_ENTRY(view_find_window_list_full_stack)               \
+    TEST_ENTRY(view_find_min_depth_leaf_node_large_tree)       \
+    TEST_ENTRY(process_recovery_delay_has_limit)               \
+    TEST_ENTRY(view_swap_node_window_single)                   \
+    TEST_ENTRY(view_swap_node_window_stack)                    \
+    TEST_ENTRY(view_swap_node_window_insertion_point)
 
 static struct {
     char *name;
@@ -27,6 +35,8 @@ static struct {
 
 int main(int argc, char **argv)
 {
+    if (!ts_init(MEGABYTES(1))) return EXIT_FAILURE;
+
     int succeeded = 0;
     int failed = 0;
     int total = array_count(tests);

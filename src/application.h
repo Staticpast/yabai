@@ -11,6 +11,9 @@ typedef OBSERVER_CALLBACK(observer_callback);
 #define AX_APPLICATION_WINDOW_TITLE_CHANGED_INDEX 4
 #define AX_APPLICATION_WINDOW_MENU_OPENED_INDEX   5
 #define AX_APPLICATION_WINDOW_MENU_CLOSED_INDEX   6
+// NOTE: The SDK has no constant for AXFocusedTabChanged. It is not in AX_APPLICATION_ALL, because an
+// application can refuse it.
+#define AX_APPLICATION_WINDOW_FOCUSED_TAB_INDEX   7
 
 #define AX_APPLICATION_WINDOW_CREATED       (1 << AX_APPLICATION_WINDOW_CREATED_INDEX)
 #define AX_APPLICATION_WINDOW_FOCUSED       (1 << AX_APPLICATION_WINDOW_FOCUSED_INDEX)
@@ -51,7 +54,8 @@ static const char *ax_application_notification_str[] =
     [AX_APPLICATION_WINDOW_RESIZED_INDEX]       = "kAXWindowResizedNotification",
     [AX_APPLICATION_WINDOW_TITLE_CHANGED_INDEX] = "kAXTitleChangedNotification",
     [AX_APPLICATION_WINDOW_MENU_OPENED_INDEX]   = "kAXMenuOpenedNotification",
-    [AX_APPLICATION_WINDOW_MENU_CLOSED_INDEX]   = "kAXMenuClosedNotification"
+    [AX_APPLICATION_WINDOW_MENU_CLOSED_INDEX]   = "kAXMenuClosedNotification",
+    [AX_APPLICATION_WINDOW_FOCUSED_TAB_INDEX]   = "AXFocusedTabChanged"
 };
 
 static CFStringRef ax_application_notification[] =
@@ -62,7 +66,8 @@ static CFStringRef ax_application_notification[] =
     [AX_APPLICATION_WINDOW_RESIZED_INDEX]       = kAXWindowResizedNotification,
     [AX_APPLICATION_WINDOW_TITLE_CHANGED_INDEX] = kAXTitleChangedNotification,
     [AX_APPLICATION_WINDOW_MENU_OPENED_INDEX]   = kAXMenuOpenedNotification,
-    [AX_APPLICATION_WINDOW_MENU_CLOSED_INDEX]   = kAXMenuClosedNotification
+    [AX_APPLICATION_WINDOW_MENU_CLOSED_INDEX]   = kAXMenuClosedNotification,
+    [AX_APPLICATION_WINDOW_FOCUSED_TAB_INDEX]   = CFSTR("AXFocusedTabChanged")
 };
 
 struct application
@@ -77,6 +82,7 @@ struct application
     bool is_observing;
     bool is_hidden;
     bool ax_retry;
+    uint64_t untracked_checked_at;
 };
 
 bool application_is_frontmost(struct application *application);

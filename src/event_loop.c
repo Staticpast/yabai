@@ -18,7 +18,8 @@ volatile uint64_t __last_cmd_tab_time;
 static void update_window_notifications(void)
 {
     int window_count = 0;
-    uint32_t window_list[1024] = {0};
+    int capacity = max(g_window_manager.window.count, g_window_manager.insert_feedback.count);
+    uint32_t *window_list = ts_alloc_list(uint32_t, capacity);
 
     if (workspace_is_macos_sequoia() || workspace_is_macos_tahoe() || workspace_is_macos_goldengate()) {
         // NOTE(asmvik): Subscribe to all windows because of window_destroyed (and ordered) notifications
@@ -35,10 +36,27 @@ static void update_window_notifications(void)
     SLSRequestNotificationsForWindows(g_connection, window_list, window_count);
 }
 
+static void validate_visible_spaces(void)
+{
+    if (mission_control_is_active()) return;
+
+    int display_count;
+    uint32_t *display_list = display_manager_active_display_list(&display_count);
+    if (!display_list) return;
+
+    for (int i = 0; i < display_count; ++i) {
+        uint64_t sid = display_space_id(display_list[i]);
+        if (sid && space_is_user(sid)) {
+            window_manager_validate_and_check_for_windows_on_space(&g_space_manager, &g_window_manager, sid);
+        }
+    }
+}
+
 static void window_did_receive_focus(struct window_manager *wm, struct mouse_state *ms, struct window *window)
 {
     struct window *focused_window = window_manager_find_window(wm, wm->focused_window_id);
-    if (focused_window && focused_window != window && window_space(focused_window->id) == window_space(window->id)) {
+    if (focused_window && focused_window != window && window_space(focused_window->id) == window_space(window->id) &&
+        !native_tabs_is_outgoing(focused_window, window)) {
         window_manager_set_window_opacity(wm, focused_window, g_window_manager.normal_window_opacity);
     }
 
@@ -67,6 +85,7 @@ static void window_did_receive_focus(struct window_manager *wm, struct mouse_sta
 
         memmove(node->window_order + 1, node->window_order, sizeof(uint32_t) * i);
         node->window_order[0] = window->id;
+        if (i > 0) insert_feedback_rekey(node);
 
         break;
     }
@@ -91,12 +110,7 @@ static EVENT_HANDLER(APPLICATION_LAUNCHED)
         if (!__atomic_load_n(&process->ns_application, __ATOMIC_RELAXED)) {
             debug("%s: %s (%d) unable to fetch ns_application..\n", __FUNCTION__, process->name, process->pid);
 
-            __block ProcessSerialNumber psn = process->psn;
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 0.1f * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-                struct process *_process = process_manager_find_process(&g_process_manager, &psn);
-                if (_process) event_loop_post(&g_event_loop, APPLICATION_LAUNCHED, _process, 0);
-            });
-
+            process_post_launched(process, 100 * NSEC_PER_MSEC);
             return;
         }
     }
@@ -154,14 +168,7 @@ static EVENT_HANDLER(APPLICATION_LAUNCHED)
         application_destroy(application);
         debug("%s: could not observe notifications for %s (%d) (%d)\n", __FUNCTION__, process->name, process->pid, ax_retry);
 
-        if (ax_retry) {
-            __block ProcessSerialNumber psn = process->psn;
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 0.1f * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-                struct process *_process = process_manager_find_process(&g_process_manager, &psn);
-                if (_process) event_loop_post(&g_event_loop, APPLICATION_LAUNCHED, _process, 0);
-            });
-        }
-
+        if (ax_retry) process_retry_launch(process);
         return;
     }
 
@@ -172,6 +179,25 @@ static EVENT_HANDLER(APPLICATION_LAUNCHED)
 
     debug("%s: %s (%d)\n", __FUNCTION__, process->name, process->pid);
     window_manager_add_application(&g_window_manager, application);
+
+    //
+    // NOTE: The application was busy when yabai started. It did not launch now, so capture its
+    // windows in the same way as window_manager_begin: no signals, and no one-shot rules.
+    //
+
+    if (process->recovering) {
+        process->recovering = false;
+        window_manager_add_existing_application_windows(&g_space_manager, &g_window_manager, application, -1);
+        native_tabs_add_hidden(application);
+        validate_visible_spaces();
+
+        if (workspace_is_macos_sequoia() || workspace_is_macos_tahoe() || workspace_is_macos_goldengate()) {
+            update_window_notifications();
+        }
+
+        return;
+    }
+
     event_signal_push(SIGNAL_APPLICATION_LAUNCHED, application);
 
     int window_count;
@@ -205,7 +231,9 @@ static EVENT_HANDLER(APPLICATION_LAUNCHED)
     for (int i = 0; i < window_count; ++i) {
         struct window *window = window_list[i];
 
-        if (window_manager_should_manage_window(window) && !window_manager_find_managed_window(&g_window_manager, window)) {
+        if (window_manager_should_manage_window(window) &&
+            !window_check_flag(window, WINDOW_TAB_MEMBER) &&
+            !window_manager_find_managed_window(&g_window_manager, window)) {
             if (default_origin) sid = window_space(window->id);
 
             struct view *view = space_manager_find_view(&g_space_manager, sid);
@@ -365,6 +393,7 @@ static EVENT_HANDLER(APPLICATION_FRONT_SWITCHED)
 
     if (!application) {
         window_manager_add_lost_front_switched_event(&g_window_manager, process->pid);
+        process_resume_recovery(process);
         return;
     }
 
@@ -402,6 +431,18 @@ static EVENT_HANDLER(APPLICATION_FRONT_SWITCHED)
             window_manager_add_existing_application_windows(&g_space_manager, &g_window_manager, application, i);
             break;
         }
+    }
+
+    //
+    // NOTE: A window can appear without a created notification, e.g. a window that was ordered out
+    // when yabai captured the application. The AX API can block while the application is busy, so
+    // check at most once per second.
+    //
+
+    uint64_t check_time = read_os_timer();
+    if (!application->untracked_checked_at || check_time - application->untracked_checked_at >= read_os_freq()) {
+        application->untracked_checked_at = check_time;
+        window_manager_post_untracked_application_windows(&g_window_manager, application);
     }
 
     uint32_t application_focused_window_id = application_focused_window(application);
@@ -453,7 +494,9 @@ static EVENT_HANDLER(APPLICATION_VISIBLE)
     for (int i = 0; i < window_count; ++i) {
         struct window *window = window_list[i];
 
-        if (window_manager_should_manage_window(window) && !window_manager_find_managed_window(&g_window_manager, window)) {
+        if (window_manager_should_manage_window(window) &&
+            !window_check_flag(window, WINDOW_TAB_MEMBER) &&
+            !window_manager_find_managed_window(&g_window_manager, window)) {
             struct view *view = space_manager_find_view(&g_space_manager, window_space(window->id));
             if (view->layout == VIEW_FLOAT) continue;
 
@@ -494,6 +537,15 @@ static EVENT_HANDLER(APPLICATION_VISIBLE)
 
         window_node_flush(view->root);
         view_clear_flag(view, VIEW_IS_DIRTY);
+    }
+
+    //
+    // NOTE: With window_native_tabs, a window that was hidden with its application can have the flag of
+    // a hidden tab. Do this after the flag is_hidden is cleared, or the window cannot have a tile.
+    //
+
+    for (int i = 0; i < window_count; ++i) {
+        native_tabs_promote(window_list[i]);
     }
 
     event_signal_push(SIGNAL_APPLICATION_VISIBLE, application);
@@ -588,11 +640,11 @@ static EVENT_HANDLER(WINDOW_CREATED)
         }
     }
 
-    if (window_manager_should_manage_window(window) && !window_manager_find_managed_window(&g_window_manager, window)) {
+    if (window_manager_should_manage_window(window) && !window_manager_find_managed_window(&g_window_manager, window) && !native_tabs_window_created(window)) {
         uint64_t sid;
 
         if (g_window_manager.window_origin_mode == WINDOW_ORIGIN_DEFAULT) {
-            sid = window_space(window->id);
+            sid = native_tabs_window_space(window);
         } else if (g_window_manager.window_origin_mode == WINDOW_ORIGIN_FOCUSED) {
             sid = g_space_manager.current_space_id;
         } else /* if (g_window_manager.window_origin_mode == WINDOW_ORIGIN_CURSOR) */ {
@@ -623,7 +675,8 @@ static EVENT_HANDLER(WINDOW_DESTROYED)
     debug("%s: %s %d\n", __FUNCTION__, window->application ? window->application->name : "<unknown>", window->id);
 
     struct view *view = window_manager_find_managed_window(&g_window_manager, window);
-    if (view) {
+    bool tab_took_node = native_tabs_window_destroyed(window, view);
+    if (view && !tab_took_node) {
         space_manager_untile_window(view, window);
         window_manager_remove_managed_window(&g_window_manager, window->id);
     }
@@ -644,6 +697,9 @@ static EVENT_HANDLER(WINDOW_DESTROYED)
         update_window_notifications();
     }
 }
+
+#define WINDOW_FOCUS_FROM_TAB 1
+#define WINDOW_ORDERED_AFTER_TAB_CHANGE 1
 
 static EVENT_HANDLER(WINDOW_FOCUSED)
 {
@@ -670,6 +726,8 @@ static EVENT_HANDLER(WINDOW_FOCUSED)
         return;
     }
 
+    if (param1 != WINDOW_FOCUS_FROM_TAB && !native_tabs_accept_focus(window)) return;
+
     debug("%s: %s %d\n", __FUNCTION__, window->application->name, window->id);
 
     if (g_space_manager.skip_window_focus_animation) {
@@ -682,6 +740,18 @@ static EVENT_HANDLER(WINDOW_FOCUSED)
 
     window_did_receive_focus(&g_window_manager, &g_mouse_state, window);
     event_signal_push(SIGNAL_WINDOW_FOCUSED, window);
+}
+
+//
+// NOTE: An application sends this event for a tab change, usually without a focus event. The event
+// names only the new tab.
+//
+
+static EVENT_HANDLER(TABBED_WINDOW_FOCUSED)
+{
+    uint32_t wid = (uint32_t)(intptr_t) context;
+    debug("%s: %d\n", __FUNCTION__, wid);
+    if (native_tabs_window_selected(wid)) event_loop_post(&g_event_loop, WINDOW_FOCUSED, context, WINDOW_FOCUS_FROM_TAB);
 }
 
 static EVENT_HANDLER(WINDOW_MOVED)
@@ -801,8 +871,14 @@ static EVENT_HANDLER(WINDOW_RESIZED)
     } else if (was_fullscreen && !is_fullscreen) {
         window_manager_wait_for_native_fullscreen_transition(window);
 
-        if (window_manager_should_manage_window(window) && !window_manager_find_managed_window(&g_window_manager, window)) {
-            struct view *view = space_manager_tile_window_on_space(&g_space_manager, window, window_space(window->id));
+        //
+        // NOTE: The wait can time out while the window is still on its fullscreen space.
+        // Do not tile it there. The space is validated again when it becomes active.
+        //
+
+        uint64_t sid = window_space(window->id);
+        if (space_is_user(sid) && window_manager_should_manage_window(window) && !window_manager_find_managed_window(&g_window_manager, window)) {
+            struct view *view = space_manager_tile_window_on_space(&g_space_manager, window, sid);
             window_manager_add_managed_window(&g_window_manager, window, view);
         }
     } else if (!was_fullscreen == !is_fullscreen) {
@@ -915,7 +991,9 @@ static EVENT_HANDLER(WINDOW_DEMINIMIZED)
     uint64_t sid = space_manager_active_space();
     if (space_manager_is_window_on_space(sid, window)) {
         debug("%s: window %s %d is deminimized on active space\n", __FUNCTION__, window->application->name, window->id);
-        if (window_manager_should_manage_window(window) && !window_manager_find_managed_window(&g_window_manager, window)) {
+        if (window_manager_should_manage_window(window) &&
+            !window_check_flag(window, WINDOW_TAB_MEMBER) &&
+            !window_manager_find_managed_window(&g_window_manager, window)) {
             struct window *last_window = window_manager_find_window(&g_window_manager, g_window_manager.last_window_id);
             uint32_t insertion_point = last_window && last_window->application->pid != window->application->pid ? last_window->id : 0;
             struct view *view = space_manager_tile_window_on_space_with_insertion_point(&g_space_manager, window, sid, insertion_point);
@@ -924,6 +1002,8 @@ static EVENT_HANDLER(WINDOW_DEMINIMIZED)
     } else {
         debug("%s: window %s %d is deminimized on inactive space\n", __FUNCTION__, window->application->name, window->id);
     }
+
+    native_tabs_promote(window);
 
     if (window_manager_find_lost_focused_event(&g_window_manager, window->id)) {
         event_loop_post(&g_event_loop, WINDOW_FOCUSED, (void *)(intptr_t) window->id, 0);
@@ -964,31 +1044,59 @@ static EVENT_HANDLER(SLS_WINDOW_ORDERED)
     // NOTE: Applications that hide a window instead of closing it (orderOut, e.g. Electron apps,
     // password managers) or show the same window again send no AX created/destroyed notification,
     // so the layout kept a gap (or ignored the window) until the next space change re-validated
-    // the space. Re-validate the visible space here, but only when the window's ordered-in state
-    // disagrees with whether it is currently tiled, so ordinary reordering costs nothing extra.
+    // the space. Re-validate the space of the window here, if it is visible on any display, but
+    // only when the window's ordered-in state disagrees with whether it is currently tiled, so
+    // ordinary reordering costs nothing extra.
     //
-
-    if (mission_control_is_active()) return;
 
     struct window *window = window_manager_find_window(&g_window_manager, wid);
     if (!window) return;
 
-    uint64_t sid = g_space_manager.current_space_id;
-    if (!space_is_user(sid)) return;
+    if (g_window_manager.window_native_tabs && window_check_flag(window, WINDOW_TAB_MEMBER)) {
+        native_tabs_promote(window);
+        return;
+    }
+
+    if (mission_control_is_active()) return;
 
     struct view *view = window_manager_find_managed_window(&g_window_manager, window);
-    if (view) {
-        if (view->sid != sid) return;
-    } else {
-        if (window_space(wid) != sid || !window_manager_should_manage_window(window)) return;
-    }
+    if (!view && !window_manager_should_manage_window(window)) return;
+
+    uint64_t sid = view ? view->sid : window_space(wid);
+    if (!sid || !space_is_user(sid) || !space_is_visible(sid)) return;
 
     uint8_t ordered_in = 0;
     SLSWindowIsOrderedIn(g_connection, wid, &ordered_in);
     if ((view != NULL) == (ordered_in != 0)) return;
 
+    //
+    // NOTE: With window_native_tabs, the outgoing tab is hidden before the incoming tab takes its node.
+    // Check again after 300 ms. A window that is still tiled and hidden then is not an outgoing tab.
+    //
+
+    if (g_window_manager.window_native_tabs && view && param1 != WINDOW_ORDERED_AFTER_TAB_CHANGE) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+            event_loop_post(&g_event_loop, SLS_WINDOW_ORDERED, (void *)(intptr_t) wid, WINDOW_ORDERED_AFTER_TAB_CHANGE);
+        });
+        return;
+    }
+
     debug("%s: %d ordered %s while %s, re-validating space %lld\n", __FUNCTION__, wid, ordered_in ? "in" : "out", view ? "tiled" : "untiled", sid);
     window_manager_validate_and_check_for_windows_on_space(&g_space_manager, &g_window_manager, sid);
+}
+
+static EVENT_HANDLER(SLS_ADDED_TO_SPACE)
+{
+    uint32_t wid = (uint64_t)(intptr_t) context;
+    debug("%s: %d\n", __FUNCTION__, wid);
+    native_tabs_window_added_to_space(wid);
+}
+
+static EVENT_HANDLER(SLS_REMOVED_FROM_SPACE)
+{
+    uint32_t wid = (uint64_t)(intptr_t) context;
+    debug("%s: %d\n", __FUNCTION__, wid);
+    native_tabs_window_removed_from_space(wid);
 }
 
 static EVENT_HANDLER(SLS_WINDOW_DESTROYED)
@@ -1672,6 +1780,8 @@ static EVENT_HANDLER(SYSTEM_WOKE)
     event_signal_push(SIGNAL_SYSTEM_WOKE, NULL);
 }
 
+#define DAEMON_MESSAGE_MAX_LENGTH (1 << 20)
+
 static EVENT_HANDLER(DAEMON_MESSAGE)
 {
     TIME_FUNCTION;
@@ -1680,8 +1790,16 @@ static EVENT_HANDLER(DAEMON_MESSAGE)
     int bytes_read    = 0;
     int bytes_to_read = 0;
 
-    if (read(param1, &bytes_to_read, sizeof(int)) == sizeof(int)) {
-        char *message = ts_alloc_unaligned(bytes_to_read);
+    //
+    // NOTE: the length comes from the client. A message is at least one empty
+    // token and its terminator, and anything larger than DAEMON_MESSAGE_MAX_LENGTH
+    // is refused rather than allowed to run out the temporary storage.
+    //
+
+    if (read(param1, &bytes_to_read, sizeof(int)) == sizeof(int) && bytes_to_read >= 2 && bytes_to_read <= DAEMON_MESSAGE_MAX_LENGTH) {
+        char *message = ts_alloc_unaligned(bytes_to_read + 2);
+        message[bytes_to_read + 0] = '\0';
+        message[bytes_to_read + 1] = '\0';
 
         do {
             int cur_read = read(param1, message+bytes_read, bytes_to_read-bytes_read);

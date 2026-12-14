@@ -18,7 +18,7 @@ git fetch --quiet --tags origin
 commit="$(git rev-parse HEAD)"
 [ "$commit" = "$(git rev-parse refs/remotes/origin/staticpast)" ] || fail "staticpast does not match origin/staticpast. Pull or push first."
 
-tag="$(git tag --points-at HEAD --list 'v*-staticpast.*')"
+tag="$(git tag --points-at HEAD --list 'v*')"
 if [ -n "$tag" ]; then
     echo "This commit already has release $tag."
     mkdir -p bin
@@ -30,10 +30,9 @@ fi
 make -C tests
 ./scripts/build-signed.sh
 
-version="$(./bin/yabai --version | sed 's/^yabai-//')"
-last="$(git tag --list "$version-staticpast.*" --sort=-version:refname | head -n 1)"
-number="${last##*.}"
-tag="$version-staticpast.$((${number:-0} + 1))"
+# "yabai-v8.0.0 (staticpast)" gives the tag v8.0.0.
+tag="$(./bin/yabai --version | sed -E 's/^yabai-(v[0-9.]+) .*$/\1/')"
+[ -z "$(git ls-remote --tags origin "refs/tags/$tag")" ] || fail "$tag is already released. Raise the version in src/yabai.c."
 
 tar -czf "bin/$archive" -C bin yabai -C ../doc yabai.1 -C .. LICENSE.txt
 
