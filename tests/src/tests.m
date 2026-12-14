@@ -19,6 +19,7 @@ typedef TEST_SIG(function);
 #include "zoom.c"
 #include "window_slot.c"
 #include "mission_control.c"
+#include "service.c"
 
 #define TEST_ENTRY(name) { #name, test_##name },
 #define TEST_LIST                                              \
@@ -42,7 +43,10 @@ typedef TEST_SIG(function);
     TEST_ENTRY(window_slot_restores_a_stack) \
     TEST_ENTRY(window_slot_keeps_the_zoom_of_the_other_windows) \
     TEST_ENTRY(mission_control_mode_needs_the_overlay) \
-    TEST_ENTRY(mission_control_mode_ignores_other_windows)
+    TEST_ENTRY(mission_control_mode_ignores_other_windows) \
+    TEST_ENTRY(service_path_follows_a_link_into_an_app)        \
+    TEST_ENTRY(service_path_keeps_a_link_to_a_plain_binary) \
+    TEST_ENTRY(service_job_name_tells_the_service_from_the_app)
 
 static struct {
     char *name;

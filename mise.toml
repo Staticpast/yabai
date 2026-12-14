@@ -12,6 +12,14 @@ run = "make"
 description = "Build and sign an optimised binary in bin/, as a release has it"
 run = "./scripts/build-signed.sh"
 
+[tasks."build:app"]
+description = "Build and sign bin/yabai.app"
+run = "./scripts/build-app.sh"
+
+[tasks."notarize:app"]
+description = "Notarize bin/yabai.app and write bin/yabai-staticpast.zip"
+run = "./scripts/notarize-app.sh"
+
 [tasks."build:asan"]
 description = "Build with the address and undefined behaviour sanitizers"
 run = "make asan"
@@ -30,17 +38,17 @@ description = "Build, sign and install yabai on this Mac, then restart the servi
 run = "./scripts/install-local.sh"
 
 [tasks.release]
-description = "Test, build and sign yabai, publish a GitHub release and update the Homebrew formula"
+description = "Test, build, sign and notarize yabai, publish a GitHub release and update the Homebrew cask"
 run = "./scripts/release.sh"
 
 [tasks.ship]
-description = "Pull staticpast, publish a release and install that binary on this Mac"
+description = "Pull staticpast, publish a release and install that app on this Mac"
 run = [
     # Check the branch first: the pull must never fast-forward another branch.
     '[ "$(git branch --show-current)" = staticpast ] || { echo "Ship from staticpast." >&2; exit 1; }',
     "git pull --quiet --ff-only origin staticpast",
     "./scripts/release.sh",
-    "./scripts/install-local.sh bin/yabai",
+    "./scripts/install-local.sh bin/yabai.app",
 ]
 
 [tasks.man]
