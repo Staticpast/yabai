@@ -521,7 +521,54 @@ static void menu_bar_open_file(const char *path)
     (void) sender;
     _exit(EXIT_SUCCESS);
 }
+
+//
+// NOTE: The Dock has its own Quit.
+//
+
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)application
+{
+    [self quit:application];
+    return NSTerminateNow;
+}
 @end
+
+//
+// NOTE: The app has no main menu without the Dock, but Command-W and Command-Q need one.
+//
+
+static void menu_bar_create_main_menu(void)
+{
+    NSMenu *main_menu = [[[NSMenu alloc] init] autorelease];
+
+    NSMenu *app_menu = [[[NSMenu alloc] initWithTitle:@"yabai"] autorelease];
+    [[app_menu addItemWithTitle:@"Settings…" action:@selector(openSettings:) keyEquivalent:@","] setTarget:g_menu_bar];
+    [app_menu addItem:[NSMenuItem separatorItem]];
+    [[app_menu addItemWithTitle:@"Quit yabai" action:@selector(quit:) keyEquivalent:@"q"] setTarget:g_menu_bar];
+    [[main_menu addItemWithTitle:@"yabai" action:NULL keyEquivalent:@""] setSubmenu:app_menu];
+
+    NSMenu *window_menu = [[[NSMenu alloc] initWithTitle:@"Window"] autorelease];
+    [window_menu addItemWithTitle:@"Close" action:@selector(performClose:) keyEquivalent:@"w"];
+    [[main_menu addItemWithTitle:@"Window" action:NULL keyEquivalent:@""] setSubmenu:window_menu];
+
+    [NSApp setMainMenu:main_menu];
+}
+
+#define MENU_BAR_DOCK_KEY @"ShowInDock"
+
+bool menu_bar_is_in_dock(void)
+{
+    return [[NSUserDefaults standardUserDefaults] boolForKey:MENU_BAR_DOCK_KEY];
+}
+
+void menu_bar_set_in_dock(bool in_dock)
+{
+    [[NSUserDefaults standardUserDefaults] setBool:in_dock forKey:MENU_BAR_DOCK_KEY];
+    [NSApp setActivationPolicy:in_dock ? NSApplicationActivationPolicyRegular : NSApplicationActivationPolicyAccessory];
+
+    // NOTE: macOS hides the windows of an app that leaves the Dock.
+    settings_bring_to_front();
+}
 
 static void menu_bar_init(void)
 {
@@ -531,6 +578,7 @@ static void menu_bar_init(void)
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
     g_menu_bar = [[MenuBar alloc] init];
     [NSApp setDelegate:g_menu_bar];
+    menu_bar_create_main_menu();
     g_menu_bar->is_enabled = true;
 }
 
@@ -576,6 +624,7 @@ void menu_bar_begin(bool is_service)
     g_menu_bar->is_service = is_service;
     menu_bar_show_problem(MENU_BAR_PROBLEM_NONE);
     shortcuts_begin();
+    if (menu_bar_is_in_dock()) [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
 
     // NOTE: The config file can turn the item off. Give it time to run, so that the item does not flash.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1.0f * NSEC_PER_SEC), dispatch_get_main_queue(), ^{

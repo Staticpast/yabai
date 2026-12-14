@@ -69,6 +69,7 @@ struct settings_change
 // Main thread.
 void settings_begin(void);
 void settings_show(void);
+void settings_bring_to_front(void);
 void settings_show_at_first_start(void);
 bool settings_has_config_file(void);
 

@@ -71,6 +71,8 @@ struct menu_bar_state
 // Main thread.
 void menu_bar_wait(enum menu_bar_problem problem, double seconds);
 void menu_bar_begin(bool is_service);
+bool menu_bar_is_in_dock(void);
+void menu_bar_set_in_dock(bool in_dock);
 
 // Event loop thread.
 bool menu_bar_is_enabled(void);

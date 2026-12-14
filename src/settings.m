@@ -409,6 +409,7 @@ static const struct { const char *title; const char *symbol; } settings_pane[] =
     NSImageView *lock[SETTING_CONTROL_COUNT];
     NSView *lock_banner;
     NSSwitch *updates_toggle;
+    NSSwitch *dock_toggle;
     NSTextField *bar_edge[2];
     uint32_t in_config_file;
     NSStackView *app_rows;
@@ -733,8 +734,15 @@ static Settings *g_settings;
     NSStackView *updates_text = [self vertical:@[[NSTextField labelWithString:@"Check for updates"], [self smallLabel:@"Asks GitHub for the latest version each day" width:330]] spacing:2];
     [updates_text setEdgeInsets:NSEdgeInsetsMake(8, 0, 8, 0)];
 
+    dock_toggle = [[[NSSwitch alloc] initWithFrame:NSZeroRect] autorelease];
+    [dock_toggle setControlSize:NSControlSizeSmall];
+    [dock_toggle setTarget:self];
+    [dock_toggle setAction:@selector(dockChanged:)];
+    [dock_toggle setAccessibilityLabel:@"Show in Dock"];
+
     NSView *general = [self section:nil rows:@[
         [self row:@"Show menu bar icon" detail:@"If it is off, open yabai from Applications to get here" view:[self toggle:SETTING_MENU_BAR_ICON] setting:SETTING_MENU_BAR_ICON],
+        [self rowWithLeft:@[[NSTextField labelWithString:@"Show in Dock"]] right:@[dock_toggle]],
         [self rowWithLeft:@[updates_text] right:@[updates_toggle]],
         [self rowWithLeft:@[config_text] right:@[config_button]]
     ]];
@@ -837,15 +845,6 @@ static Settings *g_settings;
     [window setToolbar:toolbar];
     [window setToolbarStyle:NSWindowToolbarStylePreference];
     [self selectPane:0];
-
-    // NOTE: yabai has no visible main menu, but Command-W needs one.
-    if (![NSApp mainMenu]) {
-        NSMenu *main_menu = [[[NSMenu alloc] init] autorelease];
-        NSMenu *window_menu = [[[NSMenu alloc] initWithTitle:@"Window"] autorelease];
-        [window_menu addItemWithTitle:@"Close" action:@selector(performClose:) keyEquivalent:@"w"];
-        [[main_menu addItemWithTitle:@"Window" action:NULL keyEquivalent:@""] setSubmenu:window_menu];
-        [NSApp setMainMenu:main_menu];
-    }
 }
 
 - (NSArray<NSToolbarItemIdentifier> *)paneIdentifiers
@@ -1221,6 +1220,7 @@ static Settings *g_settings;
         [control[SETTING_CENTERED_HEIGHT] setEnabled:NO];
     }
 
+    [dock_toggle setState:menu_bar_is_in_dock() ? NSControlStateValueOn : NSControlStateValueOff];
     [updates_toggle setState:updates_is_enabled() ? NSControlStateValueOn : NSControlStateValueOff];
 
     bool has_config_file = settings_has_config_file();
@@ -1294,6 +1294,11 @@ static Settings *g_settings;
 {
     [self updateTiles];
     [self save:[sender state] == NSControlStateValueOn ? @"on" : @"off" for:(enum setting) [sender tag]];
+}
+
+- (void)dockChanged:(NSSwitch *)sender
+{
+    menu_bar_set_in_dock([sender state] == NSControlStateValueOn);
 }
 
 - (void)updatesChanged:(NSSwitch *)sender
@@ -1443,6 +1448,16 @@ void settings_show(void)
 {
     if (!g_settings) g_settings = [[Settings alloc] init];
     [g_settings show];
+}
+
+void settings_bring_to_front(void)
+{
+    if (!g_settings || ![g_settings->window isVisible]) return;
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [NSApp activateIgnoringOtherApps:YES];
+        [g_settings->window makeKeyAndOrderFront:nil];
+    });
 }
 
 //
