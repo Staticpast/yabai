@@ -5,7 +5,6 @@ extern struct space_manager g_space_manager;
 extern struct window_manager g_window_manager;
 extern struct mouse_state g_mouse_state;
 extern enum mission_control_mode g_mission_control_mode;
-extern uint64_t g_mission_control_sid;
 extern int g_connection;
 extern void *g_workspace_context;
 extern int g_layer_below_window_level;
@@ -1137,35 +1136,20 @@ static EVENT_HANDLER(SLS_SPACE_CREATED)
         debug("%s: %lld, %d\n", __FUNCTION__, sid, type);
         space_manager_find_view(&g_space_manager, sid);
         event_signal_push(SIGNAL_SPACE_CREATED, context);
-    } else if (type == 3) {
-        CFStringRef name = SLSSpaceCopyName(g_connection, sid);
-        if (!name) return;
-
-        if (CFEqual(name, CFSTR("SpacesBarWindowController"))) {
-            g_mission_control_sid = sid;
-            event_loop_post(&g_event_loop, MISSION_CONTROL_SHOW_ALL_WINDOWS, NULL, 0);
-        }
-
-        CFRelease(name);
     }
 }
 
 static EVENT_HANDLER(SLS_SPACE_DESTROYED)
 {
     uint64_t sid = (uint64_t)(intptr_t) context;
-    if (sid == g_mission_control_sid) {
-        g_mission_control_sid = 0;
-        event_loop_post(&g_event_loop, MISSION_CONTROL_EXIT, NULL, 0);
-    } else {
-        struct view *view = table_find(&g_space_manager.view, &sid);
-        if (view) {
-            debug("%s: %lld\n", __FUNCTION__, sid);
-            space_manager_remove_label_for_space(&g_space_manager, sid);
-            table_remove(&g_space_manager.view, &sid);
-            view_destroy(view);
-            free(view);
-            event_signal_push(SIGNAL_SPACE_DESTROYED, context);
-        }
+    struct view *view = table_find(&g_space_manager.view, &sid);
+    if (view) {
+        debug("%s: %lld\n", __FUNCTION__, sid);
+        space_manager_remove_label_for_space(&g_space_manager, sid);
+        table_remove(&g_space_manager.view, &sid);
+        view_destroy(view);
+        free(view);
+        event_signal_push(SIGNAL_SPACE_DESTROYED, context);
     }
 }
 
@@ -1637,50 +1621,67 @@ out:
     CFRelease(context);
 }
 
-static EVENT_HANDLER(MISSION_CONTROL_SHOW_ALL_WINDOWS)
+static void mission_control_did_open(enum mission_control_mode mode)
 {
-    debug("%s:\n", __FUNCTION__);
-    g_mission_control_mode = MISSION_CONTROL_MODE_SHOW_ALL_WINDOWS;
-    event_signal_push(SIGNAL_MISSION_CONTROL_ENTER, (void*)(uintptr_t)g_mission_control_mode);
+    debug("%s: %s\n", __FUNCTION__, mission_control_mode_str[mode]);
+    g_mission_control_mode = mode;
+    event_signal_push(SIGNAL_MISSION_CONTROL_ENTER, (void*)(uintptr_t)mode);
 }
 
-static EVENT_HANDLER(MISSION_CONTROL_SHOW_FRONT_WINDOWS)
+static void mission_control_did_close(void)
 {
-    debug("%s:\n", __FUNCTION__);
-    g_mission_control_mode = MISSION_CONTROL_MODE_SHOW_FRONT_WINDOWS;
-    event_signal_push(SIGNAL_MISSION_CONTROL_ENTER, (void*)(uintptr_t)g_mission_control_mode);
-}
-
-static EVENT_HANDLER(MISSION_CONTROL_SHOW_DESKTOP)
-{
-    debug("%s:\n", __FUNCTION__);
-    g_mission_control_mode = MISSION_CONTROL_MODE_SHOW_DESKTOP;
-    event_signal_push(SIGNAL_MISSION_CONTROL_ENTER, (void*)(uintptr_t)g_mission_control_mode);
-}
-
-static EVENT_HANDLER(MISSION_CONTROL_EXIT)
-{
-    debug("%s:\n", __FUNCTION__);
+    debug("%s: %s\n", __FUNCTION__, mission_control_mode_str[g_mission_control_mode]);
 
     if (g_window_manager.menubar_opacity != 1.0f) {
         float alpha = space_is_fullscreen(g_space_manager.current_space_id) ? 1.0f : g_window_manager.menubar_opacity;
         SLSSetMenuBarInsetAndAlpha(g_connection, 0, 1, alpha);
     }
 
-    if (g_mission_control_mode == MISSION_CONTROL_MODE_SHOW_ALL_WINDOWS) {
-        window_manager_correct_for_mission_control_changes(&g_space_manager, &g_window_manager);
-    }
+    window_manager_correct_for_mission_control_changes(&g_space_manager, &g_window_manager);
 
     event_signal_push(SIGNAL_MISSION_CONTROL_EXIT, (void*)(uintptr_t)g_mission_control_mode);
     g_mission_control_mode = MISSION_CONTROL_MODE_INACTIVE;
 }
 
+//
+// NOTE: param1 is 1 for the window server notification, and 0 for the timer of this handler. The overlay
+// appears a short time after the notification, so check several times. There is no reliable notification
+// for the end of the close animation, so check until the overlay is gone.
+//
+
+#define MISSION_CONTROL_CHECK_COUNT    5
+#define MISSION_CONTROL_CHECK_INTERVAL (0.1f * NSEC_PER_SEC)
+
+static EVENT_HANDLER(MISSION_CONTROL_CHECK)
+{
+    static int checks_left;
+    static bool has_timer;
+
+    if (param1 == 1) {
+        checks_left = MISSION_CONTROL_CHECK_COUNT;
+    } else {
+        has_timer = false;
+        if (checks_left > 0) --checks_left;
+    }
+
+    enum mission_control_mode mode = mission_control_visible_mode();
+    if (!mission_control_is_active() && mode != MISSION_CONTROL_MODE_INACTIVE) {
+        mission_control_did_open(mode);
+    } else if (mission_control_is_active() && mode == MISSION_CONTROL_MODE_INACTIVE) {
+        mission_control_did_close();
+    }
+
+    if (!has_timer && (checks_left > 0 || mission_control_is_active())) {
+        has_timer = true;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, MISSION_CONTROL_CHECK_INTERVAL), dispatch_get_main_queue(), ^{
+            event_loop_post(&g_event_loop, MISSION_CONTROL_CHECK, NULL, 0);
+        });
+    }
+}
+
 static EVENT_HANDLER(DOCK_DID_RESTART)
 {
     debug("%s:\n", __FUNCTION__);
-
-    mission_control_unobserve();
-    mission_control_observe();
 
     event_signal_push(SIGNAL_DOCK_DID_RESTART, NULL);
 }

@@ -22,7 +22,7 @@
 
 #define MAJOR  8
 #define MINOR  1
-#define PATCH  0
+#define PATCH  1
 
 struct signal *g_signal_event[SIGNAL_TYPE_COUNT];
 struct process_manager g_process_manager;
@@ -35,7 +35,6 @@ struct event_loop g_event_loop;
 void *g_workspace_context;
 
 enum mission_control_mode g_mission_control_mode;
-uint64_t g_mission_control_sid;
 int g_layer_normal_window_level;
 int g_layer_below_window_level;
 int g_layer_above_window_level;
@@ -304,10 +303,9 @@ int main(int argc, char **argv)
         error("yabai: could not start mouse handler! abort..\n");
     }
 
-    mission_control_observe();
-
     SLSRegisterConnectionNotifyProc(g_connection, connection_handler, 1327, NULL);
     SLSRegisterConnectionNotifyProc(g_connection, connection_handler, 1328, NULL);
+    SLSRegisterConnectionNotifyProc(g_connection, connection_handler, 1508, NULL);
     SLSRegisterConnectionNotifyProc(g_connection, connection_handler, 808, NULL);
     SLSRegisterConnectionNotifyProc(g_connection, connection_handler, 1202, NULL);
     SLSRegisterConnectionNotifyProc(g_connection, connection_handler, 804, NULL);
