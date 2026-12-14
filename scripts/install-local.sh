@@ -1,17 +1,17 @@
 #!/bin/bash
 #
-# Build, sign and install yabai from this checkout, then restart the service.
+# Install yabai on this Mac, then restart the service.
+# Without an argument, build and sign this checkout first.
 #
-# The default identity is the Developer ID Application certificate in the keychain.
-# A stable identity lets macOS keep the Accessibility permission between builds.
+# Usage: install-local.sh [path of a signed binary]
 #
-#   YABAI_SIGN_IDENTITY   certificate name or SHA-1 hash
+#   YABAI_SIGN_IDENTITY   see build-signed.sh
 #   YABAI_INSTALL_PATH    path of the installed binary
 
 set -euo pipefail
 
-identity="${YABAI_SIGN_IDENTITY:-Developer ID Application}"
 target="${YABAI_INSTALL_PATH:-/opt/homebrew/bin/yabai}"
+binary="${1:+$(realpath "$1")}"
 
 cd "$(dirname "$0")/.."
 
@@ -20,14 +20,17 @@ if [ -L "$target" ]; then
     exit 1
 fi
 
-make -j1 install
-codesign --force --timestamp --options runtime --sign "$identity" bin/yabai
-codesign --verify --strict bin/yabai
+if [ -z "$binary" ]; then
+    ./scripts/build-signed.sh
+    binary="bin/yabai"
+fi
+
+codesign --verify --strict "$binary"
 
 # Replace the file with a rename. macOS can kill a process if its signed binary changes in place.
 staged="$(mktemp "$target.XXXXXX")"
 trap 'rm -f "$staged"' EXIT
-cp bin/yabai "$staged"
+cp "$binary" "$staged"
 chmod 755 "$staged"
 mv -f "$staged" "$target"
 

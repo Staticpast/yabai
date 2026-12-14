@@ -21,34 +21,55 @@ The `staticpast` branch is the upstream `master` branch with a small set of patc
 - A busy app does not hold or drop mouse clicks. The mouse event tap runs on its own thread (upstream issue 2829).
 - A window that an app restores on an inactive space at launch is tiled when you open that space (upstream issue 2833).
 - `scripts/install-local.sh` builds, signs and installs yabai from a checkout.
-- `mise.toml` has tasks to build, test and install yabai. mise is optional. Run `mise tasks` to list them.
+- `mise.toml` has tasks to build, test, install and release yabai. Only a release needs mise. Run `mise tasks` to list them.
 - `yabai --version` stays the upstream release number.
 
-There are no binary releases. Build it from source.
+Each [release](https://github.com/Staticpast/yabai/releases) has a signed binary.
 
 ## Requirements
 
 - macOS 27 on Apple Silicon. This build is tested only on macOS 27.2.1 with System Integrity Protection enabled. For another macOS version, use the upstream release.
-- The Xcode Command Line Tools.
-- A code signing certificate in the keychain. With a stable certificate, macOS keeps the Accessibility permission between builds.
+- To build from source: the Xcode Command Line Tools, and a code signing certificate in the keychain. With a stable certificate, macOS keeps the Accessibility permission between builds.
 
 The scripting addition is not tested with this build.
 
 ## Install
 
 1. Remove the Homebrew version, if it is installed: `brew uninstall yabai`.
-2. Build, sign and install:
+2. Download the [latest release](https://github.com/Staticpast/yabai/releases/latest) and install it:
 
    ```bash
-   git clone https://github.com/Staticpast/yabai.git
-   cd yabai
-   ./scripts/install-local.sh
+   curl -fL https://github.com/Staticpast/yabai/releases/latest/download/yabai-staticpast.tar.gz | tar -xz yabai
+   install -m 755 yabai /opt/homebrew/bin/yabai
+   yabai --start-service
    ```
 
 3. Allow yabai in System Settings > Privacy & Security > Accessibility.
 4. Start the service again: `yabai --restart-service`.
 
+Use `curl`, not a browser. The binary is signed but not notarized, and macOS blocks it when a browser downloads it.
+
+## Build from source
+
+```bash
+git clone https://github.com/Staticpast/yabai.git
+cd yabai
+./scripts/install-local.sh
+```
+
 The script signs with the Developer ID Application certificate in the keychain and installs to `/opt/homebrew/bin/yabai`. Set `YABAI_SIGN_IDENTITY` to use another certificate, and `YABAI_INSTALL_PATH` to use another path.
+
+## Release
+
+```bash
+mise run ship
+```
+
+It pulls `staticpast`, runs the tests, publishes a signed release and installs that binary on this Mac. `mise run release` publishes without the pull and the install.
+
+A release needs [mise](https://mise.jdx.dev), the [GitHub CLI](https://cli.github.com) with a login that can write to this repository, and the Developer ID Application certificate in the keychain.
+
+A commit gets one release. The tag is the upstream version and a build number, for example `v7.1.25-staticpast.1`.
 
 ## Follow upstream
 
