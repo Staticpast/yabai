@@ -17,6 +17,7 @@ typedef TEST_SIG(function);
 #include "native_tabs.c"
 #include "mouse_drag.c"
 #include "zoom.c"
+#include "window_slot.c"
 
 #define TEST_ENTRY(name) { #name, test_##name },
 #define TEST_LIST                                              \
@@ -32,7 +33,12 @@ typedef TEST_SIG(function);
     TEST_ENTRY(drag_feedback_node_resets_when_its_content_moves_to_the_parent) \
     TEST_ENTRY(fullscreen_zoom_stays_when_a_child_of_the_root_splits) \
     TEST_ENTRY(fullscreen_zoom_stays_when_a_deeper_node_splits) \
-    TEST_ENTRY(parent_zoom_moves_to_the_new_parent_when_a_deeper_node_splits)
+    TEST_ENTRY(parent_zoom_moves_to_the_new_parent_when_a_deeper_node_splits) \
+    TEST_ENTRY(window_slot_restores_the_layout_for_each_window) \
+    TEST_ENTRY(window_slot_restores_the_place_after_the_neighbours_change) \
+    TEST_ENTRY(window_slot_is_not_used_when_the_neighbours_are_gone_or_the_view_differs) \
+    TEST_ENTRY(window_slot_restores_a_stack) \
+    TEST_ENTRY(window_slot_keeps_the_zoom_of_the_other_windows)
 
 static struct {
     char *name;

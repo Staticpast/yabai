@@ -84,6 +84,23 @@ static char *window_property_str[] =
 #undef WINDOW_PROPERTY_ENTRY
 };
 
+//
+// NOTE: The place of a window in the layout, kept while the window is in native fullscreen.
+// It names the windows next to it, because a node can be freed in the meantime.
+//
+
+struct window_slot
+{
+    uint64_t sid;
+    uint32_t *siblings;
+    bool is_stacked;
+    enum window_node_split split;
+    enum window_node_child child;
+    float ratio;
+    enum window_node_split sibling_split;
+    float sibling_ratio;
+};
+
 struct window
 {
     struct application *application;
@@ -103,6 +120,7 @@ struct window
     float opacity;
     int layer;
     char *scratchpad;
+    struct window_slot slot;
 };
 
 enum window_flag
@@ -174,6 +192,7 @@ bool window_is_unknown(struct window *window);
 bool window_observe(struct window *window);
 void window_unobserve(struct window *window);
 struct window *window_create(struct application *application, AXUIElementRef window_ref, uint32_t window_id);
+void window_clear_slot(struct window *window);
 void window_destroy(struct window *window);
 
 #endif

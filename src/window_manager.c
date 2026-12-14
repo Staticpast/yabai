@@ -2625,6 +2625,9 @@ static void window_manager_validate_windows_on_space(struct window_manager *wm, 
             // This is necessary to make sure that we do not call the AX API for each modification to the tree.
             //
 
+            // NOTE: The window can leave the space before WINDOW_RESIZED reports that it is in native fullscreen.
+            if (window_is_fullscreen(window)) view_save_window_slot(view, window);
+
             view_remove_window_node(view, window);
             window_manager_adjust_layer(window, LAYER_NORMAL);
             window_manager_remove_managed_window(wm, window->id);

@@ -811,15 +811,164 @@ void view_stack_window_node(struct window_node *node, struct window *window)
     insert_feedback_rekey(node);
 }
 
+static void window_node_push_siblings(struct window_node *node, struct window *window)
+{
+    if (!window_node_is_leaf(node)) {
+        window_node_push_siblings(node->left, window);
+        window_node_push_siblings(node->right, window);
+        return;
+    }
+
+    for (int i = 0; i < node->window_count; ++i) {
+        if (node->window_list[i] != window->id) buf_push(window->slot.siblings, node->window_list[i]);
+    }
+}
+
+static bool window_node_contains_node(struct window_node *node, struct window_node *descendant)
+{
+    while (descendant && descendant != node) descendant = descendant->parent;
+    return descendant != NULL;
+}
+
+//
+// NOTE: Call this before the window leaves the view. The next time that the window is added to
+// the same view, it goes back to its place. If the windows next to it are gone, or if it is added
+// to another view, it is placed like a new window.
+//
+
+void view_save_window_slot(struct view *view, struct window *window)
+{
+    window_clear_slot(window);
+    if (view->layout != VIEW_BSP) return;
+
+    struct window_node *node = view_find_window_node(view, window->id);
+    if (!node) return;
+
+    if (node->window_count > 1) {
+        window->slot.sid = view->sid;
+        window->slot.is_stacked = true;
+        window_node_push_siblings(node, window);
+    } else if (node->parent) {
+        struct window_node *parent  = node->parent;
+        struct window_node *sibling = window_node_is_left_child(node) ? parent->right : parent->left;
+
+        window->slot.sid           = view->sid;
+        window->slot.split         = parent->split;
+        window->slot.child         = window_node_is_left_child(node) ? CHILD_FIRST : CHILD_SECOND;
+        window->slot.ratio         = parent->ratio;
+        window->slot.sibling_split = sibling->split;
+        window->slot.sibling_ratio = sibling->ratio;
+        window_node_push_siblings(sibling, window);
+    }
+}
+
+//
+// NOTE: Like window_node_split, but the node can have children.
+//
+
+static void window_node_split_for_slot(struct view *view, struct window_node *node, struct window *window)
+{
+    struct window_slot *slot = &window->slot;
+
+    struct window_node *added = malloc(sizeof(struct window_node));
+    memset(added, 0, sizeof(struct window_node));
+    added->parent = node;
+    added->window_list[0] = window->id;
+    added->window_order[0] = window->id;
+    added->window_count = 1;
+
+    struct window_node *moved = malloc(sizeof(struct window_node));
+    memcpy(moved, node, sizeof(struct window_node));
+    moved->parent = node;
+
+    if (window_node_is_leaf(node)) {
+        moved->split = SPLIT_NONE;
+        moved->child = CHILD_NONE;
+        moved->ratio = 0.0f;
+        moved->zoom  = !g_space_manager.window_zoom_persist
+                     ? NULL
+                     : !node->zoom
+                     ? NULL
+                     : node->zoom == view->root
+                     ? view->root
+                     : node;
+    } else {
+        moved->zoom = NULL;
+        moved->left->parent  = moved;
+        moved->right->parent = moved;
+
+        if (node != view->root) {
+            if (moved->left->zoom  == node) moved->left->zoom  = moved;
+            if (moved->right->zoom == node) moved->right->zoom = moved;
+        }
+
+        // NOTE: view_remove_window_node gives the split of the parent to the node that takes its place. Undo that.
+        if (moved->split == slot->split) {
+            moved->split = slot->sibling_split;
+            if (moved->ratio == slot->ratio) moved->ratio = slot->sibling_ratio;
+        }
+    }
+
+    node->window_count = 0;
+    node->zoom  = NULL;
+    node->split = slot->split;
+    node->ratio = slot->ratio;
+    node->left  = slot->child == CHILD_FIRST ? added : moved;
+    node->right = slot->child == CHILD_FIRST ? moved : added;
+
+    window_node_update(view, node);
+}
+
+static struct window_node *view_restore_window_node(struct view *view, struct window *window)
+{
+    if (window->slot.sid != view->sid) return NULL;
+
+    // NOTE: Find the smallest part of the layout that has all windows that were next to this window.
+    struct window_node *node = NULL;
+    for (int i = 0; i < buf_len(window->slot.siblings); ++i) {
+        struct window_node *leaf = view_find_window_node(view, window->slot.siblings[i]);
+        if (!leaf) continue;
+
+        if (!node) node = leaf;
+        while (!window_node_contains_node(node, leaf)) node = node->parent;
+    }
+
+    if (!node) return NULL;
+    if (window->slot.is_stacked && (!window_node_is_leaf(node) || node->window_count+1 >= NODE_MAX_WINDOW_COUNT)) return NULL;
+
+    node->insert_dir = 0;
+    insert_feedback_destroy(node);
+
+    if (window->slot.is_stacked) {
+        view_stack_window_node(node, window);
+    } else {
+        window_node_split_for_slot(view, node, window);
+    }
+
+    return node;
+}
+
 struct window_node *view_add_window_node_with_insertion_point(struct view *view, struct window *window, uint32_t insertion_point)
 {
     if (!window_node_is_occupied(view->root) &&
         window_node_is_leaf(view->root)) {
+        window_clear_slot(window);
         view->root->window_list[0] = window->id;
         view->root->window_order[0] = window->id;
         view->root->window_count = 1;
         return view->root;
     } else if (view->layout == VIEW_BSP) {
+        struct window_node *restored = view_restore_window_node(view, window);
+        window_clear_slot(window);
+
+        if (restored) {
+            if (view->auto_balance == SPLIT_NONE) return restored;
+
+            window_node_balance(view->root, view->auto_balance);
+            view_update(view);
+            return view->root;
+        }
+
         uint32_t prev_insertion_point = 0;
         struct window_node *leaf = NULL;
 
@@ -867,6 +1016,7 @@ struct window_node *view_add_window_node_with_insertion_point(struct view *view,
 
         return leaf;
     } else if (view->layout == VIEW_STACK) {
+        window_clear_slot(window);
         view_stack_window_node(view->root, window);
         return view->root;
     }

@@ -1129,8 +1129,15 @@ struct window *window_create(struct application *application, AXUIElementRef win
     return window;
 }
 
+void window_clear_slot(struct window *window)
+{
+    buf_free(window->slot.siblings);
+    memset(&window->slot, 0, sizeof(struct window_slot));
+}
+
 void window_destroy(struct window *window)
 {
+    window_clear_slot(window);
     window->id = 0;
     if (window->role) CFRelease(window->role);
     if (window->subrole) CFRelease(window->subrole);
