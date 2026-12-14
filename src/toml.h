@@ -527,7 +527,12 @@ static char *toml_remove_table(const char *text, struct toml_document *document,
     int end = table + 1 < buf_len(document->tables) ? toml_comment_start(text, document->tables[table + 1].offset) : length;
 
     // NOTE: Do not keep empty lines at the end of the text.
-    while (end == length && start > 1 && text[start - 1] == '\n' && text[start - 2] == '\n') --start;
+    while (end == length && start > 0) {
+        int previous = toml_line_start(text, start - 1);
+        const char *c = toml_skip_blanks(text + previous);
+        if (*c != '\n' && !(c[0] == '\r' && c[1] == '\n')) break;
+        start = previous;
+    }
     return toml_replace(text, start, end - start, "");
 }
 
