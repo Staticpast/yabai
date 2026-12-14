@@ -295,17 +295,21 @@ static bool get_config_file(char *restrict filename, char *restrict buffer, int 
     return file_exists(buffer);
 }
 
-static void exec_config_file(char *config_file, int config_file_size)
+//
+// NOTE: Returns the process of the config file, or 0 if it does not run.
+//
+
+static int exec_config_file(char *config_file, int config_file_size)
 {
     if (config_file[0] == '\0' && !get_config_file("yabairc", config_file, config_file_size)) {
         warn("yabai: could not locate config file..\n");
-        return;
+        return 0;
     }
 
     if (!file_exists(config_file)) {
         warn("yabai: configuration file '%s' does not exist..\n", config_file);
         notify("configuration", "file '%s' does not exist..", config_file);
-        return;
+        return 0;
     }
 
     int pid = fork();
@@ -317,7 +321,10 @@ static void exec_config_file(char *config_file, int config_file_size)
     } else if (pid == -1) {
         warn("yabai: failed to load config file '%s'\n", config_file);
         notify("configuration", "failed to load file '%s'", config_file);
+        return 0;
     }
+
+    return pid;
 }
 
 static inline bool ax_privilege(void)

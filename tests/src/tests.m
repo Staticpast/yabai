@@ -103,6 +103,7 @@ typedef TEST_SIG(function);
     TEST_ENTRY(settings_window_turns_the_shortcuts_on_when_the_user_leaves) \
     TEST_ENTRY(settings_converts_numbers_and_values) \
     TEST_ENTRY(settings_applies_the_values_of_the_settings_file) \
+    TEST_ENTRY(settings_knows_the_commands_of_the_config_file) \
     TEST_ENTRY(updates_compares_versions_as_numbers) \
     TEST_ENTRY(centered_width_grows_with_the_columns) \
     TEST_ENTRY(centered_layout_counts_the_columns_side_by_side) \

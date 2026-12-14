@@ -186,25 +186,75 @@ void settings_begin(void)
 }
 
 //
+// NOTE: The config file runs in another process, and its commands come through the socket. A command is
+// from the config file if the process of the config file is a parent of the process that sent the command.
+// A command that comes from another process, for example from a shortcut, changes the value only until the
+// next start. It does not control the setting.
+//
+
+static int g_settings_config_file_pid;
+
+void settings_config_file_started(int pid)
+{
+    if (pid <= 0) return;
+    __atomic_store_n(&g_settings_config_file_pid, pid, __ATOMIC_RELEASE);
+
+    // NOTE: After the exit, macOS can give the number of the process to another process.
+    dispatch_source_t source = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, pid, DISPATCH_PROC_EXIT, dispatch_get_main_queue());
+    if (!source) return;
+
+    dispatch_source_set_event_handler(source, ^{
+        int expected = pid;
+        __atomic_compare_exchange_n(&g_settings_config_file_pid, &expected, 0, false, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
+        dispatch_source_cancel(source);
+        dispatch_release(source);
+    });
+    dispatch_resume(source);
+}
+
+//
+// NOTE: All threads. A process is its own parent here. The config file can start a script that sends the command.
+//
+
+#define SETTINGS_MAX_PARENTS 32
+
+static bool settings_process_has_parent(int pid, int parent)
+{
+    if (parent <= 1) return false;
+
+    for (int i = 0; pid > 1 && i < SETTINGS_MAX_PARENTS; ++i) {
+        if (pid == parent) return true;
+
+        struct proc_bsdinfo info;
+        if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, sizeof(info)) != (int) sizeof(info)) return false;
+        pid = info.pbi_ppid;
+    }
+
+    return false;
+}
+
+static bool settings_socket_is_from_config_file(int sockfd)
+{
+    int pid = 0;
+    socklen_t size = sizeof(pid);
+    if (getsockopt(sockfd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) != 0) return false;
+
+    return settings_process_has_parent(pid, __atomic_load_n(&g_settings_config_file_pid, __ATOMIC_ACQUIRE));
+}
+
+//
 // NOTE: Event loop thread.
 //
 
 //
-// NOTE: The config file runs in another process, and its commands come through the socket. A command
-// that comes later, for example from a shortcut, changes the value only until the next start. It is
-// not from the config file, so it does not control the setting.
+// NOTE: The settings that the config file set at the start, for all spaces and for one space.
 //
-
-#define SETTINGS_CONFIG_FILE_SECONDS 10
 
 static uint32_t g_settings_set_at_start;
 static NSMutableDictionary *g_settings_set_at_start_for_space;
-static uint64_t g_settings_start_time;
 
-void settings_message_received(const char *message)
+static void settings_keep_config_file_message(const char *message)
 {
-    if (read_os_timer() - g_settings_start_time > SETTINGS_CONFIG_FILE_SECONDS * read_os_freq()) return;
-
     uint32_t settings = settings_changed_by_message(message);
     const char *space = settings_message_space(message);
 
@@ -218,6 +268,15 @@ void settings_message_received(const char *message)
     NSString *key = number > 0 ? [NSString stringWithFormat:@"%d", number] : @"";
     if (!g_settings_set_at_start_for_space) g_settings_set_at_start_for_space = [[NSMutableDictionary alloc] init];
     g_settings_set_at_start_for_space[key] = @([g_settings_set_at_start_for_space[key] unsignedIntValue] | settings);
+}
+
+//
+// NOTE: The socket is the connection to the process that sent the message.
+//
+
+void settings_message_received(const char *message, int sockfd)
+{
+    if (settings_socket_is_from_config_file(sockfd)) settings_keep_config_file_message(message);
 }
 
 uint32_t settings_set_at_start_for_space(int index)
@@ -291,7 +350,6 @@ static EVENT_HANDLER(SETTINGS_ACTION)
     case SETTINGS_ACTION_APPLY_SAVED: {
         // NOTE: The document of the settings file. The rules for apps go before the rules of the file.
         NSDictionary *document = [(NSDictionary *) context autorelease];
-        g_settings_start_time = read_os_timer();
         settings_apply_values(document[SETTINGS_FILE_SETTINGS], 0);
         space_settings_load(document[SETTINGS_FILE_SPACES], nil);
         file_rules_load(document[SETTINGS_FILE_RULES], true);

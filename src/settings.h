@@ -86,13 +86,14 @@ struct settings_control
 
 // Main thread.
 void settings_begin(void);
+void settings_config_file_started(int pid);
 void settings_show(void);
 void settings_bring_to_front(void);
 void settings_show_at_first_start(void);
 void settings_window_load(NSDictionary *values, uint32_t set_at_start, NSDictionary *apps, NSArray *spaces);
 
 // Event loop thread.
-void settings_message_received(const char *message);
+void settings_message_received(const char *message, int sockfd);
 
 // Event loop thread. The settings that the config file set for the space with this number.
 uint32_t settings_set_at_start_for_space(int index);

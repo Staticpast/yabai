@@ -53,6 +53,43 @@ TEST_FUNC(settings_converts_numbers_and_values,
     TEST_CHECK(string_equals(settings_accepted_value(SETTING_SPLIT_TYPE, "vertical"), "vertical"), true);
 });
 
+TEST_FUNC(settings_knows_the_commands_of_the_config_file,
+{
+    int layout = 1u << SETTING_LAYOUT;
+    int gap = 1u << SETTING_GAP;
+    int sockets[2];
+    TEST_CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, sockets), 0);
+
+    TEST_CHECK(settings_process_has_parent(getpid(), getpid()), true);
+    TEST_CHECK(settings_process_has_parent(getpid(), getppid()), true);
+    TEST_CHECK(settings_process_has_parent(getppid(), getpid()), false);
+    TEST_CHECK(settings_process_has_parent(getpid(), 0), false);
+    TEST_CHECK(settings_process_has_parent(getpid(), 1), false);
+
+    // The config file does not run, so the command is from another process.
+    g_settings_set_at_start = 0;
+    settings_message_received("config\0layout\0bsp\0", sockets[0]);
+    TEST_CHECK((int) g_settings_set_at_start, 0);
+
+    // The process at the other end of the socket is this process.
+    __atomic_store_n(&g_settings_config_file_pid, getpid(), __ATOMIC_RELEASE);
+    settings_message_received("config\0layout\0bsp\0", sockets[0]);
+    settings_message_received("config\0--space\0003\0window_gap\0004\0", sockets[0]);
+    TEST_CHECK((int) g_settings_set_at_start, layout);
+    TEST_CHECK((int) settings_set_at_start_for_space(3), gap);
+    TEST_CHECK((int) settings_set_at_start_for_space(4), 0);
+
+    // A socket that is not open has no process.
+    close(sockets[0]);
+    close(sockets[1]);
+    settings_message_received("config\0window_gap\0004\0", sockets[0]);
+    TEST_CHECK((int) g_settings_set_at_start, layout);
+
+    __atomic_store_n(&g_settings_config_file_pid, 0, __ATOMIC_RELEASE);
+    g_settings_set_at_start = 0;
+    [g_settings_set_at_start_for_space removeAllObjects];
+});
+
 TEST_FUNC(settings_control_uses_the_file_and_the_start,
 {
     uint32_t gap    = 1u << SETTING_GAP;
