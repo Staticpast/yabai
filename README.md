@@ -20,6 +20,7 @@ The `staticpast` branch is the upstream `master` branch with a small set of patc
 - A window that an app hides does not leave a gap in the layout on macOS 27. A window that the app shows again goes back into the layout. This is not tested on a second display. The patch goes away when upstream has a fix.
 - A busy app does not hold or drop mouse clicks. The mouse event tap runs on its own thread (upstream issue 2829).
 - A window that an app restores on an inactive space at launch is tiled when you open that space (upstream issue 2833).
+- It has stability fixes from [Christian-SC26/yabai](https://github.com/Christian-SC26/yabai), for example for an application that is busy when yabai starts.
 - `scripts/install-local.sh` builds, signs and installs yabai from a checkout.
 - `mise.toml` has tasks to build, test and install yabai. mise is optional. Run `mise tasks` to list them.
 - `yabai --version` stays the upstream release number.
