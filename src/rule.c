@@ -178,12 +178,40 @@ void rule_add(struct rule *rule)
     buf_push(g_window_manager.rules, *rule);
 }
 
+//
+// NOTE: The other rules win over this rule.
+//
+
+void rule_add_first(struct rule *rule)
+{
+    rule_add(rule);
+    memmove(g_window_manager.rules + 1, g_window_manager.rules, sizeof(struct rule) * (buf_len(g_window_manager.rules) - 1));
+    g_window_manager.rules[0] = *rule;
+}
+
+//
+// NOTE: A later rule wins over an earlier rule, so the other rules must keep their order.
+//
+
+static void rule_remove(int index)
+{
+    rule_destroy(&g_window_manager.rules[index]);
+    buf_del_ordered(g_window_manager.rules, index);
+}
+
 bool rule_remove_by_index(int index)
 {
+    if (index < 0 || index >= buf_len(g_window_manager.rules)) return false;
+
+    rule_remove(index);
+    return true;
+}
+
+bool rule_remove_by_label(char *label)
+{
     for (int i = 0; i < buf_len(g_window_manager.rules); ++i) {
-        if (i == index) {
-            rule_destroy(&g_window_manager.rules[i]);
-            buf_del(g_window_manager.rules, i);
+        if (string_equals(g_window_manager.rules[i].label, label)) {
+            rule_remove(i);
             return true;
         }
     }
@@ -191,17 +219,15 @@ bool rule_remove_by_index(int index)
     return false;
 }
 
-bool rule_remove_by_label(char *label)
-{
-    for (int i = 0; i < buf_len(g_window_manager.rules); ++i) {
-        if (string_equals(g_window_manager.rules[i].label, label)) {
-            rule_destroy(&g_window_manager.rules[i]);
-            buf_del(g_window_manager.rules, i);
-            return true;
-        }
-    }
+//
+// NOTE: Removes only the one-shot rules that matched a window.
+//
 
-    return false;
+void rule_remove_one_shots(void)
+{
+    for (int i = buf_len(g_window_manager.rules) - 1; i >= 0; --i) {
+        if (rule_check_flag(&g_window_manager.rules[i], RULE_ONE_SHOT_REMOVE)) rule_remove(i);
+    }
 }
 
 void rule_destroy(struct rule *rule)

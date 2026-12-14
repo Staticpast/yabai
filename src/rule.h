@@ -70,8 +70,10 @@ bool rule_reapply_by_index(int index);
 bool rule_reapply_by_label(char *label);
 void rule_apply(struct rule *rule);
 void rule_add(struct rule *rule);
+void rule_add_first(struct rule *rule);
 bool rule_remove_by_index(int index);
 bool rule_remove_by_label(char *label);
+void rule_remove_one_shots(void);
 void rule_destroy(struct rule *rule);
 
 #endif

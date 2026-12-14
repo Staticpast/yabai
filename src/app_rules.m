@@ -48,7 +48,7 @@ static void app_rules_add(NSString *app, NSDictionary *entry, NSArray *spaces)
     rule.app = string_copy(pattern);
     rule.effects.manage = never_tile ? RULE_PROP_OFF : RULE_PROP_UD;
     rule.effects.sid = sid;
-    rule_add(&rule);
+    rule_add_first(&rule);
 }
 
 static void app_rules_add_all(void)
@@ -69,15 +69,13 @@ static void app_rules_apply_never_tile(NSString *app, bool never_tile)
 
     table_for (struct window *window, g_window_manager.window, {
         if (window->is_root && window->application->name && string_equals(window->application->name, name)) {
-            if (never_tile) {
-                window_clear_rule_flag(window, WINDOW_RULE_MANAGED);
-                window_manager_make_window_floating(&g_space_manager, &g_window_manager, window, true, true);
-            } else if (window_is_standard(window) && window_level_is_standard(window) && window_can_move(window)) {
+            if (!never_tile) {
+                if (!window_is_standard(window) || !window_level_is_standard(window) || !window_can_move(window)) continue;
                 window_clear_flag(window, WINDOW_FLOAT);
-
-                // NOTE: A rule of the config file can also keep the app out of the layout.
-                window_manager_apply_manage_rules_to_window(&g_space_manager, &g_window_manager, window, window_title_ts(window), window_role_ts(window), window_subrole_ts(window), false);
             }
+
+            // NOTE: A rule of the config file wins, also for the windows that are open.
+            window_manager_apply_manage_rules_to_window(&g_space_manager, &g_window_manager, window, window_title_ts(window), window_role_ts(window), window_subrole_ts(window), false);
         }
     })
 

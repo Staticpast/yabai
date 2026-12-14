@@ -12,12 +12,16 @@ typedef TEST_SIG(function);
 #define TEST_CHECK(r, e) if ((r) != (e)) { printf("                   \e[1;33m%s\e[m\e[1;31m#%d %s == %s\e[m \e[1;31m(%d == %d)\e[m\n", test_name, __LINE__, #r, #e, r, e); result = false; }
 
 #include "helpers.c"
+#include "hashtable.c"
 #include "area.c"
 #include "backports.c"
 #include "native_tabs.c"
 #include "mouse_drag.c"
 #include "zoom.c"
 #include "window_slot.c"
+#include "view.c"
+#include "message.c"
+#include "rule.c"
 #include "mission_control.c"
 #include "service.c"
 #include "menu_bar.c"
@@ -74,7 +78,27 @@ typedef TEST_SIG(function);
     TEST_ENTRY(centered_column_width_can_change_by_a_step) \
     TEST_ENTRY(shortcuts_have_one_command) \
     TEST_ENTRY(shortcuts_need_a_modifier) \
-    TEST_ENTRY(shortcuts_suggestions_are_valid_and_different)
+    TEST_ENTRY(shortcuts_suggestions_are_valid_and_different) \
+    TEST_ENTRY(hashtable_keeps_its_entries_when_it_grows) \
+    TEST_ENTRY(view_leafs_are_in_the_same_order_in_both_directions) \
+    TEST_ENTRY(view_rotate_turns_the_layout) \
+    TEST_ENTRY(view_mirror_changes_one_axis) \
+    TEST_ENTRY(view_balance_gives_each_column_the_same_width) \
+    TEST_ENTRY(view_equalize_changes_one_axis) \
+    TEST_ENTRY(view_gap_is_between_the_windows) \
+    TEST_ENTRY(view_splits_the_window_at_the_insertion_point) \
+    TEST_ENTRY(view_stack_adds_a_window_after_the_active_window) \
+    TEST_ENTRY(message_tokens_end_at_the_empty_string) \
+    TEST_ENTRY(message_token_has_the_type_of_its_text) \
+    TEST_ENTRY(message_key_value_pair_splits_at_the_first_operator) \
+    TEST_ENTRY(message_label_is_not_a_number_or_a_selector) \
+    TEST_ENTRY(string_escape_gives_valid_json) \
+    TEST_ENTRY(rule_needs_a_filter_and_valid_values) \
+    TEST_ENTRY(rule_matches_when_all_filters_match) \
+    TEST_ENTRY(rule_effects_of_a_later_rule_win) \
+    TEST_ENTRY(rules_keep_their_order_when_one_is_removed) \
+    TEST_ENTRY(app_rules_stay_before_the_rules_of_the_config_file) \
+    TEST_ENTRY(drop_action_depends_on_the_part_of_the_window)
 
 static struct {
     char *name;
