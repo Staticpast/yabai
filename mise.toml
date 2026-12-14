@@ -12,6 +12,10 @@ run = "make"
 description = "Build and sign an optimised binary in bin/, as a release has it"
 run = "./scripts/build-signed.sh"
 
+[tasks."build:app"]
+description = "Build and sign bin/yabai.app"
+run = "./scripts/build-app.sh"
+
 [tasks."build:asan"]
 description = "Build with the address and undefined behaviour sanitizers"
 run = "make asan"

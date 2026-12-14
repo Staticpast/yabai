@@ -76,6 +76,8 @@ cd yabai
 
 The script signs with the Developer ID Application certificate in the keychain and installs to `/opt/homebrew/bin/yabai`. Set `YABAI_SIGN_IDENTITY` to use another certificate, and `YABAI_INSTALL_PATH` to use another path.
 
+`./scripts/build-app.sh` builds and signs `bin/yabai.app`. It does not install the app. A release does not have the app yet.
+
 ## Release
 
 ```bash
