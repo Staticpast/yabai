@@ -22,6 +22,8 @@ typedef TEST_SIG(function);
 #include "menu_bar.c"
 #include "app_rules.c"
 #include "toml.c"
+#include "user_file.c"
+#include "shell.c"
 #include "config_file.c"
 #include "settings_document.c"
 #include "saved.c"
@@ -67,7 +69,12 @@ typedef TEST_SIG(function);
     TEST_ENTRY(service_job_name_tells_the_service_from_the_app) \
     TEST_ENTRY(menu_bar_kind_uses_fullscreen_before_the_layout) \
     TEST_ENTRY(menu_bar_space_falls_back_to_the_active_display) \
-    TEST_ENTRY(config_file_new_path_matches_the_search_order) \
+    TEST_ENTRY(user_file_new_path_matches_the_search_order) \
+    TEST_ENTRY(user_file_write_makes_the_directory_and_keeps_the_link_and_the_mode) \
+    TEST_ENTRY(shell_reads_the_words_of_a_line) \
+    TEST_ENTRY(shell_finds_the_end_of_a_block) \
+    TEST_ENTRY(shell_ends_only_the_inner_block) \
+    TEST_ENTRY(shell_line_with_quotes_can_be_independent) \
     TEST_ENTRY(app_rules_pattern_matches_only_the_name) \
     TEST_ENTRY(settings_finds_the_settings_that_a_message_changes) \
     TEST_ENTRY(settings_config_message_changes_its_setting) \
@@ -78,6 +85,9 @@ typedef TEST_SIG(function);
     TEST_ENTRY(settings_control_uses_the_file_and_the_start) \
     TEST_ENTRY(settings_window_shows_the_values_of_the_selected_space) \
     TEST_ENTRY(config_file_removes_the_commands_that_the_settings_file_can_have) \
+    TEST_ENTRY(config_file_keeps_the_commands_in_a_block) \
+    TEST_ENTRY(config_file_copy_has_the_mode_of_the_file) \
+    TEST_ENTRY(config_file_new_text_has_no_config_commands) \
     TEST_ENTRY(config_file_finds_the_rules_that_the_settings_file_can_have) \
     TEST_ENTRY(config_file_keeps_a_rule_that_depends_on_other_lines) \
     TEST_ENTRY(toml_reads_the_values_of_the_root_table) \

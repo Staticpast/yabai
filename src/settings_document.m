@@ -90,7 +90,7 @@ static int settings_document_space_of(const char *name)
     if (strncmp(name, SETTINGS_DOCUMENT_TABLE_SPACE, prefix) != 0) return 0;
 
     const char *number = name + prefix;
-    if (*number == '0' || !config_file_is_number(number, strlen(number)) || strlen(number) > 4) return 0;
+    if (*number == '0' || !config_file_is_number((struct shell_word) { number, strlen(number) }) || strlen(number) > 4) return 0;
     return atoi(number);
 }
 
@@ -439,7 +439,7 @@ static bool settings_document_toml_from_rule_value(const char *value, char *buff
 
     // NOTE: A number with a zero at its start is not an integer in TOML.
     int length = strlen(value);
-    bool is_integer = length > 0 && length < 10 && config_file_is_number(value, length) && (value[0] != '0' || length == 1);
+    bool is_integer = length > 0 && length < 10 && config_file_is_number((struct shell_word) { value, length }) && (value[0] != '0' || length == 1);
     if (is_integer) return snprintf(buffer, size, "%s", value) < size;
 
     return toml_quote(value, buffer, size);

@@ -997,21 +997,46 @@ static NSString *settings_window_movable_text(int settings, int rules)
 
 - (void)save:(NSString *)value for:(enum setting)setting
 {
-    NSDictionary *space = [self isForSelectedSpace:setting] ? space_list_find(spaces, selected_space) : nil;
-    bool is_in_file = file.in_file & (1u << setting);
+    [self save:@{ @(setting): value }];
+}
 
-    if (is_in_file && !config_file_set_option([[space[@"index"] stringValue] UTF8String], settings_command[setting], [value UTF8String])) {
-        event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
-        return;
+- (void)save:(NSDictionary *)new_values
+{
+    NSDictionary *space = space_list_find(spaces, selected_space);
+    NSMutableDictionary *for_all = [NSMutableDictionary dictionary];
+    NSMutableDictionary *for_space = [NSMutableDictionary dictionary];
+    NSMutableDictionary *for_settings_file = [NSMutableDictionary dictionary];
+    NSMutableDictionary *for_space_in_settings_file = [NSMutableDictionary dictionary];
+    bool has_config_file_error = false;
+
+    for (NSNumber *key in new_values) {
+        enum setting setting = [key intValue];
+        NSString *value = new_values[key];
+        bool is_for_space = space && [self isForSelectedSpace:setting];
+        bool is_in_file = file.in_file & (1u << setting);
+        const char *space_number = is_for_space ? [[space[@"index"] stringValue] UTF8String] : NULL;
+
+        if (is_in_file && !config_file_set_option(space_number, settings_command[setting], [value UTF8String])) {
+            has_config_file_error = true;
+        } else if (is_for_space) {
+            for_space[key] = value;
+            if (!is_in_file) for_space_in_settings_file[key] = value;
+        } else {
+            for_all[key] = value;
+            if (!is_in_file) for_settings_file[key] = value;
+        }
     }
 
-    if (space) {
-        if (!is_in_file && !settings_file_set_space([space[@"index"] intValue], setting, value)) return;
-        settings_post_object(SETTINGS_ACTION_SET_SPACE, @{ @"space": selected_space, @"index": space[@"index"], @"setting": @(setting), @"value": value, @"save": @(!is_in_file) });
-    } else {
-        if (!is_in_file && !settings_file_set(setting, value)) return;
-        settings_post_object(SETTINGS_ACTION_CHANGE, @{ @"setting": @(setting), @"value": value });
+    // NOTE: One write for all values of a table. If the settings file cannot write, it loads the old values into the window.
+    if ([for_settings_file count] && !settings_file_set(for_settings_file)) [for_all removeObjectsForKeys:[for_settings_file allKeys]];
+    if ([for_space_in_settings_file count] && !settings_file_set_space([space[@"index"] intValue], for_space_in_settings_file)) [for_space removeObjectsForKeys:[for_space_in_settings_file allKeys]];
+
+    for (NSNumber *key in for_all) settings_post_object(SETTINGS_ACTION_CHANGE, @{ @"setting": key, @"value": for_all[key] });
+    for (NSNumber *key in for_space) {
+        settings_post_object(SETTINGS_ACTION_SET_SPACE, @{ @"space": selected_space, @"index": space[@"index"], @"setting": key, @"value": for_space[key], @"save": @(for_space_in_settings_file[key] != nil) });
     }
+
+    if (has_config_file_error) event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
 }
 
 - (void)layoutChanged:(LayoutTile *)sender
@@ -1054,7 +1079,7 @@ static NSString *settings_window_movable_text(int settings, int rules)
     if ([[NSApp currentEvent] type] == NSEventTypeLeftMouseDragged || [[NSApp currentEvent] type] == NSEventTypeLeftMouseDown) return;
 
     if ([sender tag] == SETTING_ALL_EDGES) {
-        for (int i = SETTING_TOP_PADDING; i <= SETTING_RIGHT_PADDING; ++i) [self save:@(value) for:i];
+        [self save:@{ @(SETTING_TOP_PADDING): @(value), @(SETTING_BOTTOM_PADDING): @(value), @(SETTING_LEFT_PADDING): @(value), @(SETTING_RIGHT_PADDING): @(value) }];
     } else {
         [self save:@(value) for:(enum setting) [sender tag]];
     }
@@ -1136,17 +1161,10 @@ static NSString *settings_window_movable_text(int settings, int rules)
 - (void)configFile:(id)sender
 {
     (void) sender;
-    if (!config_file_exists() && !config_file_create([[self newConfigFileText] UTF8String])) return;
+    if (!config_file_exists() && !config_file_create()) return;
 
     config_file_open();
     event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
-}
-
-- (NSString *)newConfigFileText
-{
-    return [NSString stringWithFormat:@"#!/usr/bin/env sh\n\n"
-                                      @"# This script runs at the start, after Yabai applies config.toml. Use it for signals, conditions and other commands.\n"
-                                      @"# The commands are in the documentation: %@/blob/staticpast/doc/yabai.asciidoc\n\n", APP_URL];
 }
 
 - (void)settingsFile:(id)sender

@@ -2,8 +2,9 @@
 #define SETTINGS_H
 
 //
-// NOTE: The settings window has all the config commands. yabai keeps the choices for all spaces in the settings file and applies them at the start, before the config file runs. The config file wins.
-// If the config file sets an option in a simple way, the window changes the value in the config file.
+// NOTE: The settings window has all the config commands. yabai keeps the choices for all spaces in the
+// settings file and applies them at the start, before the config file runs. The config file wins. If the
+// config file sets an option in a simple way, the window changes the value in the config file.
 //
 
 enum setting

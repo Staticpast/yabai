@@ -30,6 +30,8 @@ The other files in `src` come from upstream. Keep the changes to them small, so 
 | `file_rules.m` | The rules of the settings file |
 | `space_list.m` | The spaces, their numbers and their stable identifiers |
 | `config_file.m` | Finds and changes an option in the config file, and finds the settings and the rules that move to the settings file |
+| `shell.h` | Reads the lines of a shell script and finds the plain commands |
+| `user_file.h` | Finds and writes the files in `~/.config/yabai` |
 | `settings_document.m` | Reads the text of the settings file and changes it. It does not use a file |
 | `settings_file.m` | Reads, writes and watches the settings file `config.toml`, and moves lines from the config file to it |
 | `toml.h` | Reads a part of TOML and changes a value or a table in the text |

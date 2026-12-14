@@ -306,11 +306,14 @@ static EVENT_HANDLER(SETTINGS_ACTION)
         if (changes[SETTINGS_DOCUMENT_APPS])   app_rules_load(changes[SETTINGS_DOCUMENT_APPS]);
     } break;
     case SETTINGS_ACTION_MOVED: {
-        // NOTE: The settings file now has these settings and rules, and the config file does not. The rules
-        // of the config file stay in the list until the next start. A rule with a label can be in the list
-        // one time, so the rule of the config file goes out now.
+        // NOTE: The settings file now has these settings and rules, and the config file does not. The user
+        // can have changed the config file since the start, so apply the values. The rules of the config
+        // file stay in the list until the next start. A rule with a label can be in the list one time, so
+        // the rule of the config file goes out now.
         NSDictionary *moved = [(NSDictionary *) context autorelease];
-        g_settings_set_at_start &= ~[moved[@"settings"] unsignedIntValue];
+        NSDictionary *values = moved[SETTINGS_DOCUMENT_SETTINGS];
+        for (NSNumber *setting in values) g_settings_set_at_start &= ~(1u << [setting intValue]);
+        settings_apply_values(values, 0);
 
         for (NSString *label in moved[@"labels"]) rule_remove_by_label((char *) [label UTF8String]);
         if (moved[SETTINGS_DOCUMENT_RULES]) file_rules_load(moved[SETTINGS_DOCUMENT_RULES], false);

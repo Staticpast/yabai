@@ -55,7 +55,8 @@ static void settings_file_sync(void);
 static void settings_file_sync_now(void);
 
 //
-// NOTE: The same order as for the config file. A new file goes to the first place.
+// NOTE: The same directories as for the config file, but not the home directory. A new file goes to the first
+// place.
 //
 
 static void settings_file_find(void)
@@ -63,9 +64,9 @@ static void settings_file_find(void)
     const char *xdg_home = getenv("XDG_CONFIG_HOME");
     const char *home = getenv("HOME");
 
-    if (config_file_new_path(xdg_home, NULL, SETTINGS_FILE_NAME, g_settings_file, sizeof(g_settings_file)) && file_exists(g_settings_file)) return;
-    if (config_file_new_path(NULL, home, SETTINGS_FILE_NAME, g_settings_file, sizeof(g_settings_file)) && file_exists(g_settings_file)) return;
-    if (!config_file_new_path(xdg_home, home, SETTINGS_FILE_NAME, g_settings_file, sizeof(g_settings_file))) g_settings_file[0] = '\0';
+    if (user_file_new_path(xdg_home, NULL, SETTINGS_FILE_NAME, g_settings_file, sizeof(g_settings_file)) && file_exists(g_settings_file)) return;
+    if (user_file_new_path(NULL, home, SETTINGS_FILE_NAME, g_settings_file, sizeof(g_settings_file)) && file_exists(g_settings_file)) return;
+    if (!user_file_new_path(xdg_home, home, SETTINGS_FILE_NAME, g_settings_file, sizeof(g_settings_file))) g_settings_file[0] = '\0';
 }
 
 bool settings_file_exists(void)
@@ -75,7 +76,7 @@ bool settings_file_exists(void)
 
 NSString *settings_file_display_path(void)
 {
-    return [[NSString stringWithUTF8String:g_settings_file] stringByAbbreviatingWithTildeInPath];
+    return user_file_display_path(g_settings_file);
 }
 
 NSString *settings_file_error(void)
@@ -265,10 +266,7 @@ static bool settings_file_write(NSString *(^change)(NSString *text))
         if (document && [text isEqual:old_text]) {
             success = true;
         } else if (document) {
-            NSString *directory = [[NSString stringWithUTF8String:g_settings_file] stringByDeletingLastPathComponent];
-            [[NSFileManager defaultManager] createDirectoryAtPath:directory withIntermediateDirectories:YES attributes:nil error:nil];
-
-            success = config_file_write_to(g_settings_file, [text UTF8String]);
+            success = user_file_write(g_settings_file, [text UTF8String]);
             if (success) settings_file_keep(text, document);
         }
     }
@@ -296,14 +294,14 @@ void settings_file_refresh(void)
     settings_file_sync();
 }
 
-bool settings_file_set(enum setting setting, NSString *value)
+bool settings_file_set(NSDictionary *values)
 {
-    return settings_file_write(^(NSString *text) { return settings_document_text_with_values(text, @{ @(setting): value }); });
+    return settings_file_write(^(NSString *text) { return settings_document_text_with_values(text, values); });
 }
 
-bool settings_file_set_space(int space, enum setting setting, NSString *value)
+bool settings_file_set_space(int space, NSDictionary *values)
 {
-    return settings_file_write(^(NSString *text) { return settings_document_text_with_space_values(text, space, @{ @(setting): value }); });
+    return settings_file_write(^(NSString *text) { return settings_document_text_with_space_values(text, space, values); });
 }
 
 bool settings_file_reset_space(int space)
@@ -397,7 +395,7 @@ bool settings_file_move_from_config_file(void)
     free(without_rules);
     if (!success) return false;
 
-    NSMutableDictionary *moved = [NSMutableDictionary dictionaryWithObject:@(settings_file_mask(values)) forKey:@"settings"];
+    NSMutableDictionary *moved = [NSMutableDictionary dictionaryWithObject:values ?: @{} forKey:SETTINGS_DOCUMENT_SETTINGS];
     if ([rules count]) {
         NSMutableArray *labels = [NSMutableArray array];
         for (NSArray *rule in rules) {

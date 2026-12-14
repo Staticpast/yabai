@@ -210,7 +210,7 @@ static bool file_rules_has_place(NSArray *rule)
     for (NSString *part in rule) {
         const char *value = [part hasPrefix:@"space="] ? [part UTF8String] + 6 : [part hasPrefix:@"display="] ? [part UTF8String] + 8 : "";
         if (*value == '^') ++value;
-        if (config_file_is_number(value, strlen(value))) return true;
+        if (config_file_is_number((struct shell_word) { value, strlen(value) })) return true;
     }
     return false;
 }

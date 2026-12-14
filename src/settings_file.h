@@ -29,8 +29,8 @@ void settings_file_refresh(void);
 // without the caller.
 //
 
-bool settings_file_set(enum setting setting, NSString *value);
-bool settings_file_set_space(int space, enum setting setting, NSString *value);
+bool settings_file_set(NSDictionary *values);
+bool settings_file_set_space(int space, NSDictionary *values);
 bool settings_file_reset_space(int space);
 void settings_file_set_app(NSString *app, NSDictionary *entry);
 bool settings_file_set_shortcuts(NSDictionary *texts);
