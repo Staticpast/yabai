@@ -142,26 +142,23 @@ static const char *settings_message_space(const char *message)
 }
 
 //
-// NOTE: The config file sets its values at the next start, so a change to one of them must go into the file.
-// If that is not possible, the setting has a lock. The file can be new or changed since the start, so look in
-// its text. It can also run another script, so the mask has the settings that commands changed at the start.
+// NOTE: The settings that only the config file can change. The config file sets its values at each start, so
+// a value from the window does not stay. The file can be new or changed since the start, so look in its text.
+// It can also run another script, so the mask has the settings that its commands changed at the start. The
+// space is the number of a space, or NULL for the settings for all spaces.
 //
 
-static struct settings_control settings_control_of(const char *text, const char *space, uint32_t settings, uint32_t set_at_start)
+static uint32_t settings_locked(const char *text, const char *space, uint32_t settings, uint32_t set_at_start)
 {
-    struct settings_control result = {0};
+    uint32_t result = 0;
 
     for (int i = 0; i < SETTING_COUNT; ++i) {
         uint32_t bit = 1u << i;
         if (!(settings & bit)) continue;
 
         int offset, length;
-        enum config_file_option option = text ? config_file_find_option(text, space, settings_command[i], &offset, &length) : CONFIG_FILE_OPTION_NONE;
-        if (option == CONFIG_FILE_OPTION_SIMPLE) {
-            result.in_file |= bit;
-        } else if (option == CONFIG_FILE_OPTION_COMPLEX || (set_at_start & bit)) {
-            result.locked |= bit;
-        }
+        bool is_in_file = text && config_file_find_option(text, space, settings_command[i], &offset, &length) != CONFIG_FILE_OPTION_NONE;
+        if (is_in_file || (set_at_start & bit)) result |= bit;
     }
 
     return result;
@@ -397,7 +394,7 @@ static EVENT_HANDLER(SETTINGS_ACTION)
     } break;
     case SETTINGS_ACTION_SET_SPACE: {
         NSDictionary *change = [(NSDictionary *) context autorelease];
-        space_settings_set(change[@"space"], [change[@"index"] intValue], [change[@"setting"] intValue], change[@"value"], [change[@"save"] boolValue]);
+        space_settings_set(change[@"space"], [change[@"index"] intValue], [change[@"setting"] intValue], change[@"value"]);
     } break;
     case SETTINGS_ACTION_RESET_SPACE: {
         NSDictionary *change = [(NSDictionary *) context autorelease];

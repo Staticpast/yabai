@@ -3,7 +3,7 @@
 
 //
 // NOTE: The settings window has all the config commands. yabai keeps the choices for all spaces in the settings file and applies them at the start, before the config file runs. The config file wins.
-// If the config file sets an option in a simple way, the window changes the value in the config file.
+// The window does not change the config file. An option that the config file sets has a lock in the window.
 //
 
 enum setting
@@ -77,12 +77,6 @@ enum settings_action
 //
 // NOTE: Masks of the settings that the config file controls. The window can change the first in the file.
 //
-
-struct settings_control
-{
-    uint32_t in_file;
-    uint32_t locked;
-};
 
 // Main thread.
 void settings_begin(void);

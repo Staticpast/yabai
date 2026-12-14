@@ -46,7 +46,7 @@ static const struct { const char *title; const char *symbol; } settings_pane[] =
     NSSwitch *updates_toggle;
     NSSwitch *dock_toggle;
     NSTextField *bar_edge[2];
-    struct settings_control file;
+    uint32_t locked;
     NSStackView *app_rows;
     NSTextField *settings_path;
     NSTextField *config_path;
@@ -863,12 +863,8 @@ static Settings *g_settings;
         else                                for_all   |= 1u << i;
     }
 
-    file = settings_control_of(text, NULL, for_all, set_at_start);
-    if (space) {
-        struct settings_control own = settings_control_of(text, [[space[@"index"] stringValue] UTF8String], for_space, [space[@"set_at_start"] unsignedIntValue]);
-        file.in_file |= own.in_file;
-        file.locked  |= own.locked;
-    }
+    locked = settings_locked(text, NULL, for_all, set_at_start);
+    if (space) locked |= settings_locked(text, [[space[@"index"] stringValue] UTF8String], for_space, [space[@"set_at_start"] unsignedIntValue]);
 }
 
 - (void)loadValues:(NSDictionary *)new_values setAtStart:(uint32_t)set_at_start apps:(NSDictionary *)new_apps spaces:(NSArray *)new_spaces
@@ -900,8 +896,6 @@ static Settings *g_settings;
 
 - (void)showValues:(NSDictionary *)shown_values
 {
-    uint32_t locked = file.locked;
-
     for (int i = 0; i < SETTING_COUNT; ++i) {
         NSString *value = shown_values[@(i)];
         bool is_locked = locked & (1u << i);
@@ -977,7 +971,7 @@ static NSString *settings_window_movable_text(int settings, int rules)
     int movable_rules = settings_file_movable_rules(config_text);
     bool movable = movable_settings || movable_rules;
 
-    [lock_banner setHidden:file.locked == 0];
+    [lock_banner setHidden:locked == 0];
     [error_banner setHidden:!error];
     [move_banner setHidden:!movable];
     if (error)   [error_text setStringValue:[NSString stringWithFormat:@"This window cannot save a change, because config.toml has an error. %@.", error]];
@@ -985,7 +979,6 @@ static NSString *settings_window_movable_text(int settings, int rules)
 
     [settings_path setStringValue:settings_file_display_path()];
     [config_path setStringValue:has_config_file ? config_file_display_path() : @"A script for rules, signals and conditions"];
-    if (file.in_file) [config_path setStringValue:[[config_path stringValue] stringByAppendingString:@"\nChanges in this window also update the file"]];
     [config_button setTitle:has_config_file ? @"Edit" : @"Create…"];
 }
 
@@ -1001,32 +994,19 @@ static NSString *settings_window_movable_text(int settings, int rules)
 }
 
 //
-// NOTE: A value goes into the config file or the settings file, and then to the event loop thread.
+// NOTE: A value goes into the settings file, and then to the event loop thread.
 //
 
 - (void)save:(NSString *)value for:(enum setting)setting
 {
     NSDictionary *space = [self isForSelectedSpace:setting] ? space_list_find(spaces, selected_space) : nil;
-    bool is_in_file = file.in_file & (1u << setting);
+    bool success = space ? settings_file_set_space([space[@"index"] intValue], setting, value) : settings_file_set(setting, value);
 
-    if (is_in_file && !config_file_set_option([[space[@"index"] stringValue] UTF8String], settings_command[setting], [value UTF8String])) {
+    if (!success) {
         event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
-        return;
-    }
-
-    if (space) {
-        if (!is_in_file && !settings_file_set_space([space[@"index"] intValue], setting, value)) {
-            event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
-            return;
-        }
-
-        settings_post_object(SETTINGS_ACTION_SET_SPACE, @{ @"space": selected_space, @"index": space[@"index"], @"setting": @(setting), @"value": value, @"save": @(!is_in_file) });
+    } else if (space) {
+        settings_post_object(SETTINGS_ACTION_SET_SPACE, @{ @"space": selected_space, @"index": space[@"index"], @"setting": @(setting), @"value": value });
     } else {
-        if (!is_in_file && !settings_file_set(setting, value)) {
-            event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
-            return;
-        }
-
         settings_post_object(SETTINGS_ACTION_CHANGE, @{ @"setting": @(setting), @"value": value });
     }
 }

@@ -1,47 +1,51 @@
-static bool config_file_test_edit(const char *text, const char *option, const char *value, const char *expected)
+//
+// The value is the text that a simple option has in the file, or NULL for an option that is not simple.
+//
+
+static bool config_file_test_value(const char *text, const char *option, const char *value)
 {
-    char *edited = config_file_text_with_option(text, NULL, option, value);
-    bool result = expected ? edited && string_equals(edited, expected) : edited == NULL;
-    if (!result) printf("got: %s\n", edited ? edited : "(null)");
-    free(edited);
-    return result;
+    int offset = 0, length = 0;
+    bool is_simple = config_file_find_option(text, NULL, option, &offset, &length) == CONFIG_FILE_OPTION_SIMPLE;
+    if (!value) return !is_simple;
+
+    bool is_equal = is_simple && (int) strlen(value) == length && strncmp(text + offset, value, length) == 0;
+    if (!is_equal) printf("got: %.*s\n", length, text + offset);
+    return is_equal;
 }
 
-TEST_FUNC(config_file_changes_simple_options,
+TEST_FUNC(config_file_finds_the_value_of_a_simple_option,
 {
-    TEST_CHECK(config_file_test_edit("yabai -m config layout bsp\n", "layout", "float", "yabai -m config layout float\n"), true);
-    TEST_CHECK(config_file_test_edit("yabai -m config layout bsp", "layout", "float", "yabai -m config layout float"), true);
+    TEST_CHECK(config_file_test_value("yabai -m config layout bsp\n", "layout", "bsp"), true);
+    TEST_CHECK(config_file_test_value("yabai -m config layout bsp", "layout", "bsp"), true);
 
-    // Comments, spaces and the other lines stay.
-    TEST_CHECK(config_file_test_edit("#!/usr/bin/env sh\n# layout bsp\nyabai -m config  window_gap   10 # window_gap 5\necho $HOME\n", "window_gap", "8",
-                                  "#!/usr/bin/env sh\n# layout bsp\nyabai -m config  window_gap   8 # window_gap 5\necho $HOME\n"), true);
+    // Comments and spaces are not a part of the value.
+    TEST_CHECK(config_file_test_value("#!/usr/bin/env sh\n# layout bsp\nyabai -m config  window_gap   10 # window_gap 5\necho $HOME\n", "window_gap", "10"), true);
 
     // One command with more lines.
-    TEST_CHECK(config_file_test_edit("yabai -m config \\\n  external_bar off:40:0 \\\n  layout bsp \\\n  window_gap 06\n", "layout", "stack",
-                                  "yabai -m config \\\n  external_bar off:40:0 \\\n  layout stack \\\n  window_gap 06\n"), true);
+    TEST_CHECK(config_file_test_value("yabai -m config \\\n  external_bar off:40:0 \\\n  layout bsp \\\n  window_gap 06\n", "layout", "bsp"), true);
+    TEST_CHECK(config_file_test_value("yabai -m config \\\n  external_bar off:40:0 \\\n  layout bsp \\\n  window_gap 06\n", "window_gap", "06"), true);
 
     // The value can have three parts.
-    TEST_CHECK(config_file_test_edit("yabai -m config external_bar off:40:0 layout bsp\n", "external_bar", "all:20:0", "yabai -m config external_bar all:20:0 layout bsp\n"), true);
+    TEST_CHECK(config_file_test_value("yabai -m config external_bar off:40:0 layout bsp\n", "external_bar", "off:40:0"), true);
 
     // A command for a space has an option with another name.
-    TEST_CHECK(config_file_test_edit("yabai -m config layout bsp\nyabai -m space 2 --layout float\n", "layout", "stack",
-                                  "yabai -m config layout stack\nyabai -m space 2 --layout float\n"), true);
+    TEST_CHECK(config_file_test_value("yabai -m config layout bsp\nyabai -m space 2 --layout float\n", "layout", "bsp"), true);
 });
 
-TEST_FUNC(config_file_does_not_change_complex_options,
+TEST_FUNC(config_file_finds_no_value_for_an_option_that_is_not_simple,
 {
-    TEST_CHECK(config_file_test_edit("", "window_gap", "8", NULL), true);
-    TEST_CHECK(config_file_test_edit("# yabai -m config window_gap 10\n", "window_gap", "8", NULL), true);
-    TEST_CHECK(config_file_test_edit("yabai -m config window_gap $gap\n", "window_gap", "8", NULL), true);
-    TEST_CHECK(config_file_test_edit("yabai -m config window_gap \"10\"\n", "window_gap", "8", NULL), true);
-    TEST_CHECK(config_file_test_edit("yabai -m config window_gap\n", "window_gap", "8", NULL), true);
-    TEST_CHECK(config_file_test_edit("yabai -m config window_gap 10 && echo done\n", "window_gap", "8", NULL), true);
-    TEST_CHECK(config_file_test_edit("if true; then\n    yabai -m config window_gap 10\nfi\n", "window_gap", "8", NULL), true);
-    TEST_CHECK(config_file_test_edit("yabai -m config window_gap 10\nyabai -m config window_gap 12\n", "window_gap", "8", NULL), true);
-    TEST_CHECK(config_file_test_edit("yabai -m config window_gap 10\nyabai -m config \"window_gap\" $gap\n", "window_gap", "8", NULL), true);
-    TEST_CHECK(config_file_test_edit("yabai -m config --space 1 window_gap 10\n", "window_gap", "8", NULL), true);
-    TEST_CHECK(config_file_test_edit("yabai -m config mouse_action1 window_gap\n", "window_gap", "8", NULL), true);
-    TEST_CHECK(config_file_test_edit("#!/usr/bin/python3\nyabai -m config window_gap 10\n", "window_gap", "8", NULL), true);
+    TEST_CHECK(config_file_test_value("", "window_gap", NULL), true);
+    TEST_CHECK(config_file_test_value("# yabai -m config window_gap 10\n", "window_gap", NULL), true);
+    TEST_CHECK(config_file_test_value("yabai -m config window_gap $gap\n", "window_gap", NULL), true);
+    TEST_CHECK(config_file_test_value("yabai -m config window_gap \"10\"\n", "window_gap", NULL), true);
+    TEST_CHECK(config_file_test_value("yabai -m config window_gap\n", "window_gap", NULL), true);
+    TEST_CHECK(config_file_test_value("yabai -m config window_gap 10 && echo done\n", "window_gap", NULL), true);
+    TEST_CHECK(config_file_test_value("if true; then\n    yabai -m config window_gap 10\nfi\n", "window_gap", NULL), true);
+    TEST_CHECK(config_file_test_value("yabai -m config window_gap 10\nyabai -m config window_gap 12\n", "window_gap", NULL), true);
+    TEST_CHECK(config_file_test_value("yabai -m config window_gap 10\nyabai -m config \"window_gap\" $gap\n", "window_gap", NULL), true);
+    TEST_CHECK(config_file_test_value("yabai -m config --space 1 window_gap 10\n", "window_gap", NULL), true);
+    TEST_CHECK(config_file_test_value("yabai -m config mouse_action1 window_gap\n", "window_gap", NULL), true);
+    TEST_CHECK(config_file_test_value("#!/usr/bin/python3\nyabai -m config window_gap 10\n", "window_gap", NULL), true);
 });
 
 TEST_FUNC(config_file_new_path_matches_the_search_order,
@@ -94,13 +98,13 @@ TEST_FUNC(config_file_finds_the_options_of_one_space,
     TEST_CHECK(config_file_test_find_for_space(text, "1"), CONFIG_FILE_OPTION_NONE);
     TEST_CHECK(config_file_test_find_for_space(text, NULL), CONFIG_FILE_OPTION_SIMPLE);
 
-    char *edited = config_file_text_with_option(text, "3", "window_gap", "5");
-    TEST_CHECK(edited && string_equals(edited, "yabai -m config window_gap 10\nyabai -m config --space 3 window_gap 5\n"), true);
-    free(edited);
-
-    edited = config_file_text_with_option(text, NULL, "window_gap", "5");
-    TEST_CHECK(edited && string_equals(edited, "yabai -m config window_gap 5\nyabai -m config --space 3 window_gap 20\n"), true);
-    free(edited);
+    // Each one has its own value.
+    int offset = 0;
+    int length = 0;
+    config_file_find_option(text, "3", "window_gap", &offset, &length);
+    TEST_CHECK(strncmp(text + offset, "20\n", 3), 0);
+    config_file_find_option(text, NULL, "window_gap", &offset, &length);
+    TEST_CHECK(strncmp(text + offset, "10\n", 3), 0);
 
     // A label or a variable can be each space.
     TEST_CHECK(config_file_test_find_for_space("yabai -m config --space code window_gap 20\n", "3"), CONFIG_FILE_OPTION_COMPLEX);

@@ -29,7 +29,7 @@ The other files in `src` come from upstream. Keep the changes to them small, so 
 | `app_rules.m` | The rules for apps from the window, the menu and the settings file |
 | `file_rules.m` | The rules of the settings file |
 | `space_list.m` | The spaces, their numbers and their stable identifiers |
-| `config_file.m` | Finds and changes an option in the config file, and finds the settings and the rules that move to the settings file |
+| `config_file.m` | Finds the options that the config file sets, and the settings and the rules that move to the settings file |
 | `settings_file.m` | Reads, writes and watches the settings file `config.toml` |
 | `toml.h` | Reads a part of TOML and changes a value or a table in the text |
 | `command.c` | Runs a `yabai -m` command from inside yabai |

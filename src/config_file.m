@@ -127,19 +127,6 @@ enum config_file_option config_file_find_option(const char *text, const char *sp
 }
 
 //
-// NOTE: Returns a new text, or NULL if the value is not safe to change. Free the result.
-//
-
-static char *config_file_text_with_option(const char *text, const char *space, const char *option, const char *value)
-{
-    int offset, length;
-    char *result = NULL;
-    if (config_file_find_option(text, space, option, &offset, &length) != CONFIG_FILE_OPTION_SIMPLE) return NULL;
-    if (asprintf(&result, "%.*s%s%s", offset, text, value, text + offset + length) < 0) return NULL;
-    return result;
-}
-
-//
 // NOTE: Finds the commands that the settings file can replace. Such a command sets only options, each one
 // in a simple way, for all spaces or for the space with this number. Returns the text without these commands,
 // or NULL if there are none. Each moved option gets the place of its value in the old text. The other options
@@ -476,22 +463,6 @@ static bool config_file_write_to(const char *file, const char *text)
     if (close(handle) == -1) success = false;
     if (success) success = rename(temp_path, path) == 0;
     if (!success) unlink(temp_path);
-    return success;
-}
-
-bool config_file_set_option(const char *space, const char *option, const char *value)
-{
-    // NOTE: Read the file again, because the user can have it open in an editor.
-    NSString *text = config_file_read();
-    char *new_text = text ? config_file_text_with_option([text UTF8String], space, option, value) : NULL;
-    bool success = new_text && config_file_write_to(g_config_file, new_text);
-    free(new_text);
-
-    if (!success) {
-        warn("yabai: could not change config file '%s'\n", g_config_file);
-        notify("configuration", "could not change file '%s'", g_config_file);
-    }
-
     return success;
 }
 
