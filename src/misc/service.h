@@ -98,6 +98,25 @@ static char *populate_plist_path(void)
     return result;
 }
 
+//
+// NOTE: A Homebrew cask links the command to the executable inside the app.
+// The service must use the path in the app, because macOS gives the Accessibility
+// permission to the app. Do not resolve other links: Homebrew deletes the target
+// of a formula link at an upgrade.
+//
+
+static void resolve_app_executable_path(char *path, size_t size)
+{
+    char *real_path = realpath(path, NULL);
+    if (!real_path) return;
+
+    if (strstr(real_path, ".app/Contents/MacOS/") && strlen(real_path) < size) {
+        strcpy(path, real_path);
+    }
+
+    free(real_path);
+}
+
 static char *populate_plist(int *length)
 {
     char *user = getenv("USER");
@@ -115,6 +134,7 @@ static char *populate_plist(int *length)
     if (_NSGetExecutablePath(exe_path, &exe_path_size) < 0) {
         error("yabai: unable to retrieve path of executable! abort..\n");
     }
+    resolve_app_executable_path(exe_path, sizeof(exe_path));
 
     int size = strlen(_YABAI_PLIST)-8 + strlen(exe_path) + strlen(path_env) + (2*strlen(user)) + 1;
     char *result = malloc(size);
