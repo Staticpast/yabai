@@ -1,7 +1,3 @@
-//
-// NOTE: Uses the view of window_slot.c: 10 at the left, 20 above 30 and 40 at the right.
-//
-
 static bool view_test_order_is(struct view *view, uint32_t a, uint32_t b, uint32_t c, uint32_t d)
 {
     uint32_t expected[] = { a, b, c, d };
@@ -25,13 +21,13 @@ static bool view_test_ratio_is(struct window_node *node, float ratio)
 
 static struct window_node *view_test_add(struct view *view, uint32_t wid)
 {
-    struct window window = window_slot_test_window(wid);
+    struct window window = test_window(wid);
     return view_add_window_node(view, &window);
 }
 
 static uint32_t view_test_split_window(enum window_insertion_point insertion_point, uint32_t focused_wid)
 {
-    struct view view = window_slot_test_view();
+    struct view view = test_view();
     g_space_manager.window_insertion_point = insertion_point;
     g_window_manager.focused_window_id = focused_wid;
 
@@ -44,7 +40,7 @@ static uint32_t view_test_split_window(enum window_insertion_point insertion_poi
 TEST_FUNC(view_leafs_are_in_the_same_order_in_both_directions,
 {
     // The mirror puts the nested nodes at the left.
-    struct view view = window_slot_test_view();
+    struct view view = test_view();
     window_node_mirror(view.root, SPLIT_Y);
 
     int count = 0;
@@ -62,7 +58,7 @@ TEST_FUNC(view_leafs_are_in_the_same_order_in_both_directions,
 
 TEST_FUNC(view_rotate_turns_the_layout,
 {
-    struct view view = window_slot_test_view();
+    struct view view = test_view();
 
     // The window at the left moves to the bottom and keeps its part of the space.
     window_node_rotate(view.root, 90);
@@ -84,11 +80,11 @@ TEST_FUNC(view_rotate_turns_the_layout,
 
 TEST_FUNC(view_mirror_changes_one_axis,
 {
-    struct view view = window_slot_test_view();
+    struct view view = test_view();
     window_node_mirror(view.root, SPLIT_Y);
     TEST_CHECK(view_test_order_is(&view, 20, 40, 30, 10), true);
 
-    view = window_slot_test_view();
+    view = test_view();
     window_node_mirror(view.root, SPLIT_X);
     TEST_CHECK(view_test_order_is(&view, 10, 30, 40, 20), true);
 });
@@ -96,7 +92,7 @@ TEST_FUNC(view_mirror_changes_one_axis,
 TEST_FUNC(view_balance_gives_each_column_the_same_width,
 {
     // Three columns. The last column has 30 above 40.
-    struct view view = window_slot_test_view();
+    struct view view = test_view();
     view.root->right->split = SPLIT_Y;
     view.root->right->right->split = SPLIT_X;
     window_node_balance(view.root, SPLIT_Y);
@@ -110,7 +106,7 @@ TEST_FUNC(view_balance_gives_each_column_the_same_width,
 
 TEST_FUNC(view_equalize_changes_one_axis,
 {
-    struct view view = window_slot_test_view();
+    struct view view = test_view();
     window_node_equalize(view.root, SPLIT_Y);
     TEST_CHECK(view_test_ratio_is(view.root, 0.5f), true);
     TEST_CHECK(view_test_ratio_is(view.root->right, 0.7f), true);
@@ -119,7 +115,7 @@ TEST_FUNC(view_equalize_changes_one_axis,
 
 TEST_FUNC(view_gap_is_between_the_windows,
 {
-    struct view view = window_slot_test_view();
+    struct view view = test_view();
     view.window_gap = 10;
     view_set_flag(&view, VIEW_ENABLE_GAP);
 

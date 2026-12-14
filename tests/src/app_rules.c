@@ -35,18 +35,18 @@ TEST_FUNC(app_rules_stay_before_the_rules_of_the_config_file,
         NSArray *spaces = app_rules_test_spaces();
 
         app_rules_add(@"Notes", entry, spaces);
-        rule_test_add("label=a|app=Notes");
-        rule_test_add("label=b|app=Notes");
+        test_add_rule("label=a|app=Notes");
+        test_add_rule("label=b|app=Notes");
 
         app_rules_add(@"Notes", entry, spaces);
-        TEST_CHECK(rule_test_order_is("app:Notes a b"), true);
+        TEST_CHECK(test_rule_order_is("app:Notes a b"), true);
         TEST_CHECK((int) g_window_manager.rules[0].effects.sid, 7);
 
         // The display of the space disconnects and connects.
         app_rules_add(@"Notes", entry, [NSArray array]);
-        TEST_CHECK(rule_test_order_is("a b"), true);
+        TEST_CHECK(test_rule_order_is("a b"), true);
         app_rules_add(@"Notes", entry, spaces);
-        TEST_CHECK(rule_test_order_is("app:Notes a b"), true);
+        TEST_CHECK(test_rule_order_is("app:Notes a b"), true);
 
         while (rule_remove_by_index(0)) {}
     }
