@@ -29,7 +29,19 @@ static bool config_file_is_plain_config(struct shell_reader *reader)
     return true;
 }
 
-enum config_file_option config_file_find_option(const char *text, const char *space, const char *option, int *offset, int *length)
+//
+// NOTE: An option is simple if the settings file can replace its command. Then the offset and the length are
+// the place of its value in the text.
+//
+
+enum config_file_option
+{
+    CONFIG_FILE_OPTION_NONE,
+    CONFIG_FILE_OPTION_SIMPLE,
+    CONFIG_FILE_OPTION_COMPLEX
+};
+
+static enum config_file_option config_file_find_option(const char *text, const char *space, const char *option, int *offset, int *length)
 {
     int option_count = 0;
     bool is_simple = true;
@@ -92,34 +104,30 @@ enum config_file_option config_file_find_option(const char *text, const char *sp
     return option_count == 1 && has_value && is_simple ? CONFIG_FILE_OPTION_SIMPLE : CONFIG_FILE_OPTION_COMPLEX;
 }
 
-//
-// NOTE: Returns a new text, or NULL if the value is not safe to change. Free the result.
-//
-
-static char *config_file_text_with_option(const char *text, const char *space, const char *option, const char *value)
+bool config_file_has_option(const char *text, const char *space, const char *option)
 {
     int offset, length;
-    char *result = NULL;
-    if (config_file_find_option(text, space, option, &offset, &length) != CONFIG_FILE_OPTION_SIMPLE) return NULL;
-    if (asprintf(&result, "%.*s%s%s", offset, text, value, text + offset + length) < 0) return NULL;
-    return result;
+    return config_file_find_option(text, space, option, &offset, &length) != CONFIG_FILE_OPTION_NONE;
 }
 
 //
 // NOTE: Finds the commands that the settings file can replace. Such a command sets only options, each one
-// in a simple way and for all spaces. Returns the text without these commands, or NULL if there are none.
-// Each moved option gets the place of its value in the old text. The other options get a length of 0.
-// Free the result.
+// in a simple way, for all spaces or for the space with this number. Returns the text without these commands,
+// or NULL if there are none. Each moved option gets the place of its value in the old text. The other options
+// get a length of 0. Free the result.
 //
 
-static char *config_file_text_without_simple_commands(const char *text, const char *const *options, int option_count, int *offsets, int *lengths)
+static char *config_file_text_without_simple_commands(const char *text, const char *space, const char *const *options, int option_count, int *offsets, int *lengths)
 {
+    // NOTE: A command for one space has "--space" and the number of the space after the prefix.
+    int prefix_count = CONFIG_FILE_PREFIX_COUNT + (space ? 2 : 0);
+
     bool is_simple[option_count];
     bool is_moved[option_count];
     bool has_moved = false;
 
     for (int i = 0; i < option_count; ++i) {
-        is_simple[i] = config_file_find_option(text, NULL, options[i], &offsets[i], &lengths[i]) == CONFIG_FILE_OPTION_SIMPLE;
+        is_simple[i] = config_file_find_option(text, space, options[i], &offsets[i], &lengths[i]) == CONFIG_FILE_OPTION_SIMPLE;
         is_moved[i] = false;
     }
 
@@ -139,8 +147,13 @@ static char *config_file_text_without_simple_commands(const char *text, const ch
             simple_count += is_in_line[i];
         }
 
+        bool is_for_caller = config_file_is_plain_config(&reader) && word_count >= prefix_count;
+        if (is_for_caller && space) {
+            is_for_caller = shell_word_equals(reader.words[CONFIG_FILE_PREFIX_COUNT], "--space") && shell_word_equals(reader.words[CONFIG_FILE_PREFIX_COUNT + 1], space);
+        }
+
         // NOTE: Each option of the command must be simple.
-        if (config_file_is_plain_config(&reader) && simple_count && word_count == CONFIG_FILE_PREFIX_COUNT + 2 * simple_count) {
+        if (is_for_caller && simple_count && word_count == prefix_count + 2 * simple_count) {
             for (int i = 0; i < option_count; ++i) is_moved[i] |= is_in_line[i];
             has_moved = true;
         } else {
@@ -160,6 +173,29 @@ static char *config_file_text_without_simple_commands(const char *text, const ch
     }
 
     return result;
+}
+
+//
+// NOTE: Returns the numbers after "--space" in the text. A command with such a number can be too complex to move.
+//
+
+static NSArray *config_file_space_numbers(const char *text)
+{
+    NSMutableArray *numbers = [NSMutableArray array];
+
+    struct shell_reader reader = { .next = text };
+    while (shell_next_line(&reader)) {
+        for (int i = 1; i < (int) buf_len(reader.words); ++i) {
+            struct shell_word word = reader.words[i];
+            if (!shell_word_equals(reader.words[i - 1], "--space")) continue;
+            if (!config_file_is_number(word) || word.text[0] == '0' || word.length > 4) continue;
+
+            NSString *number = [[[NSString alloc] initWithBytes:word.text length:word.length encoding:NSUTF8StringEncoding] autorelease];
+            if (![numbers containsObject:number]) [numbers addObject:number];
+        }
+    }
+
+    return numbers;
 }
 
 //
@@ -341,22 +377,6 @@ NSString *config_file_read(void)
 {
     if (!config_file_exists()) return nil;
     return [NSString stringWithContentsOfFile:[NSString stringWithUTF8String:g_config_file] encoding:NSUTF8StringEncoding error:nil];
-}
-
-bool config_file_set_option(const char *space, const char *option, const char *value)
-{
-    // NOTE: Read the file again, because the user can have it open in an editor.
-    NSString *text = config_file_read();
-    char *new_text = text ? config_file_text_with_option([text UTF8String], space, option, value) : NULL;
-    bool success = new_text && user_file_write(g_config_file, new_text);
-    free(new_text);
-
-    if (!success) {
-        warn("yabai: could not change config file '%s'\n", g_config_file);
-        notify("configuration", "could not change file '%s'", g_config_file);
-    }
-
-    return success;
 }
 
 bool config_file_create(void)

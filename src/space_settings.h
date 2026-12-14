@@ -15,7 +15,7 @@ void space_settings_load(NSDictionary *spaces, NSDictionary *changes);
 void space_settings_event_handled(enum event_type type);
 
 NSDictionary *space_settings_values(uint64_t sid);
-void space_settings_set(NSString *uuid, int index, enum setting setting, NSString *value, bool save);
+void space_settings_set(NSString *uuid, int index, enum setting setting, NSString *value);
 void space_settings_reset(NSString *uuid, int index);
 
 #endif

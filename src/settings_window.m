@@ -46,11 +46,12 @@ static const struct { const char *title; const char *symbol; } settings_pane[] =
     NSSwitch *updates_toggle;
     NSSwitch *dock_toggle;
     NSTextField *bar_edge[2];
-    struct settings_control file;
+    uint32_t locked;
     NSStackView *app_rows;
     NSTextField *settings_path;
     NSTextField *config_path;
     NSButton *config_button;
+    NSButton *config_move;
     NSPopUpButton *space_popup;
     NSView *skhd_card;
     NSTextField *skhd_path;
@@ -243,7 +244,7 @@ static Settings *g_settings;
 {
     NSImageView *icon = [NSImageView imageViewWithImage:[NSImage imageWithSystemSymbolName:@"lock.fill" accessibilityDescription:nil]];
     [icon setContentTintColor:[NSColor secondaryLabelColor]];
-    NSTextField *text = [self smallLabel:@"To change a setting with a lock, edit your config file." width:SETTINGS_CARD_WIDTH - 54];
+    NSTextField *text = [self smallLabel:@"To change a setting with a lock, edit your config file and start Yabai again." width:SETTINGS_CARD_WIDTH - 54];
     return [self card:@[[self rowWithLeft:@[icon, text] right:@[]]]];
 }
 
@@ -404,8 +405,10 @@ static Settings *g_settings;
     NSStackView *settings_text = [self vertical:@[[NSTextField labelWithString:@"Settings file"], settings_path] spacing:2];
     [settings_text setEdgeInsets:NSEdgeInsetsMake(8, 0, 8, 0)];
 
-    config_path = [self smallLabel:@"" width:320];
+    config_path = [self smallLabel:@"" width:250];
     config_button = [NSButton buttonWithTitle:@"" target:self action:@selector(configFile:)];
+    config_move = [NSButton buttonWithTitle:@"Move" target:self action:@selector(moveSettings:)];
+    [config_move setToolTip:@"Move the plain settings and rules to config.toml"];
     NSStackView *config_text = [self vertical:@[[NSTextField labelWithString:@"Config file"], config_path] spacing:2];
     [config_text setEdgeInsets:NSEdgeInsetsMake(8, 0, 8, 0)];
 
@@ -428,7 +431,7 @@ static Settings *g_settings;
         [self rowWithLeft:@[[NSTextField labelWithString:@"Show in Dock"]] right:@[dock_toggle]],
         [self rowWithLeft:@[updates_text] right:@[updates_toggle]],
         [self rowWithLeft:@[settings_text] right:@[settings_button]],
-        [self rowWithLeft:@[config_text] right:@[config_button]]
+        [self rowWithLeft:@[config_text] right:@[config_move, config_button]]
     ]];
 }
 
@@ -854,12 +857,8 @@ static Settings *g_settings;
         else                                for_all   |= 1u << i;
     }
 
-    file = settings_control_of(text, NULL, for_all, set_at_start);
-    if (space) {
-        struct settings_control own = settings_control_of(text, [[space[@"index"] stringValue] UTF8String], for_space, [space[@"set_at_start"] unsignedIntValue]);
-        file.in_file |= own.in_file;
-        file.locked  |= own.locked;
-    }
+    locked = settings_locked(text, NULL, for_all, set_at_start);
+    if (space) locked |= settings_locked(text, [[space[@"index"] stringValue] UTF8String], for_space, [space[@"set_at_start"] unsignedIntValue]);
 }
 
 - (void)loadValues:(NSDictionary *)new_values setAtStart:(uint32_t)set_at_start apps:(NSDictionary *)new_apps spaces:(NSArray *)new_spaces
@@ -891,8 +890,6 @@ static Settings *g_settings;
 
 - (void)showValues:(NSDictionary *)shown_values
 {
-    uint32_t locked = file.locked;
-
     for (int i = 0; i < SETTING_COUNT; ++i) {
         NSString *value = shown_values[@(i)];
         bool is_locked = locked & (1u << i);
@@ -950,33 +947,36 @@ static Settings *g_settings;
 // NOTE: For example "3 settings and 1 rule".
 //
 
-static NSString *settings_window_movable_text(int settings, int rules)
+static NSString *settings_window_movable_text(struct settings_file_movable movable)
 {
     NSMutableArray *parts = [NSMutableArray array];
-    if (settings) [parts addObject:[NSString stringWithFormat:@"%d %s", settings, settings == 1 ? "setting" : "settings"]];
-    if (rules)    [parts addObject:[NSString stringWithFormat:@"%d %s", rules, rules == 1 ? "rule" : "rules"]];
+    if (movable.settings) [parts addObject:[NSString stringWithFormat:@"%d %s", movable.settings, movable.settings == 1 ? "setting" : "settings"]];
+    if (movable.rules)    [parts addObject:[NSString stringWithFormat:@"%d %s", movable.rules, movable.rules == 1 ? "rule" : "rules"]];
     return [parts componentsJoinedByString:@" and "];
 }
+
+//
+// NOTE: The user can close the offer. The button next to the config file stays while there is something to move.
+//
 
 - (void)showConfigFile
 {
     bool has_config_file = config_file_exists();
     NSString *error = settings_file_error();
     bool is_closed = [[NSUserDefaults standardUserDefaults] boolForKey:SETTINGS_MOVE_CLOSED_KEY];
-    NSString *config_text = error || is_closed ? nil : config_file_read();
-    int movable_settings = __builtin_popcount(settings_file_movable(config_text));
-    int movable_rules = settings_file_movable_rules(config_text);
-    bool movable = movable_settings || movable_rules;
+    NSString *config_text = error ? nil : config_file_read();
+    struct settings_file_movable movable = settings_file_count_movable(config_text);
+    bool can_move = movable.settings || movable.rules;
 
-    [lock_banner setHidden:file.locked == 0];
+    [lock_banner setHidden:locked == 0];
     [error_banner setHidden:!error];
-    [move_banner setHidden:!movable];
-    if (error)   [error_text setStringValue:[NSString stringWithFormat:@"This window cannot save a change, because config.toml has an error. %@.", error]];
-    if (movable) [move_text setStringValue:[NSString stringWithFormat:@"Your config file has %@ that config.toml can have. Yabai keeps a copy of the config file.", settings_window_movable_text(movable_settings, movable_rules)]];
+    [move_banner setHidden:!can_move || is_closed];
+    [config_move setHidden:!can_move];
+    if (error)    [error_text setStringValue:[NSString stringWithFormat:@"This window cannot save a change, because config.toml has an error. %@.", error]];
+    if (can_move) [move_text setStringValue:[NSString stringWithFormat:@"Your config file has %@ that config.toml can have. Yabai keeps a copy of the config file.", settings_window_movable_text(movable)]];
 
     [settings_path setStringValue:settings_file_display_path()];
     [config_path setStringValue:has_config_file ? config_file_display_path() : @"A script for signals, conditions and other commands"];
-    if (file.in_file) [config_path setStringValue:[[config_path stringValue] stringByAppendingString:@"\nChanges in this window also update the file"]];
     [config_button setTitle:has_config_file ? @"Edit" : @"Create…"];
 }
 
@@ -992,7 +992,7 @@ static NSString *settings_window_movable_text(int settings, int rules)
 }
 
 //
-// NOTE: A value goes into the config file or the settings file, and then to the event loop thread.
+// NOTE: A value goes into the settings file, and then to the event loop thread.
 //
 
 - (void)save:(NSString *)value for:(enum setting)setting
@@ -1005,38 +1005,19 @@ static NSString *settings_window_movable_text(int settings, int rules)
     NSDictionary *space = space_list_find(spaces, selected_space);
     NSMutableDictionary *for_all = [NSMutableDictionary dictionary];
     NSMutableDictionary *for_space = [NSMutableDictionary dictionary];
-    NSMutableDictionary *for_settings_file = [NSMutableDictionary dictionary];
-    NSMutableDictionary *for_space_in_settings_file = [NSMutableDictionary dictionary];
-    bool has_config_file_error = false;
 
     for (NSNumber *key in new_values) {
-        enum setting setting = [key intValue];
-        NSString *value = new_values[key];
-        bool is_for_space = space && [self isForSelectedSpace:setting];
-        bool is_in_file = file.in_file & (1u << setting);
-        const char *space_number = is_for_space ? [[space[@"index"] stringValue] UTF8String] : NULL;
-
-        if (is_in_file && !config_file_set_option(space_number, settings_command[setting], [value UTF8String])) {
-            has_config_file_error = true;
-        } else if (is_for_space) {
-            for_space[key] = value;
-            if (!is_in_file) for_space_in_settings_file[key] = value;
-        } else {
-            for_all[key] = value;
-            if (!is_in_file) for_settings_file[key] = value;
-        }
+        bool is_for_space = space && [self isForSelectedSpace:[key intValue]];
+        if (is_for_space) for_space[key] = new_values[key];
+        else              for_all[key] = new_values[key];
     }
 
     // NOTE: One write for all values of a table. If the settings file cannot write, it loads the old values into the window.
-    if ([for_settings_file count] && !settings_file_set(for_settings_file)) [for_all removeObjectsForKeys:[for_settings_file allKeys]];
-    if ([for_space_in_settings_file count] && !settings_file_set_space([space[@"index"] intValue], for_space_in_settings_file)) [for_space removeObjectsForKeys:[for_space_in_settings_file allKeys]];
+    if ([for_all count] && !settings_file_set(for_all)) [for_all removeAllObjects];
+    if ([for_space count] && !settings_file_set_space([space[@"index"] intValue], for_space)) [for_space removeAllObjects];
 
-    for (NSNumber *key in for_all) settings_post_object(SETTINGS_ACTION_CHANGE, @{ @"setting": key, @"value": for_all[key] });
-    for (NSNumber *key in for_space) {
-        settings_post_object(SETTINGS_ACTION_SET_SPACE, @{ @"space": selected_space, @"index": space[@"index"], @"setting": key, @"value": for_space[key], @"save": @(for_space_in_settings_file[key] != nil) });
-    }
-
-    if (has_config_file_error) event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
+    for (NSNumber *key in for_all)   settings_post_object(SETTINGS_ACTION_CHANGE, @{ @"setting": key, @"value": for_all[key] });
+    for (NSNumber *key in for_space) settings_post_object(SETTINGS_ACTION_SET_SPACE, @{ @"space": selected_space, @"index": space[@"index"], @"setting": key, @"value": for_space[key] });
 }
 
 - (void)layoutChanged:(LayoutTile *)sender

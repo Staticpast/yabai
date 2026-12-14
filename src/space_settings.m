@@ -229,24 +229,21 @@ NSDictionary *space_settings_values(uint64_t sid)
 }
 
 //
-// NOTE: The window writes the value to the settings file before this, if the value is to save. The value
-// is not to save if the config file has it.
+// NOTE: The window writes the value to the settings file before this.
 //
 
-void space_settings_set(NSString *uuid, int index, enum setting setting, NSString *value, bool save)
+void space_settings_set(NSString *uuid, int index, enum setting setting, NSString *value)
 {
     NSDictionary *space = space_list_find(space_list(), uuid);
     if (!space_settings_has(setting)) return;
 
-    if (save) {
-        if (!g_space_settings_in_file)            g_space_settings_in_file = [[NSMutableDictionary alloc] init];
-        if (!g_space_settings_in_file[@(index)]) g_space_settings_in_file[@(index)] = [NSMutableDictionary dictionary];
-        g_space_settings_in_file[@(index)][@(setting)] = value;
-    }
+    if (!g_space_settings_in_file)           g_space_settings_in_file = [[NSMutableDictionary alloc] init];
+    if (!g_space_settings_in_file[@(index)]) g_space_settings_in_file[@(index)] = [NSMutableDictionary dictionary];
+    g_space_settings_in_file[@(index)][@(setting)] = value;
 
     if (!space) return;
     space_settings_apply(space, setting, [value UTF8String]);
-    if (save && [space[@"index"] intValue] == index) space_settings_keep_applied(space, setting, value);
+    if ([space[@"index"] intValue] == index) space_settings_keep_applied(space, setting, value);
 }
 
 //

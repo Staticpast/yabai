@@ -141,11 +141,12 @@ For signals, conditions and other commands, add a config file. It is a shell scr
 yabai -m signal --add event=display_added action="yabai -m space --balance"
 ```
 
-The config file wins over the settings file. A rule of the config file wins over a rule of the settings file. If the config file sets an option with a plain line, a change in the window updates that line. A lock shows an option that only the config file can change.
+The config file wins over the settings file. A rule of the config file wins over a rule of the settings file. In the window, a lock shows an option that the config file sets. To change the option, edit the config file and start Yabai again, or move its line to the settings file.
 
-The window offers to move the plain `yabai -m config` and `yabai -m rule --add` lines from the config file to the settings file. Yabai keeps a copy of the old config file as `yabairc.bak`.
+The window offers to move the plain `yabai -m config` and `yabai -m rule --add` lines from the config file to the settings file. If you close the offer, use the **Move** button in the General tab. Yabai changes the config file only for this move, and keeps a copy of the old config file as `yabairc.bak`.
 
 - A line is plain if it starts at the first column and has no variables, commands or conditions. A line in a block or a function, for example between `if` and `fi`, is not plain.
+- A line for one space, for example `yabai -m config --space 2 layout float`, moves to the table of that space.
 - A rule moves only if it is before the first rule line that is not plain. This keeps the order of the rules. A rule stays if a later rule has the same label.
 
 Most actions are also commands, so you can use them in a script or a shortcut:

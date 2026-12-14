@@ -78,16 +78,17 @@ typedef TEST_SIG(function);
     TEST_ENTRY(app_rules_pattern_matches_only_the_name) \
     TEST_ENTRY(settings_finds_the_settings_that_a_message_changes) \
     TEST_ENTRY(settings_config_message_changes_its_setting) \
-    TEST_ENTRY(config_file_changes_simple_options) \
-    TEST_ENTRY(config_file_does_not_change_complex_options) \
-    TEST_ENTRY(config_file_finds_options_that_the_window_cannot_change) \
+    TEST_ENTRY(config_file_finds_the_value_of_a_simple_option) \
+    TEST_ENTRY(config_file_finds_no_value_for_an_option_that_is_not_simple) \
+    TEST_ENTRY(config_file_finds_the_options_for_all_spaces) \
     TEST_ENTRY(config_file_finds_the_options_of_one_space) \
-    TEST_ENTRY(settings_control_uses_the_file_and_the_start) \
+    TEST_ENTRY(settings_locks_the_options_of_the_config_file) \
     TEST_ENTRY(settings_window_shows_the_values_of_the_selected_space) \
     TEST_ENTRY(config_file_removes_the_commands_that_the_settings_file_can_have) \
     TEST_ENTRY(config_file_keeps_the_commands_in_a_block) \
     TEST_ENTRY(config_file_copy_has_the_mode_of_the_file) \
     TEST_ENTRY(config_file_new_text_has_no_config_commands) \
+    TEST_ENTRY(config_file_removes_the_commands_for_one_space) \
     TEST_ENTRY(config_file_finds_the_rules_that_the_settings_file_can_have) \
     TEST_ENTRY(config_file_keeps_a_rule_that_depends_on_other_lines) \
     TEST_ENTRY(toml_reads_the_values_of_the_root_table) \
@@ -116,6 +117,7 @@ typedef TEST_SIG(function);
     TEST_ENTRY(settings_window_turns_the_shortcuts_on_when_the_user_leaves) \
     TEST_ENTRY(settings_converts_numbers_and_values) \
     TEST_ENTRY(settings_applies_the_values_of_the_settings_file) \
+    TEST_ENTRY(settings_knows_the_commands_of_the_config_file) \
     TEST_ENTRY(updates_compares_versions_as_numbers) \
     TEST_ENTRY(centered_width_grows_with_the_columns) \
     TEST_ENTRY(centered_layout_counts_the_columns_side_by_side) \

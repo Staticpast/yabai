@@ -330,7 +330,7 @@ int main(int argc, char **argv)
     }
 
     settings_begin();
-    exec_config_file(g_config_file, sizeof(g_config_file));
+    settings_config_file_started(exec_config_file(g_config_file, sizeof(g_config_file)));
     menu_bar_begin(is_service);
 
     [NSApp run];

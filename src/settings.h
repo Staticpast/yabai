@@ -3,8 +3,9 @@
 
 //
 // NOTE: The settings window has all the config commands. yabai keeps the choices for all spaces in the
-// settings file and applies them at the start, before the config file runs. The config file wins. If the
-// config file sets an option in a simple way, the window changes the value in the config file.
+// settings file and applies them at the start, before the config file runs. The config file wins. The
+// window changes the config file only when the user moves commands to the settings file. An option that
+// the config file sets has a lock in the window.
 //
 
 enum setting
@@ -73,25 +74,16 @@ enum settings_action
 
 #define SETTINGS_MAX_VALUE 128
 
-//
-// NOTE: Masks of the settings that the config file controls. The window can change the first in the file.
-//
-
-struct settings_control
-{
-    uint32_t in_file;
-    uint32_t locked;
-};
-
 // Main thread.
 void settings_begin(void);
+void settings_config_file_started(int pid);
 void settings_show(void);
 void settings_bring_to_front(void);
 void settings_show_at_first_start(void);
 void settings_window_load(NSDictionary *values, uint32_t set_at_start, NSDictionary *apps, NSArray *spaces);
 
 // Event loop thread.
-void settings_message_received(const char *message);
+void settings_message_received(const char *message, int sockfd);
 
 // Event loop thread. The settings that the config file set for the space with this number.
 uint32_t settings_set_at_start_for_space(int index);

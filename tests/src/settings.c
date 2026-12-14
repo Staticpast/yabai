@@ -53,30 +53,72 @@ TEST_FUNC(settings_converts_numbers_and_values,
     TEST_CHECK(string_equals(settings_accepted_value(SETTING_SPLIT_TYPE, "vertical"), "vertical"), true);
 });
 
-TEST_FUNC(settings_control_uses_the_file_and_the_start,
+TEST_FUNC(settings_knows_the_commands_of_the_config_file,
+{
+    int layout = 1u << SETTING_LAYOUT;
+    int gap = 1u << SETTING_GAP;
+    int sockets[2];
+    TEST_CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, sockets), 0);
+
+    TEST_CHECK(settings_process_has_parent(getpid(), getpid()), true);
+    TEST_CHECK(settings_process_has_parent(getpid(), getppid()), true);
+    TEST_CHECK(settings_process_has_parent(getppid(), getpid()), false);
+    TEST_CHECK(settings_process_has_parent(getpid(), 0), false);
+    TEST_CHECK(settings_process_has_parent(getpid(), 1), false);
+
+    // The config file does not run, so the command is from another process.
+    g_settings_set_at_start = 0;
+    settings_message_received("config\0layout\0bsp\0", sockets[0]);
+    TEST_CHECK((int) g_settings_set_at_start, 0);
+
+    // The process at the other end of the socket is this process.
+    __atomic_store_n(&g_settings_config_file_pid, getpid(), __ATOMIC_RELEASE);
+    settings_message_received("config\0layout\0bsp\0", sockets[0]);
+    settings_message_received("config\0--space\0003\0window_gap\0004\0", sockets[0]);
+    TEST_CHECK((int) g_settings_set_at_start, layout);
+    TEST_CHECK((int) settings_set_at_start_for_space(3), gap);
+    TEST_CHECK((int) settings_set_at_start_for_space(4), 0);
+
+    // A label can be each space.
+    settings_message_received("config\0--space\0code\0layout\0bsp\0", sockets[0]);
+    TEST_CHECK((int) settings_set_at_start_for_space(3), gap | layout);
+    TEST_CHECK((int) settings_set_at_start_for_space(4), layout);
+
+    // A socket that is not open has no process.
+    close(sockets[0]);
+    close(sockets[1]);
+    settings_message_received("config\0window_gap\0004\0", sockets[0]);
+    TEST_CHECK((int) g_settings_set_at_start, layout);
+
+    __atomic_store_n(&g_settings_config_file_pid, 0, __ATOMIC_RELEASE);
+    g_settings_set_at_start = 0;
+    [g_settings_set_at_start_for_space removeAllObjects];
+});
+
+TEST_FUNC(settings_locks_the_options_of_the_config_file,
 {
     uint32_t gap    = 1u << SETTING_GAP;
     uint32_t layout = 1u << SETTING_LAYOUT;
     uint32_t all    = gap | layout;
 
-    // The file is new, so its commands did not run.
-    struct settings_control control = settings_control_of("yabai -m config window_gap 10\nyabai -m config layout $layout\n", NULL, all, 0);
-    TEST_CHECK(control.in_file, gap);
-    TEST_CHECK(control.locked, layout);
+    // A plain line and a line with a variable give a lock.
+    TEST_CHECK(settings_locked("yabai -m config window_gap 10\nyabai -m config layout $layout\n", NULL, all, 0), all);
+    TEST_CHECK(settings_locked("yabai -m config window_gap 10\n", NULL, all, 0), gap);
+    TEST_CHECK(settings_locked("yabai -m config window_gap 10\n", NULL, layout, 0), 0);
 
-    // The file runs another script.
-    control = settings_control_of("sh other.sh\n", NULL, all, gap);
-    TEST_CHECK(control.in_file, 0);
-    TEST_CHECK(control.locked, gap);
+    // Another script of the config file set the option at the start.
+    TEST_CHECK(settings_locked("sh other.sh\n", NULL, all, gap), gap);
+    TEST_CHECK(settings_locked("sh other.sh\n", NULL, layout, gap), 0);
 
-    // A command for one space has no effect on the other spaces.
-    const char *text = "yabai -m config --space 3 layout $layout\n";
-    TEST_CHECK(settings_control_of(text, "3", all, 0).locked, layout);
-    TEST_CHECK(settings_control_of(text, "4", all, 0).locked, 0);
-    TEST_CHECK(settings_control_of(text, NULL, all, 0).locked, 0);
+    // A command for one space gives a lock only for that space.
+    const char *text = "yabai -m config --space 3 layout float\n";
+    TEST_CHECK(settings_locked(text, "3", all, 0), layout);
+    TEST_CHECK(settings_locked(text, "4", all, 0), 0);
+    TEST_CHECK(settings_locked(text, NULL, all, 0), 0);
 
-    control = settings_control_of(NULL, NULL, all, 0);
-    TEST_CHECK(control.in_file | control.locked, 0);
+    // There is no config file.
+    TEST_CHECK(settings_locked(NULL, NULL, all, 0), 0);
+    TEST_CHECK(settings_locked(NULL, NULL, all, layout), layout);
 });
 
 TEST_FUNC(settings_applies_the_values_of_the_settings_file,

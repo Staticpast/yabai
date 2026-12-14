@@ -130,6 +130,13 @@ static uint32_t settings_changed_by_message(const char *message)
     return result;
 }
 
+static uint32_t settings_mask(NSDictionary *values)
+{
+    uint32_t mask = 0;
+    for (NSNumber *setting in values) mask |= 1u << [setting intValue];
+    return mask;
+}
+
 //
 // NOTE: The space of a "config --space" command, or NULL if the command is for all spaces.
 //
@@ -142,26 +149,22 @@ static const char *settings_message_space(const char *message)
 }
 
 //
-// NOTE: The config file sets its values at the next start, so a change to one of them must go into the file.
-// If that is not possible, the setting has a lock. The file can be new or changed since the start, so look in
-// its text. It can also run another script, so the mask has the settings that commands changed at the start.
+// NOTE: The settings that only the config file can change. The config file sets its values at each start, so
+// a value from the window does not stay. The file can be new or changed since the start, so look in its text.
+// It can also run another script, so the mask has the settings that its commands changed at the start. The
+// space is the number of a space, or NULL for the settings for all spaces.
 //
 
-static struct settings_control settings_control_of(const char *text, const char *space, uint32_t settings, uint32_t set_at_start)
+static uint32_t settings_locked(const char *text, const char *space, uint32_t settings, uint32_t set_at_start)
 {
-    struct settings_control result = {0};
+    uint32_t result = 0;
 
     for (int i = 0; i < SETTING_COUNT; ++i) {
         uint32_t bit = 1u << i;
         if (!(settings & bit)) continue;
 
-        int offset, length;
-        enum config_file_option option = text ? config_file_find_option(text, space, settings_command[i], &offset, &length) : CONFIG_FILE_OPTION_NONE;
-        if (option == CONFIG_FILE_OPTION_SIMPLE) {
-            result.in_file |= bit;
-        } else if (option == CONFIG_FILE_OPTION_COMPLEX || (set_at_start & bit)) {
-            result.locked |= bit;
-        }
+        bool is_in_file = text && config_file_has_option(text, space, settings_command[i]);
+        if (is_in_file || (set_at_start & bit)) result |= bit;
     }
 
     return result;
@@ -186,44 +189,107 @@ void settings_begin(void)
 }
 
 //
+// NOTE: The config file runs in another process, and its commands come through the socket. A command is
+// from the config file if the process of the config file is a parent of the process that sent the command.
+// A command that comes from another process, for example from a shortcut, changes the value only until the
+// next start. It does not control the setting.
+//
+
+static int g_settings_config_file_pid;
+
+void settings_config_file_started(int pid)
+{
+    if (pid <= 0) return;
+    __atomic_store_n(&g_settings_config_file_pid, pid, __ATOMIC_RELEASE);
+
+    // NOTE: After the exit, macOS can give the number of the process to another process.
+    dispatch_source_t source = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, pid, DISPATCH_PROC_EXIT, dispatch_get_main_queue());
+    if (!source) return;
+
+    dispatch_source_set_event_handler(source, ^{
+        int expected = pid;
+        __atomic_compare_exchange_n(&g_settings_config_file_pid, &expected, 0, false, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
+        dispatch_source_cancel(source);
+        dispatch_release(source);
+    });
+    dispatch_resume(source);
+}
+
+//
+// NOTE: All threads. A process is its own parent here. The config file can start a script that sends the command.
+//
+
+#define SETTINGS_MAX_PARENTS 32
+
+static bool settings_process_has_parent(int pid, int parent)
+{
+    if (parent <= 1) return false;
+
+    for (int i = 0; pid > 1 && i < SETTINGS_MAX_PARENTS; ++i) {
+        if (pid == parent) return true;
+
+        struct proc_bsdinfo info;
+        if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, sizeof(info)) != (int) sizeof(info)) return false;
+        pid = info.pbi_ppid;
+    }
+
+    return false;
+}
+
+static bool settings_socket_is_from_config_file(int sockfd)
+{
+    int pid = 0;
+    socklen_t size = sizeof(pid);
+    if (getsockopt(sockfd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) != 0) return false;
+
+    return settings_process_has_parent(pid, __atomic_load_n(&g_settings_config_file_pid, __ATOMIC_ACQUIRE));
+}
+
+//
 // NOTE: Event loop thread.
 //
 
 //
-// NOTE: The config file runs in another process, and its commands come through the socket. A command
-// that comes later, for example from a shortcut, changes the value only until the next start. It is
-// not from the config file, so it does not control the setting.
+// NOTE: The settings that the config file set at the start, for all spaces and for one space. The key is the
+// number of the space, or 0 for another selector, for example a label. Such a command can be for each space.
 //
-
-#define SETTINGS_CONFIG_FILE_SECONDS 10
 
 static uint32_t g_settings_set_at_start;
 static NSMutableDictionary *g_settings_set_at_start_for_space;
-static uint64_t g_settings_start_time;
 
-void settings_message_received(const char *message)
+static uint32_t settings_space_mask(int index)
 {
-    if (read_os_timer() - g_settings_start_time > SETTINGS_CONFIG_FILE_SECONDS * read_os_freq()) return;
+    return [g_settings_set_at_start_for_space[@(index)] unsignedIntValue];
+}
+
+static void settings_set_space_mask(int index, uint32_t mask)
+{
+    if (!g_settings_set_at_start_for_space) g_settings_set_at_start_for_space = [[NSMutableDictionary alloc] init];
+    g_settings_set_at_start_for_space[@(index)] = @(mask);
+}
+
+//
+// NOTE: The socket is the connection to the process that sent the message.
+//
+
+void settings_message_received(const char *message, int sockfd)
+{
+    if (!settings_socket_is_from_config_file(sockfd)) return;
 
     uint32_t settings = settings_changed_by_message(message);
     const char *space = settings_message_space(message);
 
-    if (!space) {
+    if (space) {
+        int index = max(atoi(space), 0);
+        settings_set_space_mask(index, settings_space_mask(index) | settings);
+    } else {
         g_settings_set_at_start |= settings;
-        return;
     }
-
-    // NOTE: The key is the number of the space, or an empty string for another selector, for example a label.
-    int number = atoi(space);
-    NSString *key = number > 0 ? [NSString stringWithFormat:@"%d", number] : @"";
-    if (!g_settings_set_at_start_for_space) g_settings_set_at_start_for_space = [[NSMutableDictionary alloc] init];
-    g_settings_set_at_start_for_space[key] = @([g_settings_set_at_start_for_space[key] unsignedIntValue] | settings);
 }
 
 uint32_t settings_set_at_start_for_space(int index)
 {
-    NSString *key = [NSString stringWithFormat:@"%d", index];
-    return [g_settings_set_at_start_for_space[key] unsignedIntValue] | [g_settings_set_at_start_for_space[@""] unsignedIntValue];
+    return settings_space_mask(index) | settings_space_mask(0);
 }
 
 static void settings_run_config(const char *command, const char *value, char *response, int size)
@@ -291,7 +357,6 @@ static EVENT_HANDLER(SETTINGS_ACTION)
     case SETTINGS_ACTION_START: {
         // NOTE: The document of the settings file. The rules for apps go before the rules of the file.
         NSDictionary *document = [(NSDictionary *) context autorelease];
-        g_settings_start_time = read_os_timer();
         settings_apply_values(document[SETTINGS_DOCUMENT_SETTINGS], 0);
         space_settings_load(document[SETTINGS_DOCUMENT_SPACES], nil);
         file_rules_load(document[SETTINGS_DOCUMENT_RULES], true);
@@ -312,8 +377,16 @@ static EVENT_HANDLER(SETTINGS_ACTION)
         // the rule of the config file goes out now.
         NSDictionary *moved = [(NSDictionary *) context autorelease];
         NSDictionary *values = moved[SETTINGS_DOCUMENT_SETTINGS];
-        for (NSNumber *setting in values) g_settings_set_at_start &= ~(1u << [setting intValue]);
+        g_settings_set_at_start &= ~settings_mask(values);
         settings_apply_values(values, 0);
+
+        // NOTE: The spaces have these values from the config file. Now they have them from the settings file.
+        NSDictionary *space_values = moved[SETTINGS_DOCUMENT_SPACE_CHANGES];
+        for (NSNumber *space in space_values) {
+            int index = [space intValue];
+            settings_set_space_mask(index, settings_space_mask(index) & ~settings_mask(space_values[space]));
+        }
+        if ([space_values count]) space_settings_load(moved[SETTINGS_DOCUMENT_SPACES], space_values);
 
         for (NSString *label in moved[@"labels"]) rule_remove_by_label((char *) [label UTF8String]);
         if (moved[SETTINGS_DOCUMENT_RULES]) file_rules_load(moved[SETTINGS_DOCUMENT_RULES], false);
@@ -324,7 +397,7 @@ static EVENT_HANDLER(SETTINGS_ACTION)
     } break;
     case SETTINGS_ACTION_SET_SPACE: {
         NSDictionary *change = [(NSDictionary *) context autorelease];
-        space_settings_set(change[@"space"], [change[@"index"] intValue], [change[@"setting"] intValue], change[@"value"], [change[@"save"] boolValue]);
+        space_settings_set(change[@"space"], [change[@"index"] intValue], [change[@"setting"] intValue], change[@"value"]);
     } break;
     case SETTINGS_ACTION_RESET_SPACE: {
         NSDictionary *change = [(NSDictionary *) context autorelease];

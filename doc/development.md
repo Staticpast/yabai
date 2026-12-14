@@ -29,7 +29,7 @@ The other files in `src` come from upstream. Keep the changes to them small, so 
 | `app_rules.m` | The rules for apps from the window, the menu and the settings file |
 | `file_rules.m` | The rules of the settings file |
 | `space_list.m` | The spaces, their numbers and their stable identifiers |
-| `config_file.m` | Finds and changes an option in the config file, and finds the settings and the rules that move to the settings file |
+| `config_file.m` | Finds the options that the config file sets, and the settings and the rules that move to the settings file |
 | `shell.h` | Reads the lines of a shell script and finds the plain commands |
 | `user_file.h` | Finds and writes the files in `~/.config/yabai` |
 | `settings_document.m` | Reads the text of the settings file and changes it. It does not use a file |

@@ -12,19 +12,53 @@ TEST_FUNC(settings_file_takes_the_plain_commands_of_the_config_file,
                            "yabai -m rule --add app=\"^Mail$\" manage=off\n";
 
         char *new_text = NULL;
-        NSDictionary *values = settings_file_values_in_config_text(text, &new_text);
+        NSDictionary *values = settings_file_values_in_config_text(text, NULL, &new_text);
         NSDictionary *expected = (@{ @(SETTING_LAYOUT): @"stack", @(SETTING_TOP_PADDING): @"10", @(SETTING_MOUSE_FOLLOWS_FOCUS): @"off", @(SETTING_SPLIT_RATIO): @"0.50" });
         TEST_CHECK([values isEqual:expected], true);
         TEST_CHECK(string_equals(new_text, "#!/bin/bash\nyabai -m config window_gap $gap\nyabai -m config --space 2 layout float\n# yabai -m config window_shadow on\nyabai -m rule --add app=\"^Mail$\" manage=off\n"), true);
         free(new_text);
 
-        TEST_CHECK(settings_file_mask(values), (1u << SETTING_LAYOUT) | (1u << SETTING_TOP_PADDING) | (1u << SETTING_MOUSE_FOLLOWS_FOCUS) | (1u << SETTING_SPLIT_RATIO));
-        TEST_CHECK(settings_file_movable(@(text)), settings_file_mask(values));
-        TEST_CHECK(settings_file_movable(@"yabai -m rule --add app=\"^Mail$\" manage=off\n"), 0);
-        TEST_CHECK(settings_file_movable(nil), 0);
+        TEST_CHECK(settings_mask(values), (1u << SETTING_LAYOUT) | (1u << SETTING_TOP_PADDING) | (1u << SETTING_MOUSE_FOLLOWS_FOCUS) | (1u << SETTING_SPLIT_RATIO));
+        struct settings_file_movable movable = settings_file_count_movable(@(text));
+        TEST_CHECK(movable.settings, 5);
+        TEST_CHECK(movable.rules, 1);
+        TEST_CHECK(settings_file_count_movable(@"yabai -m rule --add app=\"^Mail$\" manage=off\n").settings, 0);
+        TEST_CHECK(settings_file_count_movable(nil).settings, 0);
+        TEST_CHECK(settings_file_find_movable(@"yabai -m config layout $layout\n") == nil, true);
+
+        // The offer and the move have the same result.
+        NSDictionary *found = settings_file_find_movable(@(text));
+        TEST_CHECK([found[SETTINGS_DOCUMENT_SETTINGS] isEqual:expected], true);
+        TEST_CHECK([found[SETTINGS_DOCUMENT_SPACES] isEqual:(@{ @2: @{ @(SETTING_LAYOUT): @"float" } })], true);
+        TEST_CHECK([found[SETTINGS_FILE_NEW_CONFIG_TEXT] isEqualToString:@"#!/bin/bash\nyabai -m config window_gap $gap\n# yabai -m config window_shadow on\n"], true);
 
         NSString *file = settings_document_text_with_values(@"", values);
         TEST_CHECK([file isEqualToString:@"layout = \"stack\"\ntop_padding = 10\nsplit_ratio = 0.50\nmouse_follows_focus = false\n"], true);
+
+        // The commands for one space move to the table of the space. A space has only some of the settings.
+        // A label can be each space, so the option of that command stays for each space.
+        const char *for_spaces = "yabai -m config layout bsp\n"
+                                 "yabai -m config --space 2 layout float window_gap 4\n"
+                                 "yabai -m config --space 3 mouse_follows_focus on\n"
+                                 "yabai -m config --space 5 top_padding 20\n"
+                                 "yabai -m config --space code bottom_padding 9\n";
+
+        NSDictionary *spaces = settings_file_space_values_in_config_text(for_spaces, &new_text);
+        NSDictionary *expected_spaces = (@{ @2: @{ @(SETTING_LAYOUT): @"float", @(SETTING_GAP): @"4" }, @5: @{ @(SETTING_TOP_PADDING): @"20" } });
+        TEST_CHECK([spaces isEqual:expected_spaces], true);
+        TEST_CHECK(string_equals(new_text, "yabai -m config layout bsp\nyabai -m config --space 3 mouse_follows_focus on\nyabai -m config --space code bottom_padding 9\n"), true);
+        free(new_text);
+
+        // The count has the option for all spaces and the three options for one space.
+        TEST_CHECK(settings_file_count_movable(@(for_spaces)).settings, 4);
+        TEST_CHECK(settings_file_count_movable(@"yabai -m config --space 2 layout float\nyabai -m config --space code layout stack\n").settings, 0);
+
+        new_text = "";
+        TEST_CHECK((int) [settings_file_space_values_in_config_text("yabai -m config layout bsp\n", &new_text) count], 0);
+        TEST_CHECK(new_text == NULL, true);
+
+        file = settings_document_text_with_space_values(@"layout = \"bsp\"\n", 2, spaces[@2]);
+        TEST_CHECK([file isEqualToString:@"layout = \"bsp\"\n\n[space.2]\nlayout = \"float\"\nwindow_gap = 4\n"], true);
     }
 });
 

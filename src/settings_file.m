@@ -8,16 +8,21 @@ static char g_settings_file[4096];
 
 //
 // NOTE: Returns the values of the commands that can move from the config file to the settings file, or nil
-// if there are none. Free the new text of the config file.
+// if there are none. The space is the number of a space, or NULL for the commands for all spaces. Free the
+// new text of the config file.
 //
 
-static NSDictionary *settings_file_values_in_config_text(const char *text, char **new_text)
+static NSDictionary *settings_file_values_in_config_text(const char *text, const char *space, char **new_text)
 {
+    const char *options[SETTING_COUNT];
     int offsets[SETTING_COUNT];
     int lengths[SETTING_COUNT];
     NSMutableDictionary *values = [NSMutableDictionary dictionary];
 
-    char *result = config_file_text_without_simple_commands(text, settings_command, SETTING_COUNT, offsets, lengths);
+    // NOTE: A space has only some of the settings. An empty name is not equal to a word of the config file.
+    for (int i = 0; i < SETTING_COUNT; ++i) options[i] = !space || space_settings_has(i) ? settings_command[i] : "";
+
+    char *result = config_file_text_without_simple_commands(text, space, options, SETTING_COUNT, offsets, lengths);
     if (!result) return nil;
 
     for (int i = 0; i < SETTING_COUNT; ++i) {
@@ -29,11 +34,74 @@ static NSDictionary *settings_file_values_in_config_text(const char *text, char 
     return values;
 }
 
-static uint32_t settings_file_mask(NSDictionary *values)
+//
+// NOTE: Returns the values of the commands for one space that can move, as { number of the space: values }.
+// The new text is NULL if there are none. Free the new text of the config file.
+//
+
+static NSDictionary *settings_file_space_values_in_config_text(const char *text, char **new_text)
 {
-    uint32_t mask = 0;
-    for (NSNumber *setting in values) mask |= 1u << [setting intValue];
-    return mask;
+    NSMutableDictionary *spaces = [NSMutableDictionary dictionary];
+    char *current = NULL;
+
+    for (NSString *number in config_file_space_numbers(text)) {
+        char *next = NULL;
+        NSDictionary *values = settings_file_values_in_config_text(current ?: text, [number UTF8String], &next);
+        if (!values) continue;
+
+        spaces[@([number intValue])] = values;
+        free(current);
+        current = next;
+    }
+
+    if (new_text) *new_text = current;
+    else          free(current);
+    return spaces;
+}
+
+//
+// NOTE: Finds all that can move from the config file to the settings file, or nil if there is nothing. The
+// result has the values for all spaces, the values for each space, the rules and the new text of the config
+// file. The offer and the move use the same result.
+//
+
+#define SETTINGS_FILE_NEW_CONFIG_TEXT @"new_config_text"
+
+static NSDictionary *settings_file_find_movable(NSString *config_text)
+{
+    if (!config_text) return nil;
+
+    char *without_settings = NULL;
+    char *without_spaces = NULL;
+    char *without_rules = NULL;
+    const char *new_text = [config_text UTF8String];
+
+    NSDictionary *values = settings_file_values_in_config_text(new_text, NULL, &without_settings);
+    if (without_settings) new_text = without_settings;
+    NSDictionary *spaces = settings_file_space_values_in_config_text(new_text, &without_spaces);
+    if (without_spaces) new_text = without_spaces;
+    NSArray *rules = config_file_plain_rules(new_text, &without_rules);
+    if (without_rules) new_text = without_rules;
+
+    NSDictionary *result = nil;
+    if (without_settings || without_spaces || without_rules) {
+        result = @{ SETTINGS_DOCUMENT_SETTINGS: values ?: @{}, SETTINGS_DOCUMENT_SPACES: spaces, SETTINGS_DOCUMENT_RULES: rules ?: @[], SETTINGS_FILE_NEW_CONFIG_TEXT: @(new_text) };
+    }
+
+    free(without_settings);
+    free(without_spaces);
+    free(without_rules);
+    return result;
+}
+
+struct settings_file_movable settings_file_count_movable(NSString *config_text)
+{
+    NSDictionary *movable = settings_file_find_movable(config_text);
+    NSDictionary *spaces = movable[SETTINGS_DOCUMENT_SPACES];
+
+    struct settings_file_movable result = { .settings = [movable[SETTINGS_DOCUMENT_SETTINGS] count], .rules = [movable[SETTINGS_DOCUMENT_RULES] count] };
+    for (NSNumber *space in spaces) result.settings += [spaces[space] count];
+    return result;
 }
 
 //
@@ -363,39 +431,28 @@ NSDictionary *settings_file_begin(void)
     return document;
 }
 
-uint32_t settings_file_movable(NSString *config_text)
-{
-    return config_text ? settings_file_mask(settings_file_values_in_config_text([config_text UTF8String], NULL)) : 0;
-}
-
-int settings_file_movable_rules(NSString *config_text)
-{
-    return config_text ? (int) [config_file_plain_rules([config_text UTF8String], NULL) count] : 0;
-}
-
 bool settings_file_move_from_config_file(void)
 {
     NSString *text = config_file_read();
-    if (!text) return false;
+    NSDictionary *movable = settings_file_find_movable(text);
+    if (!movable) return false;
 
-    char *without_settings = NULL;
-    char *without_rules = NULL;
-    NSDictionary *values = settings_file_values_in_config_text([text UTF8String], &without_settings);
-    NSArray *rules = config_file_plain_rules(without_settings ?: [text UTF8String], &without_rules);
-    const char *new_text = without_rules ?: without_settings;
+    NSDictionary *values = movable[SETTINGS_DOCUMENT_SETTINGS];
+    NSDictionary *spaces = movable[SETTINGS_DOCUMENT_SPACES];
+    NSArray *rules = movable[SETTINGS_DOCUMENT_RULES];
 
     // NOTE: The settings file is first. If the change to the config file fails, the two files have the same content.
-    bool success = new_text && settings_file_write(^(NSString *old) {
-        NSString *result = settings_document_text_with_values(old, values ?: @{});
-        return result ? settings_document_text_with_rules(result, rules ?: @[]) : nil;
+    bool success = settings_file_write(^(NSString *old) {
+        NSString *result = settings_document_text_with_values(old, values);
+        for (NSNumber *space in [[spaces allKeys] sortedArrayUsingSelector:@selector(compare:)]) {
+            if (result) result = settings_document_text_with_space_values(result, [space intValue], spaces[space]);
+        }
+        return result ? settings_document_text_with_rules(result, rules) : nil;
     });
-    success = success && config_file_remove_commands([text UTF8String], new_text);
-
-    free(without_settings);
-    free(without_rules);
+    success = success && config_file_remove_commands([text UTF8String], [movable[SETTINGS_FILE_NEW_CONFIG_TEXT] UTF8String]);
     if (!success) return false;
 
-    NSMutableDictionary *moved = [NSMutableDictionary dictionaryWithObject:values ?: @{} forKey:SETTINGS_DOCUMENT_SETTINGS];
+    NSMutableDictionary *moved = [NSMutableDictionary dictionaryWithObject:values forKey:SETTINGS_DOCUMENT_SETTINGS];
     if ([rules count]) {
         NSMutableArray *labels = [NSMutableArray array];
         for (NSArray *rule in rules) {
@@ -405,6 +462,11 @@ bool settings_file_move_from_config_file(void)
 
         moved[@"labels"] = labels;
         moved[SETTINGS_DOCUMENT_RULES] = g_settings_file_document[SETTINGS_DOCUMENT_RULES];
+    }
+
+    if ([spaces count]) {
+        moved[SETTINGS_DOCUMENT_SPACE_CHANGES] = spaces;
+        moved[SETTINGS_DOCUMENT_SPACES] = g_settings_file_document[SETTINGS_DOCUMENT_SPACES] ?: @{};
     }
 
     settings_post_object(SETTINGS_ACTION_MOVED, moved);
