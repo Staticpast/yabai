@@ -1,6 +1,7 @@
 extern struct event_loop g_event_loop;
 extern struct window_manager g_window_manager;
-extern enum mission_control_mode g_mission_control_mode;
+extern struct space_manager g_space_manager;
+extern int g_connection;
 extern volatile uint64_t __last_cmd_tab_time;
 
 #pragma clang diagnostic push
@@ -30,7 +31,7 @@ static CONNECTION_CALLBACK(connection_handler)
         }
     } else if (type == 1508) {
         // NOTE: Posted when Mission Control or App Expose opens or closes, and also when the space changes.
-        event_loop_post(&g_event_loop, MISSION_CONTROL_CHECK, NULL, 1);
+        event_loop_post(&g_event_loop, MISSION_CONTROL_CHECK, NULL, 0);
     } else if (type == 1202) {
         __atomic_store_n(&__last_cmd_tab_time, read_os_timer(), __ATOMIC_RELEASE);
     }
@@ -50,10 +51,12 @@ static const char *mission_control_mode_str[] = {
     [MISSION_CONTROL_MODE_SHOW_FRONT_WINDOWS] = "show-front-windows"
 };
 
+static enum mission_control_mode g_mission_control_mode;
+
 //
-// NOTE: macOS 27 has no notification that says that Mission Control is open. WindowManager draws it:
-// an overlay on layer 19 for Mission Control and App Expose, and the spaces bar on layer 14 for
-// Mission Control only. Show Desktop has no overlay, so it is not detected.
+// NOTE: On macOS 27.2.1, yabai receives no event that says that Mission Control is open. WindowManager
+// draws it: an overlay on layer 19 for Mission Control and App Expose, and the spaces bar on layer 14
+// for Mission Control only. Show Desktop has no overlay, so it is not detected.
 //
 
 #define MISSION_CONTROL_OVERLAY_LAYER    19
@@ -98,3 +101,65 @@ static inline bool mission_control_is_active(void)
 {
     return g_mission_control_mode != MISSION_CONTROL_MODE_INACTIVE;
 }
+
+static void mission_control_did_open(enum mission_control_mode mode)
+{
+    debug("%s: %s\n", __FUNCTION__, mission_control_mode_str[mode]);
+    g_mission_control_mode = mode;
+    event_signal_push(SIGNAL_MISSION_CONTROL_ENTER, (void*)(uintptr_t)mode);
+}
+
+static void mission_control_did_close(void)
+{
+    debug("%s: %s\n", __FUNCTION__, mission_control_mode_str[g_mission_control_mode]);
+
+    if (g_window_manager.menubar_opacity != 1.0f) {
+        float alpha = space_is_fullscreen(g_space_manager.current_space_id) ? 1.0f : g_window_manager.menubar_opacity;
+        SLSSetMenuBarInsetAndAlpha(g_connection, 0, 1, alpha);
+    }
+
+    // NOTE: SPACE_CHANGED and DISPLAY_CHANGED do not refresh the space while Mission Control is open.
+    window_manager_correct_for_mission_control_changes(&g_space_manager, &g_window_manager);
+
+    event_signal_push(SIGNAL_MISSION_CONTROL_EXIT, (void*)(uintptr_t)g_mission_control_mode);
+    g_mission_control_mode = MISSION_CONTROL_MODE_INACTIVE;
+}
+
+//
+// NOTE: The overlay appears a short time after window server event 1508, so check several times. No event
+// reliably follows the end of the close animation, so check until the overlay is gone.
+//
+
+#define MISSION_CONTROL_CHECK_FROM_TIMER 1
+#define MISSION_CONTROL_CHECK_COUNT      5
+#define MISSION_CONTROL_CHECK_INTERVAL   (0.1f * NSEC_PER_SEC)
+
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunused-parameter"
+static EVENT_HANDLER(MISSION_CONTROL_CHECK)
+{
+    static int checks_left;
+    static bool has_timer;
+
+    if (param1 == MISSION_CONTROL_CHECK_FROM_TIMER) {
+        has_timer = false;
+        if (checks_left > 0) --checks_left;
+    } else {
+        checks_left = MISSION_CONTROL_CHECK_COUNT;
+    }
+
+    enum mission_control_mode mode = mission_control_visible_mode();
+    if (!mission_control_is_active() && mode != MISSION_CONTROL_MODE_INACTIVE) {
+        mission_control_did_open(mode);
+    } else if (mission_control_is_active() && mode == MISSION_CONTROL_MODE_INACTIVE) {
+        mission_control_did_close();
+    }
+
+    if (!has_timer && (checks_left > 0 || mission_control_is_active())) {
+        has_timer = true;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, MISSION_CONTROL_CHECK_INTERVAL), dispatch_get_main_queue(), ^{
+            event_loop_post(&g_event_loop, MISSION_CONTROL_CHECK, NULL, MISSION_CONTROL_CHECK_FROM_TIMER);
+        });
+    }
+}
+#pragma clang diagnostic pop

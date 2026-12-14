@@ -34,7 +34,6 @@ struct mouse_state g_mouse_state;
 struct event_loop g_event_loop;
 void *g_workspace_context;
 
-enum mission_control_mode g_mission_control_mode;
 int g_layer_normal_window_level;
 int g_layer_below_window_level;
 int g_layer_above_window_level;

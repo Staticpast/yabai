@@ -2752,6 +2752,23 @@ void window_manager_validate_and_check_for_windows_on_space(struct space_manager
     }
 }
 
+void window_manager_refresh_space(struct space_manager *sm, struct window_manager *wm, uint64_t sid)
+{
+    struct view *view = space_manager_find_view(sm, sid);
+    if (!space_is_user(sid)) return;
+
+    window_manager_validate_and_check_for_windows_on_space(sm, wm, sid);
+
+    if (view_is_invalid(view)) {
+        view_update(view);
+    }
+
+    if (view_is_dirty(view)) {
+        window_node_flush(view->root);
+        view_clear_flag(view, VIEW_IS_DIRTY);
+    }
+}
+
 void window_manager_correct_for_mission_control_changes(struct space_manager *sm, struct window_manager *wm)
 {
     int display_count;
@@ -2771,24 +2788,7 @@ void window_manager_correct_for_mission_control_changes(struct space_manager *sm
         uint64_t sid = display_space_id(did);
         for (int j = 0; j < space_count; ++j) {
             if (space_list[j] == sid) {
-                window_manager_validate_and_check_for_windows_on_space(sm, wm, sid);
-
-                //
-                // NOTE: SPACE_CHANGED does not update the layout while Mission Control is open, so do it here.
-                //
-
-                if (space_is_user(sid)) {
-                    struct view *view = space_manager_find_view(sm, sid);
-
-                    if (view_is_invalid(view)) {
-                        view_update(view);
-                    }
-
-                    if (view_is_dirty(view)) {
-                        window_node_flush(view->root);
-                        view_clear_flag(view, VIEW_IS_DIRTY);
-                    }
-                }
+                window_manager_refresh_space(sm, wm, sid);
             } else {
                 space_manager_mark_view_invalid(sm, space_list[j]);
             }
