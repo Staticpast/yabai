@@ -19,6 +19,7 @@ The `staticpast` branch is the upstream `master` branch with a small set of patc
 - It has the macOS 27 fixes that are on upstream `master` but not in the upstream release v7.1.25.
 - A window that an app hides does not leave a gap in the layout on macOS 27. A window that the app shows again goes back into the layout. On a second display, the gap can stay until the next space change. The patch goes away when upstream has a fix.
 - `scripts/install-local.sh` builds, signs and installs yabai from a checkout.
+- `mise.toml` has tasks to build, test and install yabai. mise is optional. Run `mise tasks` to list them.
 - `yabai --version` stays the upstream release number.
 
 There are no binary releases. Build it from source.
