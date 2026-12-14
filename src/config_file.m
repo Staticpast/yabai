@@ -140,6 +140,132 @@ static char *config_file_text_with_option(const char *text, const char *space, c
 }
 
 //
+// NOTE: The place in a shell script that the caller reads. A line that depends on other lines cannot move,
+// for example a line between "if" and "fi", in a function, in a string with more lines, in a here-document or
+// after a line that ends with "&&". This is not a shell parser. If it does not know the end of a block, no
+// line after the start of the block moves.
+//
+
+struct config_file_place
+{
+    const char *at;
+    int depth;              // The blocks that are open, for example "if".
+    int brackets;           // The round brackets that are open.
+    char quote;             // The quote that is open, or 0.
+    bool is_command_start;  // The next word is the name of a command.
+    bool is_continued;      // The command goes on after "&&", "||" or "|".
+    const char *end_word;   // The word that ends the here-document, or NULL.
+    int end_length;
+    bool is_in_document;
+};
+
+static inline bool config_file_is_one_of(const char *word, int length, const char *const *list, int count)
+{
+    for (int i = 0; i < count; ++i) {
+        if (config_file_word_equals(word, length, list[i])) return true;
+    }
+    return false;
+}
+
+static void config_file_place_read_word(struct config_file_place *place, const char *word, int length)
+{
+    static const char *starts[] = { "if", "case", "do" };
+    static const char *ends[] = { "fi", "esac", "done", "}" };
+    static const char *before_command[] = { "if", "then", "elif", "else", "while", "until", "do", "!", "time" };
+
+    bool is_start = place->is_command_start;
+    bool opens_command = strchr("(){", word[length - 1]) != NULL;
+    place->is_continued = false;
+
+    // NOTE: The pattern of a "case" has a bracket that closes and no bracket that opens.
+    for (int i = 0; i < length; ++i) {
+        if (word[i] == '\\')                            ++i;
+        else if (word[i] == '(')                         ++place->brackets;
+        else if (word[i] == ')' && place->brackets > 0)  --place->brackets;
+    }
+
+    while (length && word[0] == '(')          { ++word; --length; is_start = true; }
+    while (length && word[length - 1] == ')') --length;
+
+    bool is_block = length && word[length - 1] == '{' && (length == 1 || word[length - 2] != '$');
+    if (is_block || (is_start && config_file_is_one_of(word, length, starts, array_count(starts))))            ++place->depth;
+    else if (is_start && place->depth > 0 && config_file_is_one_of(word, length, ends, array_count(ends)))     --place->depth;
+
+    place->is_command_start = opens_command || (is_start && config_file_is_one_of(word, length, before_command, array_count(before_command)));
+}
+
+//
+// NOTE: Reads the script up to the start of a line. Returns true if the line does not depend on other lines.
+//
+
+static bool config_file_place_is_free(struct config_file_place *place, const char *line)
+{
+    while (place->at < line) {
+        const char *c = place->at;
+
+        if (place->is_in_document) {
+            int length = strcspn(c, "\n");
+            int tabs = strspn(c, "\t");
+            if (length - tabs == place->end_length && strncmp(c + tabs, place->end_word, place->end_length) == 0) {
+                place->is_in_document = false;
+                place->end_word = NULL;
+            }
+            place->at = c[length] ? c + length + 1 : c + length;
+            continue;
+        }
+
+        if (place->quote) {
+            if (place->quote == '"' && *c == '\\' && c[1]) { place->at += 2; continue; }
+            if (*c == place->quote) place->quote = 0;
+            place->at += 1;
+            continue;
+        }
+
+        if (*c == '\n') {
+            place->is_command_start = true;
+            place->is_in_document = place->end_word != NULL;
+            place->at += 1;
+        } else if (*c == ' ' || *c == '\t') {
+            place->at += 1;
+        } else if (*c == '\\' && c[1] == '\n') {
+            place->at += 2;
+        } else if (*c == '#') {
+            place->at += strcspn(c, "\n");
+        } else if (*c == ';' || *c == '&' || *c == '|') {
+            place->is_continued = *c == '|' || (*c == '&' && c[1] == '&');
+            place->is_command_start = true;
+            place->at += c[1] == *c ? 2 : 1;
+        } else if (strncmp(c, "<<<", 3) == 0) {
+            place->at += 3;
+        } else if (strncmp(c, "<<", 2) == 0) {
+            c += 2;
+            c += *c == '-';
+            c += strspn(c, " \t");
+            c += *c == '\\' || *c == '"' || *c == '\'';
+            place->end_word = c;
+            place->end_length = strcspn(c, " \t\n;&|)\"'");
+            place->at = c + place->end_length;
+            place->at += *place->at == '"' || *place->at == '\'';
+        } else {
+            // NOTE: A quote can be in a word, for example in app="^Mail$".
+            const char *word = c;
+            while (*c && !strchr(" \t\n;&|<\"'", *c) && !(c[0] == '\\' && c[1] == '\n')) c += (*c == '\\' && c[1]) ? 2 : 1;
+            if (c > word) {
+                config_file_place_read_word(place, word, c - word);
+            } else {
+                if (*c != '<') place->quote = *c;
+                place->is_command_start = false;
+                place->is_continued = false;
+                c += 1;
+            }
+            place->at = c;
+        }
+    }
+
+    return !place->depth && !place->brackets && !place->quote && !place->is_continued && !place->is_in_document;
+}
+
+//
 // NOTE: Finds the commands that the settings file can replace. Such a command sets only options, each one
 // in a simple way and for all spaces. Returns the text without these commands, or NULL if there are none.
 // Each moved option gets the place of its value in the old text. The other options get a length of 0.
@@ -163,9 +289,10 @@ static char *config_file_text_without_simple_commands(const char *text, const ch
     int used = 0;
     if (!result) return NULL;
 
+    struct config_file_place place = { .at = text, .is_command_start = true };
     for (const char *c = text; *c;) {
         const char *line = c;
-        bool is_plain = config_file_is_word_char(*c);
+        bool is_plain = config_file_is_word_char(*c) && config_file_place_is_free(&place, line);
         bool is_in_line[option_count];
         int word_count = 0;
         int option = -1;
@@ -278,13 +405,46 @@ static const char *config_file_read_plain_word(const char *c, NSMutableData *wor
 }
 
 //
-// NOTE: Returns the end of a command that starts here. A backslash continues the command on the next line.
+// NOTE: Returns the end of a command that starts here. A backslash continues the command on the next line, but
+// not at the end of a comment.
 //
 
 static const char *config_file_command_end(const char *c)
 {
-    while (*c && !(*c == '\n')) c += (c[0] == '\\' && c[1] == '\n') ? 2 : 1;
+    const char *start = c;
+    char quote = 0;
+
+    while (*c && *c != '\n') {
+        if (c[0] == '\\' && c[1] && quote != '\'') { c += 2; continue; }
+
+        if (quote)                         quote = *c == quote ? 0 : quote;
+        else if (*c == '"' || *c == '\'') quote = *c;
+        else if (*c == '#' && (c == start || isspace((unsigned char) c[-1]))) {
+            c += strcspn(c, "\n");
+            break;
+        }
+        ++c;
+    }
+
     return *c ? c + 1 : c;
+}
+
+//
+// NOTE: The label of a rule can be one time in the settings file. In the config file, the last rule with a
+// label wins. So a rule does not move if the text after it has the label again.
+//
+
+static bool config_file_has_label(const char *text, NSString *label)
+{
+    const char *name = [label UTF8String];
+    int length = strlen(name);
+
+    for (const char *c = text; (c = strstr(c, "label="));) {
+        c += strlen("label=");
+        const char *value = *c == '"' || *c == '\'' ? c + 1 : c;
+        if (strncmp(value, name, length) == 0 && (!value[length] || strchr(" \t\n\\\"'", value[length]))) return true;
+    }
+    return false;
 }
 
 //
@@ -344,13 +504,16 @@ static NSArray *config_file_plain_rules(const char *text, char **new_text)
     char *result = malloc(strlen(text) + 1);
     int used = 0;
     bool can_move = true;
+    struct config_file_place place = { .at = text, .is_command_start = true };
     if (!result) return nil;
 
     for (const char *c = text; *c;) {
         const char *line = c;
         c = config_file_command_end(line);
 
-        NSArray *rule = can_move ? config_file_plain_rule(line, c) : nil;
+        NSArray *rule = can_move && config_file_place_is_free(&place, line) ? config_file_plain_rule(line, c) : nil;
+        NSString *label = file_rules_user_label(rule);
+        if (label && (file_rules_label_problem(label) || config_file_has_label(c, label))) rule = nil;
         if (rule) {
             [rules addObject:rule];
             continue;
