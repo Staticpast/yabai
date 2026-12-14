@@ -28,12 +28,13 @@ The `staticpast` branch starts from the upstream `master` branch and adds its ow
 - yabai does not start when another instance is running, also after macOS deletes the lock file in `/tmp` (upstream issue 2808).
 - It has stability fixes from [Christian-SC26/yabai](https://github.com/Christian-SC26/yabai), for example for an application that is busy when yabai starts.
 - `yabai -m config window_native_tabs on` keeps the native macOS tabs of a window in one tile. It is off by default.
+- It is an app, `yabai.app`. macOS keeps the Accessibility permission when you upgrade it. yabai waits for the permission at the first start.
 - `scripts/install-local.sh` builds, signs and installs yabai from a checkout.
 - `mise.toml` has tasks to build, test, install and release yabai. Only a release needs mise. Run `mise tasks` to list them.
 - It has its own identifier, `com.staticpast.yabai`, for the binary and the launchd service.
 - It has its own version numbers, from v8.0.0. `yabai --version` prints `yabai-v8.0.0 (staticpast)`.
 
-Each [release](https://github.com/Staticpast/yabai/releases) has a signed binary.
+Each [release](https://github.com/Staticpast/yabai/releases) has a signed and notarized app.
 
 ## Requirements
 
@@ -45,26 +46,34 @@ The scripting addition has no support for macOS 27. Its space functions do not w
 ## Install
 
 1. Remove the upstream version, if it is installed: run `yabai --stop-service`, `yabai --uninstall-service` and `brew uninstall yabai`, in that order. Without the first two commands, the upstream service can start this build too.
-2. Install the latest release with [Homebrew](https://brew.sh) and start it:
+2. Remove an older version of this build, if it is installed. Versions before 8.2.0 are a plain binary, not an app:
 
    ```bash
-   brew install staticpast/tap/yabai
+   yabai --stop-service
+   yabai --uninstall-service
+   brew uninstall yabai # if you installed it with Homebrew
+   rm -f /opt/homebrew/bin/yabai # if you did not
+   ```
+
+3. Install the latest release with [Homebrew](https://brew.sh) and start it:
+
+   ```bash
+   brew install --cask staticpast/tap/yabai
    yabai --start-service
    ```
 
-3. Allow yabai in System Settings > Privacy & Security > Accessibility.
-4. Start the service again: `yabai --restart-service`.
+4. Allow yabai in System Settings > Privacy & Security > Accessibility. yabai starts when it has the permission.
 
-To upgrade, run `brew upgrade staticpast/tap/yabai`. Homebrew puts each version at a new path, so do steps 3 and 4 again after an upgrade.
+To upgrade, run `brew upgrade --cask staticpast/tap/yabai` and `yabai --restart-service`. macOS keeps the permission.
 
-To keep the permission between upgrades, do not use Homebrew. Download the [latest release](https://github.com/Staticpast/yabai/releases/latest) to a fixed path in step 2. Use the same commands to upgrade, then restart the service:
+To install without Homebrew, download `yabai-staticpast.zip` from the [latest release](https://github.com/Staticpast/yabai/releases/latest) and move `yabai.app` to the Applications folder. Link the command, then start the service:
 
 ```bash
-curl -fL https://github.com/Staticpast/yabai/releases/latest/download/yabai-staticpast.tar.gz | tar -xz yabai
-install -m 755 yabai /opt/homebrew/bin/yabai
+ln -sf /Applications/yabai.app/Contents/MacOS/yabai /opt/homebrew/bin/yabai
+yabai --start-service
 ```
 
-Use `curl`, not a browser. The binary is signed but not notarized, and macOS blocks it when a browser downloads it.
+If you open `yabai.app`, it starts the service. The app has no window.
 
 ## Build from source
 
@@ -74,7 +83,7 @@ cd yabai
 ./scripts/install-local.sh
 ```
 
-The script signs with the Developer ID Application certificate in the keychain and installs to `/opt/homebrew/bin/yabai`. Set `YABAI_SIGN_IDENTITY` to use another certificate, and `YABAI_INSTALL_PATH` to use another path.
+The script signs with the Developer ID Application certificate in the keychain and installs `/Applications/yabai.app`, with a link at `/opt/homebrew/bin/yabai`. Set `YABAI_SIGN_IDENTITY` to use another certificate.
 
 `./scripts/build-app.sh` builds and signs `bin/yabai.app`. `./scripts/notarize-app.sh` sends the app to Apple for notarization and writes `bin/yabai-staticpast.zip`. These scripts do not install the app.
 
@@ -84,7 +93,7 @@ The script signs with the Developer ID Application certificate in the keychain a
 mise run ship
 ```
 
-It pulls `staticpast`, runs the tests, publishes a signed release with a notarized app, updates the formula in [Staticpast/homebrew-tap](https://github.com/Staticpast/homebrew-tap) and installs that binary on this Mac. `mise run release` does this without the pull and the install.
+It pulls `staticpast`, runs the tests, publishes a notarized app, updates the cask in [Staticpast/homebrew-tap](https://github.com/Staticpast/homebrew-tap) and installs that app on this Mac. `mise run release` does this without the pull and the install.
 
 `mise run ship` does not install with Homebrew. The install step stops if the Homebrew version is installed.
 
