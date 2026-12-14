@@ -59,6 +59,9 @@ static struct process *process_create(ProcessSerialNumber psn, pid_t pid)
     }
 
     struct process *process = malloc(sizeof(struct process));
+    process->recovering = false;
+    process->recovery_stopped = false;
+    process->recovery_attempts = 0;
     process->psn = psn;
     process->pid = pid;
     process->name = process_name;
@@ -251,6 +254,57 @@ bool process_manager_begin(struct process_manager *pm)
     return InstallEventHandler(pm->target, pm->handler, 3, pm->type, pm, &pm->ref) == noErr;
 }
 #pragma clang diagnostic pop
+
+//
+// NOTE: The delay doubles from 0.1 seconds up to 2 seconds. It is 0 after 10 attempts.
+//
+
+uint64_t process_recovery_delay(int attempts)
+{
+    if (attempts >= 10) return 0;
+    return min(100ULL << attempts, 2000ULL) * NSEC_PER_MSEC;
+}
+
+void process_post_launched(struct process *process, uint64_t delay)
+{
+    __block ProcessSerialNumber psn = process->psn;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delay), dispatch_get_main_queue(), ^{
+        struct process *_process = process_manager_find_process(&g_process_manager, &psn);
+        if (_process) event_loop_post(&g_event_loop, APPLICATION_LAUNCHED, _process, 0);
+    });
+}
+
+//
+// NOTE: An application that launches answers soon, so there is no limit for it. An application that
+// was busy when yabai started can be frozen. Each attempt blocks the event loop, so limit them.
+//
+
+void process_retry_launch(struct process *process)
+{
+    if (!process->recovering) {
+        process_post_launched(process, 100 * NSEC_PER_MSEC);
+        return;
+    }
+
+    uint64_t delay = process_recovery_delay(process->recovery_attempts);
+    if (!delay) {
+        debug("%s: %s (%d) does not answer, stop until it comes to the front\n", __FUNCTION__, process->name, process->pid);
+        process->recovery_stopped = true;
+        return;
+    }
+
+    ++process->recovery_attempts;
+    process_post_launched(process, delay);
+}
+
+void process_resume_recovery(struct process *process)
+{
+    if (!process->recovery_stopped) return;
+
+    process->recovery_stopped = false;
+    process->recovery_attempts = 0;
+    process_retry_launch(process);
+}
 
 struct process *process_manager_find_process(struct process_manager *pm, ProcessSerialNumber *psn)
 {

@@ -1548,6 +1548,32 @@ out:
     return window;
 }
 
+void window_manager_post_untracked_application_windows(struct window_manager *wm, struct application *application)
+{
+    CFArrayRef window_list_ref = application_window_list(application);
+    if (!window_list_ref) return;
+
+    int window_count = CFArrayGetCount(window_list_ref);
+    for (int i = 0; i < window_count; ++i) {
+        AXUIElementRef window_ref = CFArrayGetValueAtIndex(window_list_ref, i);
+        uint32_t window_id = ax_window_id(window_ref);
+        if (!window_id || window_manager_find_window(wm, window_id)) continue;
+
+        uint8_t ordered_in = 0;
+        SLSWindowIsOrderedIn(g_connection, window_id, &ordered_in);
+        if (!ordered_in) continue;
+
+        //
+        // NOTE: The created notification for a new window can still be on its way. The event handler
+        // ignores a window that is already tracked, so the second of the two events does nothing.
+        //
+
+        event_loop_post(&g_event_loop, WINDOW_CREATED, (void *) CFRetain(window_ref), 0);
+    }
+
+    CFRelease(window_list_ref);
+}
+
 struct window **window_manager_add_application_windows(struct space_manager *sm, struct window_manager *wm, struct application *application, int *count)
 {
     *count = 0;
@@ -1685,6 +1711,7 @@ bool window_manager_add_existing_application_windows(struct space_manager *sm, s
 
                     memcpy(data+0xc, &element_id, sizeof(uint64_t));
                     AXUIElementRef element_ref = _AXUIElementCreateWithRemoteToken(data_ref);
+                    if (!element_ref) continue;
 
                     const void *role = NULL;
                     AXUIElementCopyAttributeValue(element_ref, kAXRoleAttribute, &role);
@@ -1997,6 +2024,7 @@ enum window_op_error window_manager_swap_window(struct space_manager *sm, struct
 
         a_node->window_list[b_list_index] = a->id;
         a_node->window_order[b_order_index] = a->id;
+        insert_feedback_rekey(a_node);
 
         if (a->id == wm->focused_window_id) {
             window_manager_focus_window_with_raise(&b->application->psn, b->id, b->ref);
@@ -2272,7 +2300,8 @@ void window_manager_wait_for_native_fullscreen_transition(struct window *window)
         workspace_is_macos_sequoia() ||
         workspace_is_macos_tahoe() ||
         workspace_is_macos_goldengate()) {
-        while (!space_is_user(space_manager_active_space())) {
+        int attempts = 30;
+        while (!space_is_user(space_manager_active_space()) && attempts-- > 0) {
 
             //
             // NOTE(asmvik): Window has exited native-fullscreen mode.
@@ -2280,6 +2309,9 @@ void window_manager_wait_for_native_fullscreen_transition(struct window *window)
             // because we are not actually able to interact with the window.
             //
             // The display_manager API does not work on macOS Monterey.
+            //
+            // NOTE: Stop after 3 seconds. The active space can stay a fullscreen space,
+            // e.g. when another fullscreen window is active, and this blocks the event loop.
             //
 
             usleep(100000);
@@ -2752,8 +2784,19 @@ void window_manager_begin(struct space_manager *sm, struct window_manager *wm)
                 window_manager_add_application(wm, application);
                 window_manager_add_existing_application_windows(sm, wm, application, -1);
             } else {
+                bool ax_retry = application->ax_retry;
+
                 application_unobserve(application);
                 application_destroy(application);
+
+                //
+                // NOTE: The application is busy. Try again later, or its windows are never tracked.
+                //
+
+                if (ax_retry) {
+                    process->recovering = true;
+                    process_retry_launch(process);
+                }
             }
         } else {
             debug("%s: %s (%d) is not observable, subscribing to activationPolicy changes\n", __FUNCTION__, process->name, process->pid);
