@@ -64,6 +64,8 @@ static void updates_show_result(NSString *title, NSString *text, bool has_update
     [alert addButtonWithTitle:has_update ? @"See Update" : @"OK"];
     if (has_update) [alert addButtonWithTitle:@"Later"];
 
+    // NOTE: yabai is not in the Dock, so the user cannot find a message that is behind a window.
+    [[alert window] setLevel:NSFloatingWindowLevel];
     [NSApp activateIgnoringOtherApps:YES];
     if ([alert runModal] == NSAlertFirstButtonReturn && has_update) updates_open();
 }
@@ -109,7 +111,13 @@ static void updates_load(bool show_result)
             if ([release isKindOfClass:[NSDictionary class]] && [release[@"tag_name"] isKindOfClass:[NSString class]]) tag = release[@"tag_name"];
         }
 
-        dispatch_async(dispatch_get_main_queue(), ^{ updates_did_load(tag, show_result); });
+        // NOTE: The message waits for the user. A block on the main queue would stop the menu bar item
+        // until then, so use the run loop.
+        [tag retain];
+        CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
+            updates_did_load([tag autorelease], show_result);
+        });
+        CFRunLoopWakeUp(CFRunLoopGetMain());
     }] resume];
     [session finishTasksAndInvalidate];
 }
