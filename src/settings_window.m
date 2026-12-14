@@ -975,7 +975,7 @@ static NSString *settings_window_movable_text(int settings, int rules)
     if (movable) [move_text setStringValue:[NSString stringWithFormat:@"Your config file has %@ that config.toml can have. Yabai keeps a copy of the config file.", settings_window_movable_text(movable_settings, movable_rules)]];
 
     [settings_path setStringValue:settings_file_display_path()];
-    [config_path setStringValue:has_config_file ? config_file_display_path() : @"A script for rules, signals and conditions"];
+    [config_path setStringValue:has_config_file ? config_file_display_path() : @"A script for signals, conditions and other commands"];
     if (file.in_file) [config_path setStringValue:[[config_path stringValue] stringByAppendingString:@"\nChanges in this window also update the file"]];
     [config_button setTitle:has_config_file ? @"Edit" : @"Create…"];
 }
@@ -1145,7 +1145,7 @@ static NSString *settings_window_movable_text(int settings, int rules)
 - (NSString *)newConfigFileText
 {
     return [NSString stringWithFormat:@"#!/usr/bin/env sh\n\n"
-                                      @"# This script runs at the start, after Yabai applies config.toml. Use it for rules, signals and conditions.\n"
+                                      @"# This script runs at the start, after Yabai applies config.toml. Use it for signals, conditions and other commands.\n"
                                       @"# The commands are in the documentation: %@/blob/staticpast/doc/yabai.asciidoc\n\n", APP_URL];
 }
 

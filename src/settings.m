@@ -298,7 +298,7 @@ static EVENT_HANDLER(SETTINGS_ACTION)
         app_rules_load(document[SETTINGS_DOCUMENT_APPS]);
     } return;
     case SETTINGS_ACTION_APPLY_FILE: {
-        // NOTE: The user changed the settings file. The config file still wins until the next start.
+        // NOTE: The user changed the settings file, or an app in the window or the menu. The config file still wins until the next start.
         NSDictionary *changes = [(NSDictionary *) context autorelease];
         settings_apply_values(changes[SETTINGS_DOCUMENT_SETTINGS], g_settings_set_at_start);
         if (changes[SETTINGS_DOCUMENT_SPACES]) space_settings_load(changes[SETTINGS_DOCUMENT_SPACES], changes[SETTINGS_DOCUMENT_SPACE_CHANGES]);

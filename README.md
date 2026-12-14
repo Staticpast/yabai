@@ -138,15 +138,15 @@ focus_left = "ctrl-alt-left"
 For signals, conditions and other commands, add a config file. It is a shell script at `~/.config/yabai/yabairc`. It runs at the start, after Yabai applies the settings file:
 
 ```bash
-yabai -m rule --add app="^Calculator$" manage=off
+yabai -m signal --add event=display_added action="yabai -m space --balance"
 ```
 
 The config file wins over the settings file. A rule of the config file wins over a rule of the settings file. If the config file sets an option with a plain line, a change in the window updates that line. A lock shows an option that only the config file can change.
 
 The window offers to move the plain `yabai -m config` and `yabai -m rule --add` lines from the config file to the settings file. Yabai keeps a copy of the old config file as `yabairc.bak`.
 
-- A line is plain if it starts at the first column and has no variables, commands or conditions.
-- A rule moves only if it is before the first rule line that is not plain. This keeps the order of the rules.
+- A line is plain if it starts at the first column and has no variables, commands or conditions. A line in a block or a function, for example between `if` and `fi`, is not plain.
+- A rule moves only if it is before the first rule line that is not plain. This keeps the order of the rules. A rule stays if a later rule has the same label.
 
 Most actions are also commands, so you can use them in a script or a shortcut:
 
