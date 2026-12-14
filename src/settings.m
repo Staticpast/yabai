@@ -243,6 +243,13 @@ static void settings_post_never_tile(NSString *app)
 #define SETTINGS_MARGIN     20
 #define SETTINGS_CARD_WIDTH (SETTINGS_WIDTH - 2 * SETTINGS_MARGIN)
 
+static const struct { const char *title; const char *symbol; } settings_pane[] =
+{
+    { "Layout",  "rectangle.split.2x1" },
+    { "Windows", "macwindow.on.rectangle" },
+    { "General", "gearshape" }
+};
+
 //
 // NOTE: A picture of a layout. It is a radio button, so the keyboard and VoiceOver work as usual.
 //
@@ -363,18 +370,18 @@ static void settings_post_never_tile(NSString *app)
 - (BOOL)isFlipped { return YES; }
 @end
 
-@interface Settings : NSObject <NSWindowDelegate>
+@interface Settings : NSObject <NSWindowDelegate, NSToolbarDelegate>
 {
 @public
     NSWindow *window;
     NSScrollView *scroll;
     NSStackView *content;
+    NSView *pane[array_count(settings_pane)];
     LayoutTile *tile[3];
     NSControl *control[SETTING_COUNT];
     NSTextField *number[SETTING_COUNT];
     NSImageView *lock[SETTING_COUNT];
     NSView *lock_banner;
-    NSTextField *banner_text;
     NSSwitch *updates_toggle;
     uint32_t in_config_file;
     NSStackView *app_rows;
@@ -456,7 +463,7 @@ static Settings *g_settings;
     lock[setting] = [NSImageView imageViewWithImage:image];
     [lock[setting] setSymbolConfiguration:[NSImageSymbolConfiguration configurationWithPointSize:10 weight:NSFontWeightRegular]];
     [lock[setting] setContentTintColor:[NSColor tertiaryLabelColor]];
-    [lock[setting] setToolTip:@"Set by your config file or a command"];
+    [lock[setting] setToolTip:@"Set by your config file"];
     [lock[setting] setHidden:YES];
     return lock[setting];
 }
@@ -535,6 +542,9 @@ static Settings *g_settings;
 
 - (NSView *)section:(NSString *)title rows:(NSArray *)rows
 {
+    // NOTE: The first section of a tab has the title of the tab.
+    if (!title) return [self card:rows];
+
     NSTextField *label = [NSTextField labelWithString:title];
     [label setFont:[NSFont systemFontOfSize:[NSFont systemFontSize] weight:NSFontWeightSemibold]];
     return [self vertical:@[label, [self card:rows]] spacing:8];
@@ -570,10 +580,10 @@ static Settings *g_settings;
 
 - (NSView *)createLockBanner
 {
-    NSImageView *icon = [NSImageView imageViewWithImage:[NSImage imageWithSystemSymbolName:@"doc.text" accessibilityDescription:nil]];
+    NSImageView *icon = [NSImageView imageViewWithImage:[NSImage imageWithSystemSymbolName:@"lock.fill" accessibilityDescription:nil]];
     [icon setContentTintColor:[NSColor secondaryLabelColor]];
-    banner_text = [self smallLabel:@"" width:SETTINGS_CARD_WIDTH - 54];
-    return [self card:@[[self rowWithLeft:@[icon, banner_text] right:@[]]]];
+    NSTextField *text = [self smallLabel:@"To change a setting with a lock, edit your config file." width:SETTINGS_CARD_WIDTH - 54];
+    return [self card:@[[self rowWithLeft:@[icon, text] right:@[]]]];
 }
 
 - (void)createWindow
@@ -590,7 +600,7 @@ static Settings *g_settings;
         [self row:@"Column width" detail:nil view:[self slider:SETTING_COLUMN_WIDTH min:600 max:2400] setting:SETTING_COLUMN_WIDTH]
     ]];
 
-    NSView *windows = [self section:@"Windows" rows:@[
+    NSView *windows = [self section:nil rows:@[
         [self row:@"New windows open" detail:nil view:[self popup:SETTING_PLACEMENT choices:@[@[@"Right or below", @"second_child"], @[@"Left or above", @"first_child"]]] setting:SETTING_PLACEMENT],
         [self row:@"Keep sizes balanced" detail:@"Makes windows equal again when one opens or closes" view:[self toggle:SETTING_BALANCE] setting:SETTING_BALANCE],
         [self row:@"Keep window tabs together" detail:@"Tabs of one window share its place in the layout" view:[self toggle:SETTING_NATIVE_TABS] setting:SETTING_NATIVE_TABS],
@@ -600,7 +610,7 @@ static Settings *g_settings;
     app_rows = [self vertical:@[] spacing:0];
     NSView *never_tile = [self section:@"Never Tile" rows:@[app_rows]];
 
-    config_path = [self smallLabel:@"" width:250];
+    config_path = [self smallLabel:@"" width:320];
     config_button = [NSButton buttonWithTitle:@"" target:self action:@selector(configFile:)];
     NSStackView *config_text = [self vertical:@[[NSTextField labelWithString:@"Config file"], config_path] spacing:2];
     [config_text setEdgeInsets:NSEdgeInsetsMake(8, 0, 8, 0)];
@@ -613,7 +623,7 @@ static Settings *g_settings;
     NSStackView *updates_text = [self vertical:@[[NSTextField labelWithString:@"Check for updates"], [self smallLabel:@"Asks GitHub for the latest version each day" width:330]] spacing:2];
     [updates_text setEdgeInsets:NSEdgeInsetsMake(8, 0, 8, 0)];
 
-    NSView *general = [self section:@"General" rows:@[
+    NSView *general = [self section:nil rows:@[
         [self row:@"Show menu bar icon" detail:@"If it is off, open yabai from Applications to get here" view:[self toggle:SETTING_MENU_BAR_ICON] setting:SETTING_MENU_BAR_ICON],
         [self rowWithLeft:@[updates_text] right:@[updates_toggle]],
         [self rowWithLeft:@[config_text] right:@[config_button]]
@@ -624,7 +634,11 @@ static Settings *g_settings;
     NSStackView *layout_header = [NSStackView stackViewWithViews:@[layout_title, [self lockFor:SETTING_LAYOUT]]];
     NSView *layout = [self vertical:@[layout_header, [self card:@[[self layoutPicker]]]] spacing:8];
 
-    content = [self vertical:@[lock_banner, layout, spacing, large_screens, windows, never_tile, general] spacing:20];
+    pane[0] = [self vertical:@[layout, spacing, large_screens] spacing:20];
+    pane[1] = [self vertical:@[windows, never_tile] spacing:20];
+    pane[2] = general;
+
+    content = [self vertical:@[lock_banner, pane[0], pane[1], pane[2]] spacing:20];
     [content setEdgeInsets:NSEdgeInsetsMake(12, SETTINGS_MARGIN, SETTINGS_MARGIN, SETTINGS_MARGIN)];
     [content setTranslatesAutoresizingMaskIntoConstraints:NO];
 
@@ -649,12 +663,18 @@ static Settings *g_settings;
     ]];
 
     window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, SETTINGS_WIDTH, 600) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:YES];
-    [window setTitle:@"yabai Settings"];
-    [window setTitlebarAppearsTransparent:YES];
     [window setReleasedWhenClosed:NO];
     [window setDelegate:self];
     [window setContentView:scroll];
     [window setCollectionBehavior:NSWindowCollectionBehaviorMoveToActiveSpace];
+
+    NSToolbar *toolbar = [[[NSToolbar alloc] initWithIdentifier:@"Settings"] autorelease];
+    [toolbar setDelegate:self];
+    [toolbar setAllowsUserCustomization:NO];
+    [toolbar setDisplayMode:NSToolbarDisplayModeIconAndLabel];
+    [window setToolbar:toolbar];
+    [window setToolbarStyle:NSWindowToolbarStylePreference];
+    [self selectPane:0];
 
     // NOTE: yabai has no visible main menu, but Command-W needs one.
     if (![NSApp mainMenu]) {
@@ -664,6 +684,49 @@ static Settings *g_settings;
         [[main_menu addItemWithTitle:@"Window" action:NULL keyEquivalent:@""] setSubmenu:window_menu];
         [NSApp setMainMenu:main_menu];
     }
+}
+
+- (NSArray<NSToolbarItemIdentifier> *)paneIdentifiers
+{
+    NSMutableArray *result = [NSMutableArray array];
+    for (int i = 0; i < array_count(settings_pane); ++i) [result addObject:@(settings_pane[i].title)];
+    return result;
+}
+
+- (NSArray<NSToolbarItemIdentifier> *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar    { (void) toolbar; return [self paneIdentifiers]; }
+- (NSArray<NSToolbarItemIdentifier> *)toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar    { (void) toolbar; return [self paneIdentifiers]; }
+- (NSArray<NSToolbarItemIdentifier> *)toolbarSelectableItemIdentifiers:(NSToolbar *)toolbar { (void) toolbar; return [self paneIdentifiers]; }
+
+- (NSToolbarItem *)toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSToolbarItemIdentifier)identifier willBeInsertedIntoToolbar:(BOOL)flag
+{
+    (void) toolbar;
+    (void) flag;
+
+    NSUInteger index = [[self paneIdentifiers] indexOfObject:identifier];
+    if (index == NSNotFound) return nil;
+
+    NSToolbarItem *item = [[[NSToolbarItem alloc] initWithItemIdentifier:identifier] autorelease];
+    [item setLabel:identifier];
+    [item setImage:[NSImage imageWithSystemSymbolName:@(settings_pane[index].symbol) accessibilityDescription:identifier]];
+    [item setTag:index];
+    [item setTarget:self];
+    [item setAction:@selector(paneChanged:)];
+    return item;
+}
+
+- (void)selectPane:(NSInteger)index
+{
+    for (int i = 0; i < array_count(settings_pane); ++i) [pane[i] setHidden:i != index];
+
+    [[window toolbar] setSelectedItemIdentifier:@(settings_pane[index].title)];
+    [window setTitle:@(settings_pane[index].title)];
+}
+
+- (void)paneChanged:(NSToolbarItem *)sender
+{
+    [self selectPane:[sender tag]];
+    [window makeFirstResponder:nil];
+    [self fitWindow];
 }
 
 //
@@ -728,6 +791,9 @@ static Settings *g_settings;
     event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
     [NSApp activateIgnoringOtherApps:YES];
     [window makeKeyAndOrderFront:nil];
+
+    // NOTE: The focus ring of the first layout looks like a selection. The Tab key still moves the focus.
+    [window makeFirstResponder:nil];
 }
 
 - (void)windowDidBecomeKey:(NSNotification *)notification
@@ -773,6 +839,9 @@ static Settings *g_settings;
         [lock[i] setHidden:!is_locked];
     }
 
+    // NOTE: The title of the pictures is necessary only for the lock.
+    [[lock[SETTING_LAYOUT] superview] setHidden:!(locked & (1u << SETTING_LAYOUT))];
+
     for (int i = 0; i < 3; ++i) {
         [tile[i] setState:[tile[i]->layout isEqualToString:values[@(SETTING_LAYOUT)]] ? NSControlStateValueOn : NSControlStateValueOff];
         [tile[i] setEnabled:!(locked & (1u << SETTING_LAYOUT))];
@@ -782,15 +851,9 @@ static Settings *g_settings;
     [updates_toggle setState:updates_is_enabled() ? NSControlStateValueOn : NSControlStateValueOff];
 
     bool has_config_file = settings_has_config_file();
-    [lock_banner setHidden:!locked && !in_config_file];
-    if (!locked) {
-        [banner_text setStringValue:@"Changes here also update your config file."];
-    } else if (in_config_file) {
-        [banner_text setStringValue:@"Changes here also update your config file. To change a setting with a lock, edit the file."];
-    } else {
-        [banner_text setStringValue:@"Your config file controls the settings with a lock. Edit the file to change them."];
-    }
+    [lock_banner setHidden:locked == 0];
     [config_path setStringValue:has_config_file ? [[NSString stringWithUTF8String:g_config_file] stringByAbbreviatingWithTildeInPath] : @"For rules, signals and more options"];
+    if (in_config_file) [config_path setStringValue:[[config_path stringValue] stringByAppendingString:@"\nChanges in this window also update the file"]];
     [config_button setTitle:has_config_file ? @"Edit" : @"Create…"];
     [config_button setToolTip:has_config_file ? nil : @"Creates a file with these settings. The file controls them from the next start."];
 
@@ -964,10 +1027,20 @@ void settings_show_at_first_start(void)
 // NOTE: Event loop thread.
 //
 
+//
+// NOTE: The config file runs in another process, and its commands come through the socket. A command
+// that comes later, for example from a shortcut, changes the value only until the next start. It is
+// not from the config file, so it does not control the setting.
+//
+
+#define SETTINGS_CONFIG_FILE_SECONDS 10
+
 static uint32_t g_settings_locked;
+static uint64_t g_settings_start_time;
 
 void settings_message_received(const char *message)
 {
+    if (read_os_timer() - g_settings_start_time > SETTINGS_CONFIG_FILE_SECONDS * read_os_freq()) return;
     g_settings_locked |= settings_changed_by_message(message);
 }
 
@@ -1034,6 +1107,7 @@ static EVENT_HANDLER(SETTINGS_ACTION)
 
     switch (param1) {
     case SETTINGS_ACTION_APPLY_SAVED:
+        g_settings_start_time = read_os_timer();
         settings_apply_saved();
         return;
     case SETTINGS_ACTION_CHANGE: {
