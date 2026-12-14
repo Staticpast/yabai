@@ -32,6 +32,8 @@ The other files in `src` come from upstream. Keep the changes to them small, so 
 | `command.c` | Runs a `yabai -m` command from inside yabai |
 | `saved.h` | The format of the saved settings |
 | `shortcuts.m`, `shortcut_button.m` | The keyboard shortcuts |
+| `overview.m` | The space overview, and its keys and drags |
+| `space_gesture.c` | The swipes that switch to another space |
 | `updates.m`, `about.m`, `layout_tile.m`, `app_info.h` | Updates, the About window, the layout pictures, the name and version |
 
 Windows, spaces and views belong to the event loop thread. The menu and the windows of the app are on the main thread. Each side sends copies or events to the other side.

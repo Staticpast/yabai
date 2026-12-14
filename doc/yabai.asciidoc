@@ -183,9 +183,9 @@ Global Settings
     If a space has a label with the name of a direction, that name selects the space with the label.
 
 *space_overview_modifier* ['off|ctrl|alt|cmd|ctrl-alt|ctrl-cmd|alt-cmd|ctrl-alt-cmd']::
-    Hold these keys to show the space grid of each display. Off by default. +
-    Each space shows its windows with the icons of the apps. Use the arrow keys or click a space to focus it. The keys 1 to 9 focus the space with that number, and 0 focuses space 10. The arrow keys stay on the active display. Drag a window to another space to move it there. Release the keys to close the grid. +
-    The grid does not open if you press another key or a mouse button first.
+    Hold these keys to show the space overview, with the space grid of each display. Off by default. +
+    Each space shows its windows with the icons of the apps. Use the arrow keys or click a space to focus it. The keys 1 to 9 focus the space with that number, and 0 focuses space 10. The arrow keys stay on the active display. Drag a window to another space to move it there. Release the keys to close the overview. +
+    The overview does not open if you press another key or a mouse button first.
 
 *menu_bar_icon* ['<BOOL_SEL>']::
     Show a menu bar item with the layout of the active space. Enabled by default. +
