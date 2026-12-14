@@ -22,6 +22,7 @@ typedef TEST_SIG(function);
 #include "service.c"
 #include "menu_bar.c"
 #include "settings.c"
+#include "updates.c"
 
 #define TEST_ENTRY(name) { #name, test_##name },
 #define TEST_LIST                                              \
@@ -56,7 +57,8 @@ typedef TEST_SIG(function);
     TEST_ENTRY(settings_finds_the_settings_that_a_message_changes) \
     TEST_ENTRY(settings_config_message_changes_its_setting) \
     TEST_ENTRY(settings_edits_plain_values_in_the_config_file) \
-    TEST_ENTRY(settings_does_not_edit_values_that_are_not_plain)
+    TEST_ENTRY(settings_does_not_edit_values_that_are_not_plain) \
+    TEST_ENTRY(updates_compares_versions_as_numbers)
 
 static struct {
     char *name;

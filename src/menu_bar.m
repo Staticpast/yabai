@@ -135,6 +135,30 @@ static NSImage *menu_bar_image(NSString *symbol, NSString *description)
     return image;
 }
 
+//
+// NOTE: Adds a dot at the top right corner. The space around the dot is clear, so that it is visible on the symbol.
+//
+
+static NSImage *menu_bar_image_with_dot(NSImage *symbol, NSString *description)
+{
+    NSSize size = NSMakeSize([symbol size].width + 4, [symbol size].height + 4);
+    NSImage *image = [NSImage imageWithSize:size flipped:NO drawingHandler:^BOOL(NSRect rect) {
+        [symbol drawInRect:NSMakeRect(2, 2, [symbol size].width, [symbol size].height)];
+
+        NSRect dot = NSMakeRect(NSMaxX(rect) - 7, NSMaxY(rect) - 7, 6, 6);
+        [[NSGraphicsContext currentContext] setCompositingOperation:NSCompositingOperationClear];
+        [[NSBezierPath bezierPathWithOvalInRect:NSInsetRect(dot, -1.5, -1.5)] fill];
+        [[NSGraphicsContext currentContext] setCompositingOperation:NSCompositingOperationSourceOver];
+        [[NSColor blackColor] setFill];
+        [[NSBezierPath bezierPathWithOvalInRect:dot] fill];
+        return YES;
+    }];
+
+    [image setTemplate:YES];
+    [image setAccessibilityDescription:description];
+    return image;
+}
+
 static void menu_bar_open_file(const char *path)
 {
     // NOTE: -t opens a text editor. Without it, macOS can run an executable file in Terminal.
@@ -187,7 +211,11 @@ static void menu_bar_open_file(const char *path)
         description = @"yabai: fullscreen space";
     }
 
-    [[item button] setImage:menu_bar_image(symbol, description)];
+    NSImage *image = menu_bar_image(symbol, description);
+    if (problem == MENU_BAR_PROBLEM_NONE && updates_available_version()) {
+        image = menu_bar_image_with_dot(image, [description stringByAppendingString:@", update available"]);
+    }
+    [[item button] setImage:image];
     [[item button] setAppearsDisabled:problem == MENU_BAR_PROBLEM_NONE && (kind == MENU_BAR_KIND_UNKNOWN || kind == MENU_BAR_KIND_FULLSCREEN)];
 }
 
@@ -269,6 +297,13 @@ static void menu_bar_open_file(const char *path)
         [menu addItem:[NSMenuItem sectionHeaderWithTitle:@"Turn On “Displays have separate Spaces”, Then Log Out"]];
         [self add:@"Open Desktop & Dock Settings…" action:@selector(openSpacesSettings:) to:menu];
     } else {
+        NSString *update = updates_available_version();
+        if (update) {
+            NSMenuItem *update_item = [self add:[@"Update Available: " stringByAppendingString:update] action:@selector(openUpdate:) to:menu];
+            if (updates_use_homebrew()) [update_item setSubtitle:@"Copies the Homebrew command"];
+            [menu addItem:[NSMenuItem separatorItem]];
+        }
+
         [self addSpaceItemsTo:menu];
         [self addWindowItemsTo:menu];
     }
@@ -332,6 +367,7 @@ static void menu_bar_open_file(const char *path)
 
     NSString *version = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
     [help addItem:[NSMenuItem sectionHeaderWithTitle:version ? [@"yabai " stringByAppendingString:version] : @"yabai"]];
+    if (version) [self add:@"Check for Updates…" action:@selector(checkForUpdates:) to:help];
     [self add:@"Documentation" action:@selector(openDocumentation:) to:help];
     [[self add:@"Report a Problem…" action:@selector(reportProblem:) to:help] setSubtitle:@"Opens GitHub and copies the log"];
 
@@ -378,6 +414,18 @@ static void menu_bar_open_file(const char *path)
 {
     (void) sender;
     [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.Desktop-Settings.extension"]];
+}
+
+- (void)openUpdate:(id)sender
+{
+    (void) sender;
+    updates_open();
+}
+
+- (void)checkForUpdates:(id)sender
+{
+    (void) sender;
+    updates_check_now();
 }
 
 - (void)openDocumentation:(id)sender
@@ -542,6 +590,7 @@ void menu_bar_begin(bool is_service)
         g_menu_bar->is_ready = true;
         [g_menu_bar refresh];
         settings_show_at_first_start();
+        updates_begin();
     });
 
     event_loop_post(&g_event_loop, MENU_BAR_ACTION, NULL, MENU_BAR_ACTION_BEGIN);

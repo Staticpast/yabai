@@ -373,6 +373,7 @@ static void settings_post_never_tile(NSString *app)
     NSImageView *lock[SETTING_COUNT];
     NSView *lock_banner;
     NSTextField *banner_text;
+    NSSwitch *updates_toggle;
     uint32_t in_config_file;
     NSStackView *app_rows;
     NSTextField *config_path;
@@ -597,8 +598,17 @@ static Settings *g_settings;
     NSStackView *config_text = [self vertical:@[[NSTextField labelWithString:@"Config file"], config_path] spacing:2];
     [config_text setEdgeInsets:NSEdgeInsetsMake(8, 0, 8, 0)];
 
+    updates_toggle = [[[NSSwitch alloc] initWithFrame:NSZeroRect] autorelease];
+    [updates_toggle setControlSize:NSControlSizeSmall];
+    [updates_toggle setTarget:self];
+    [updates_toggle setAction:@selector(updatesChanged:)];
+    [updates_toggle setAccessibilityLabel:@"Check for updates"];
+    NSStackView *updates_text = [self vertical:@[[NSTextField labelWithString:@"Check for updates"], [self smallLabel:@"Asks GitHub for the latest version each day" width:330]] spacing:2];
+    [updates_text setEdgeInsets:NSEdgeInsetsMake(8, 0, 8, 0)];
+
     NSView *general = [self section:@"General" rows:@[
         [self row:@"Show menu bar icon" detail:@"If it is off, open yabai from Applications to get here" view:[self toggle:SETTING_MENU_BAR_ICON] setting:SETTING_MENU_BAR_ICON],
+        [self rowWithLeft:@[updates_text] right:@[updates_toggle]],
         [self rowWithLeft:@[config_text] right:@[config_button]]
     ]];
 
@@ -762,6 +772,8 @@ static Settings *g_settings;
     }
     [self updateTiles];
 
+    [updates_toggle setState:updates_is_enabled() ? NSControlStateValueOn : NSControlStateValueOff];
+
     bool has_config_file = settings_has_config_file();
     [lock_banner setHidden:!locked && !in_config_file];
     if (!locked) {
@@ -830,6 +842,11 @@ static Settings *g_settings;
 - (void)toggleChanged:(NSSwitch *)sender
 {
     [self save:[sender state] == NSControlStateValueOn ? @"on" : @"off" for:(enum setting) [sender tag]];
+}
+
+- (void)updatesChanged:(NSSwitch *)sender
+{
+    updates_set_enabled([sender state] == NSControlStateValueOn);
 }
 
 - (void)sliderChanged:(NSSlider *)sender
