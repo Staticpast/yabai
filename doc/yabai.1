@@ -1267,16 +1267,16 @@ Passes four arguments: $YABAI_DISPLAY_ID, $YABAI_DISPLAY_INDEX, $YABAI_RECENT_DI
 .sp
 \fBmission_control_enter\fP
 .RS 4
-Triggered when mission\-control activates.
+Triggered when mission\-control or App Expose activates. Show Desktop does not trigger it.
 .br
-Passes one argument: $YABAI_MISSION_CONTROL_MODE
+Passes one argument: $YABAI_MISSION_CONTROL_MODE, which is \f(CRshow\-all\-windows\fP for mission\-control and \f(CRshow\-front\-windows\fP for App Expose
 .RE
 .sp
 \fBmission_control_exit\fP
 .RS 4
-Triggered when mission\-control deactivates.
+Triggered when mission\-control or App Expose deactivates.
 .br
-Passes one argument: $YABAI_MISSION_CONTROL_MODE
+Passes one argument: $YABAI_MISSION_CONTROL_MODE, with the same values as \fBmission_control_enter\fP
 .RE
 .sp
 \fBdock_did_change_pref\fP

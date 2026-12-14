@@ -24,7 +24,7 @@ The `staticpast` branch starts from the upstream `master` branch and adds its ow
 - A window that you create with a drag, for example from a Chrome tab, is tiled when you release the mouse button (upstream issues 2599 and 2717).
 - A window with a fullscreen zoom keeps its size when a third window opens (upstream issue 2572).
 - A window that leaves native fullscreen goes back to its place in the layout (upstream issue 2716). yabai tiles it when macOS shows it, not during the animation (upstream issue 2477).
-- yabai detects Mission Control and App Expose on macOS 27.2 (upstream issue 2851). It does not detect Show Desktop.
+- yabai detects Mission Control and App Expose on macOS 27.2.1 (upstream issue 2851). It does not detect Show Desktop.
 - yabai does not start when another instance is running, also after macOS deletes the lock file in `/tmp` (upstream issue 2808).
 - It has stability fixes from [Christian-SC26/yabai](https://github.com/Christian-SC26/yabai), for example for an application that is busy when yabai starts.
 - `yabai -m config window_native_tabs on` keeps the native macOS tabs of a window in one tile. It is off by default.
