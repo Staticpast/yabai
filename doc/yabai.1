@@ -2,12 +2,12 @@
 .\"     Title: yabai
 .\"    Author: [see the "AUTHOR(S)" section]
 .\" Generator: Asciidoctor 2.0.26
-.\"      Date: 2026-05-08
+.\"      Date: 2026-12-14
 .\"    Manual: Yabai Manual
 .\"    Source: Yabai
 .\"  Language: English
 .\"
-.TH "YABAI" "1" "2026-05-08" "Yabai" "Yabai Manual"
+.TH "YABAI" "1" "2026-12-14" "Yabai" "Yabai Manual"
 .ie \n(.g .ds Aq \(aq
 .el       .ds Aq '
 .ss \n[.ss] 0
@@ -248,6 +248,34 @@ Windows will keep their zoom\-state through layout changes.
 Keep the native macOS tabs of an application (Terminal, Finder, Ghostty) in a single tile. Disabled by default.
 .br
 Only the selected tab takes part in the layout, so opening, switching and closing tabs leaves it alone. A tab dragged out of the tab bar becomes its own tile, and a tab dragged into another window joins that group.
+.RE
+.sp
+\fBcentered_layout\fP [\fI<BOOL_SEL>\fP]
+.RS 4
+Center the layout on the display and leave space at the sides. Disabled by default.
+.br
+The layout is as wide as its columns, up to the width of the display. The number of columns is the number of windows that are side by side. All columns have the same width when a window opens or closes.
+.br
+This has no effect on a display that is less than 1.4 times as wide as one column. To center the layout there, use the command \fBspace \-\-toggle centered\fP.
+.RE
+.sp
+\fBcentered_column_width\fP [\fI[+|\-]<integer number>\fP]
+.RS 4
+The width of one column of a centered layout. The default is 1400. With a sign, the value changes the current width.
+.RE
+.sp
+\fBcentered_height\fP [\fI<FLOAT_SEL>\fP]
+.RS 4
+The height of a centered layout as a part of the height of the display, from 0.3 to 1.0. The default is 0.85.
+.br
+A layout that is as wide as the display uses the full height.
+.RE
+.sp
+\fBmenu_bar_icon\fP [\fI<BOOL_SEL>\fP]
+.RS 4
+Show a menu bar item with the layout of the active space. Enabled by default.
+.br
+The item is always visible while yabai waits for a permission or a system setting.
 .RE
 .sp
 \fBskip_window_focus_animation\fP [\fI<BOOL_SEL>\fP]
@@ -521,7 +549,7 @@ Padding added at the sides of the selected space.
 Size of the gap that separates windows on the selected space.
 .RE
 .sp
-\fB\-\-toggle\fP \fIpadding|gap|mission\-control|show\-desktop\fP
+\fB\-\-toggle\fP \fIpadding|gap|centered|mission\-control|show\-desktop\fP
 .RS 4
 Toggle space setting on or off for the selected space.
 .RE
