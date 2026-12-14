@@ -37,7 +37,7 @@ Each [release](https://github.com/Staticpast/yabai/releases) has a signed binary
 - macOS 27 on Apple Silicon. This build is tested only on macOS 27.2.1 with System Integrity Protection enabled. For another macOS version, use the upstream release.
 - To build from source: the Xcode Command Line Tools, and a code signing certificate in the keychain. With a stable certificate, macOS keeps the Accessibility permission between builds.
 
-The scripting addition does not work with this build. Its payload supports macOS 26 and earlier, and this build needs macOS 27.
+The scripting addition has no support for macOS 27. Its space functions do not work, and `yabai --load-sa` reports that the payload does not support this macOS version. Its window functions are not tested.
 
 ## Install
 
@@ -104,6 +104,8 @@ git merge upstream/master
 ```
 
 Open a pull request and merge it with a merge commit. Do not squash it, or the next merge has the same conflicts again. To take one fix only, use `git cherry-pick -x`.
+
+Each upstream release changes `scripts/install.sh`, which this build does not have. If the merge has a conflict in that file, run `git rm scripts/install.sh`.
 
 `--no-tags` keeps the upstream release tags out of this repository. After a merge, update the status line at the top of this file. Drop a change of this build when upstream has the same fix.
 
