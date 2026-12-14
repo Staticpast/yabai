@@ -59,6 +59,7 @@ typedef TEST_SIG(function);
     TEST_ENTRY(settings_config_message_changes_its_setting) \
     TEST_ENTRY(settings_edits_plain_values_in_the_config_file) \
     TEST_ENTRY(settings_does_not_edit_values_that_are_not_plain) \
+    TEST_ENTRY(settings_converts_numbers_and_values) \
     TEST_ENTRY(updates_compares_versions_as_numbers) \
     TEST_ENTRY(centered_width_grows_with_the_columns) \
     TEST_ENTRY(centered_layout_counts_the_columns_side_by_side) \

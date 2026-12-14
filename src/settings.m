@@ -1,38 +1,76 @@
 #define SETTINGS_SAVED_KEY @"Settings"
 #define SETTINGS_SHOWN_KEY @"SettingsShown"
 
-//
-// NOTE: Some settings change more than one config command. The first command gives the value that the window shows.
-//
-
-static const struct { const char *command; enum setting setting; } settings_command[] =
+static const char *settings_command[SETTING_COUNT] =
 {
-    { "layout",              SETTING_LAYOUT },
-    { "window_gap",          SETTING_GAP },
-    { "top_padding",         SETTING_PADDING },
-    { "bottom_padding",      SETTING_PADDING },
-    { "left_padding",        SETTING_PADDING },
-    { "right_padding",       SETTING_PADDING },
-    { "centered_layout",     SETTING_CENTERED },
-    { "centered_column_width", SETTING_COLUMN_WIDTH },
-    { "window_placement",    SETTING_PLACEMENT },
-    { "auto_balance",        SETTING_BALANCE },
-    { "focus_follows_mouse", SETTING_FOCUS_FOLLOWS_MOUSE },
-    { "window_native_tabs",  SETTING_NATIVE_TABS },
-    { "menu_bar_icon",       SETTING_MENU_BAR_ICON }
+    [SETTING_LAYOUT]              = "layout",
+    [SETTING_GAP]                 = "window_gap",
+    [SETTING_TOP_PADDING]         = "top_padding",
+    [SETTING_BOTTOM_PADDING]      = "bottom_padding",
+    [SETTING_LEFT_PADDING]        = "left_padding",
+    [SETTING_RIGHT_PADDING]       = "right_padding",
+    [SETTING_CENTERED]            = "centered_layout",
+    [SETTING_COLUMN_WIDTH]        = "centered_column_width",
+    [SETTING_PLACEMENT]           = "window_placement",
+    [SETTING_INSERTION_POINT]     = "window_insertion_point",
+    [SETTING_SPLIT_TYPE]          = "split_type",
+    [SETTING_SPLIT_RATIO]         = "split_ratio",
+    [SETTING_ORIGIN_DISPLAY]      = "window_origin_display",
+    [SETTING_BALANCE]             = "auto_balance",
+    [SETTING_NATIVE_TABS]         = "window_native_tabs",
+    [SETTING_ZOOM_PERSIST]        = "window_zoom_persist",
+    [SETTING_FOCUS_FOLLOWS_MOUSE] = "focus_follows_mouse",
+    [SETTING_MOUSE_FOLLOWS_FOCUS] = "mouse_follows_focus",
+    [SETTING_MOUSE_MODIFIER]      = "mouse_modifier",
+    [SETTING_MOUSE_ACTION1]       = "mouse_action1",
+    [SETTING_MOUSE_ACTION2]       = "mouse_action2",
+    [SETTING_MOUSE_DROP_ACTION]   = "mouse_drop_action",
+    [SETTING_MENU_BAR_ICON]       = "menu_bar_icon",
+    [SETTING_EXTERNAL_BAR]        = "external_bar",
+    [SETTING_DISPLAY_ORDER]       = "display_arrangement_order",
+    [SETTING_MENUBAR_OPACITY]     = "menubar_opacity",
+    [SETTING_SKIP_ANIMATION]      = "skip_window_focus_animation",
+    [SETTING_FEEDBACK_COLOR]      = "insert_feedback_color",
+    [SETTING_DEBUG_OUTPUT]        = "debug_output"
 };
 
 //
 // NOTE: Functions without AppKit or window server calls. The tests use them.
 //
 
-static const char *settings_command_for(enum setting setting)
-{
-    for (int i = 0; i < array_count(settings_command); ++i) {
-        if (settings_command[i].setting == setting) return settings_command[i].command;
-    }
+//
+// NOTE: The query of some commands gives a word that the command does not accept.
+//
 
-    return "";
+static const char *settings_accepted_value(enum setting setting, const char *value)
+{
+    if (setting == SETTING_FOCUS_FOLLOWS_MOUSE && string_equals(value, "disabled")) return "off";
+    if (setting == SETTING_BALANCE && string_equals(value, "vertical"))             return "y-axis";
+    if (setting == SETTING_BALANCE && string_equals(value, "horizontal"))           return "x-axis";
+    return value;
+}
+
+//
+// NOTE: The window shows a fraction as a percentage.
+//
+
+static inline bool settings_is_fraction(enum setting setting)
+{
+    return setting == SETTING_SPLIT_RATIO || setting == SETTING_MENUBAR_OPACITY;
+}
+
+static int settings_number_from_value(enum setting setting, const char *value)
+{
+    return settings_is_fraction(setting) ? (int)(atof(value) * 100.0 + 0.5) : atoi(value);
+}
+
+static void settings_value_from_number(enum setting setting, int number, char *value, int size)
+{
+    if (settings_is_fraction(setting)) {
+        snprintf(value, size, "%d.%02d", number / 100, number % 100);
+    } else {
+        snprintf(value, size, "%d", number);
+    }
 }
 
 //
@@ -55,8 +93,8 @@ static uint32_t settings_changed_by_message(const char *message)
         const char *value = command + strlen(command) + 1;
         if (!*value) break;
 
-        for (int i = 0; i < array_count(settings_command); ++i) {
-            if (string_equals(command, settings_command[i].command)) result |= 1u << settings_command[i].setting;
+        for (int i = 0; i < SETTING_COUNT; ++i) {
+            if (string_equals(command, settings_command[i])) result |= 1u << i;
         }
 
         message = value + strlen(value) + 1;
@@ -90,7 +128,7 @@ static bool settings_config_message(const char *command, const char *value, char
 
 static inline bool settings_is_word_char(char c)
 {
-    return isalnum((unsigned char) c) || c == '_' || c == '-' || c == '.';
+    return isalnum((unsigned char) c) || c == '_' || c == '-' || c == '.' || c == ':';
 }
 
 static bool settings_find_in_config(const char *text, const char *option, int *offset, int *length)
@@ -122,7 +160,7 @@ static bool settings_find_in_config(const char *text, const char *option, int *o
             }
 
             if (!settings_is_word_char(*c)) {
-                if (*c != ':') is_simple = false;
+                is_simple = false;
                 c += 1;
                 continue;
             }
@@ -166,21 +204,10 @@ static bool settings_find_in_config(const char *text, const char *option, int *o
 
 static char *settings_edit_config(const char *text, enum setting setting, const char *value)
 {
-    char *result = strdup(text);
-
-    for (int i = 0; result && i < array_count(settings_command); ++i) {
-        if (settings_command[i].setting != setting) continue;
-
-        int offset, length;
-        char *next = NULL;
-        if (settings_find_in_config(result, settings_command[i].command, &offset, &length)) {
-            if (asprintf(&next, "%.*s%s%s", offset, result, value, result + offset + length) < 0) next = NULL;
-        }
-
-        free(result);
-        result = next;
-    }
-
+    int offset, length;
+    char *result = NULL;
+    if (!settings_find_in_config(text, settings_command[setting], &offset, &length)) return NULL;
+    if (asprintf(&result, "%.*s%s%s", offset, text, value, text + offset + length) < 0) return NULL;
     return result;
 }
 
@@ -247,7 +274,9 @@ static const struct { const char *title; const char *symbol; } settings_pane[] =
 {
     { "Layout",  "rectangle.split.2x1" },
     { "Windows", "macwindow.on.rectangle" },
-    { "General", "gearshape" }
+    { "Mouse",    "computermouse" },
+    { "General",  "gearshape" },
+    { "Advanced", "slider.horizontal.3" }
 };
 
 //
@@ -379,11 +408,12 @@ static const struct { const char *title; const char *symbol; } settings_pane[] =
     NSStackView *content;
     NSView *pane[array_count(settings_pane)];
     LayoutTile *tile[3];
-    NSControl *control[SETTING_COUNT];
-    NSTextField *number[SETTING_COUNT];
-    NSImageView *lock[SETTING_COUNT];
+    NSControl *control[SETTING_CONTROL_COUNT];
+    NSTextField *number[SETTING_CONTROL_COUNT];
+    NSImageView *lock[SETTING_CONTROL_COUNT];
     NSView *lock_banner;
     NSSwitch *updates_toggle;
+    NSTextField *bar_edge[2];
     uint32_t in_config_file;
     NSStackView *app_rows;
     NSTextField *config_path;
@@ -453,7 +483,7 @@ static Settings *g_settings;
     [number[setting] setFont:[NSFont monospacedDigitSystemFontOfSize:[NSFont systemFontSize] weight:NSFontWeightRegular]];
     [number[setting] setTextColor:[NSColor secondaryLabelColor]];
     [number[setting] setAlignment:NSTextAlignmentRight];
-    [[number[setting] widthAnchor] constraintEqualToConstant:34].active = YES;
+    [[number[setting] widthAnchor] constraintEqualToConstant:40].active = YES;
 
     return [NSStackView stackViewWithViews:@[slider, number[setting]]];
 }
@@ -593,7 +623,7 @@ static Settings *g_settings;
 
     NSView *spacing = [self section:@"Spacing" rows:@[
         [self row:@"Between windows" detail:nil view:[self slider:SETTING_GAP min:0 max:50]     setting:SETTING_GAP],
-        [self row:@"At screen edges" detail:nil view:[self slider:SETTING_PADDING min:0 max:50] setting:SETTING_PADDING]
+        [self row:@"At screen edges" detail:nil view:[self slider:SETTING_ALL_EDGES min:0 max:50] setting:SETTING_ALL_EDGES]
     ]];
 
     NSView *large_screens = [self section:@"Large Screens" rows:@[
@@ -601,12 +631,76 @@ static Settings *g_settings;
         [self row:@"Column width" detail:nil view:[self slider:SETTING_COLUMN_WIDTH min:600 max:2400] setting:SETTING_COLUMN_WIDTH]
     ]];
 
-    NSView *windows = [self section:nil rows:@[
-        [self row:@"New windows open" detail:nil view:[self popup:SETTING_PLACEMENT choices:@[@[@"Right or below", @"second_child"], @[@"Left or above", @"first_child"]]] setting:SETTING_PLACEMENT],
-        [self row:@"Keep sizes balanced" detail:@"Makes windows equal again when one opens or closes" view:[self toggle:SETTING_BALANCE] setting:SETTING_BALANCE],
-        [self row:@"Keep window tabs together" detail:@"Tabs of one window share its place in the layout" view:[self toggle:SETTING_NATIVE_TABS] setting:SETTING_NATIVE_TABS],
-        [self row:@"Focus follows mouse" detail:nil view:[self popup:SETTING_FOCUS_FOLLOWS_MOUSE choices:@[@[@"Off", @"off"], @[@"Focus", @"autofocus"], @[@"Focus and raise", @"autoraise"]]] setting:SETTING_FOCUS_FOLLOWS_MOUSE]
+    NSArray *actions = @[@[@"Move window", @"move"], @[@"Resize window", @"resize"]];
+
+    NSView *new_windows = [self section:@"New Windows" rows:@[
+        [self row:@"Position" detail:nil view:[self popup:SETTING_PLACEMENT choices:@[@[@"Right or below", @"second_child"], @[@"Left or above", @"first_child"]]] setting:SETTING_PLACEMENT],
+        [self row:@"Next to" detail:nil view:[self popup:SETTING_INSERTION_POINT choices:@[@[@"Focused window", @"focused"], @[@"First window", @"first"], @[@"Last window", @"last"]]] setting:SETTING_INSERTION_POINT],
+        [self row:@"Split direction" detail:nil view:[self popup:SETTING_SPLIT_TYPE choices:@[@[@"Automatic", @"auto"], @[@"Side by side", @"vertical"], @[@"Top and bottom", @"horizontal"]]] setting:SETTING_SPLIT_TYPE],
+        [self row:@"First window size" detail:nil view:[self slider:SETTING_SPLIT_RATIO min:10 max:90] setting:SETTING_SPLIT_RATIO],
+        [self row:@"Display" detail:nil view:[self popup:SETTING_ORIGIN_DISPLAY choices:@[@[@"Chosen by macOS", @"default"], @[@"Focused display", @"focused"], @[@"Display with the pointer", @"cursor"]]] setting:SETTING_ORIGIN_DISPLAY]
     ]];
+
+    NSView *windows = [self section:@"All Windows" rows:@[
+        [self row:@"Keep sizes balanced" detail:nil view:[self popup:SETTING_BALANCE choices:@[@[@"Off", @"off"], @[@"On", @"on"], @[@"Widths only", @"y-axis"], @[@"Heights only", @"x-axis"]]] setting:SETTING_BALANCE],
+        [self row:@"Keep window tabs together" detail:nil view:[self toggle:SETTING_NATIVE_TABS] setting:SETTING_NATIVE_TABS],
+        [self row:@"Keep zoom when the layout changes" detail:nil view:[self toggle:SETTING_ZOOM_PERSIST] setting:SETTING_ZOOM_PERSIST]
+    ]];
+
+    NSView *mouse_focus = [self section:nil rows:@[
+        [self row:@"Focus follows mouse" detail:nil view:[self popup:SETTING_FOCUS_FOLLOWS_MOUSE choices:@[@[@"Off", @"off"], @[@"Focus", @"autofocus"], @[@"Focus and raise", @"autoraise"]]] setting:SETTING_FOCUS_FOLLOWS_MOUSE],
+        [self row:@"Mouse follows focus" detail:@"Moves the pointer to the window that gets the focus" view:[self toggle:SETTING_MOUSE_FOLLOWS_FOCUS] setting:SETTING_MOUSE_FOLLOWS_FOCUS]
+    ]];
+
+    NSView *mouse_drag = [self section:@"Drag Windows" rows:@[
+        [self row:@"Hold this key" detail:nil view:[self popup:SETTING_MOUSE_MODIFIER choices:@[@[@"fn", @"fn"], @[@"⌥ Option", @"alt"], @[@"⌘ Command", @"cmd"], @[@"⌃ Control", @"ctrl"], @[@"⇧ Shift", @"shift"]]] setting:SETTING_MOUSE_MODIFIER],
+        [self row:@"Left button" detail:nil view:[self popup:SETTING_MOUSE_ACTION1 choices:actions] setting:SETTING_MOUSE_ACTION1],
+        [self row:@"Right button" detail:nil view:[self popup:SETTING_MOUSE_ACTION2 choices:actions] setting:SETTING_MOUSE_ACTION2],
+        [self row:@"Drop on a window" detail:nil view:[self popup:SETTING_MOUSE_DROP_ACTION choices:@[@[@"Swap windows", @"swap"], @[@"Stack windows", @"stack"]]] setting:SETTING_MOUSE_DROP_ACTION]
+    ]];
+
+    NSView *edges = [self section:@"Space at Each Edge" rows:@[
+        [self row:@"Top"    detail:nil view:[self slider:SETTING_TOP_PADDING    min:0 max:200] setting:SETTING_TOP_PADDING],
+        [self row:@"Bottom" detail:nil view:[self slider:SETTING_BOTTOM_PADDING min:0 max:200] setting:SETTING_BOTTOM_PADDING],
+        [self row:@"Left"   detail:nil view:[self slider:SETTING_LEFT_PADDING   min:0 max:200] setting:SETTING_LEFT_PADDING],
+        [self row:@"Right"  detail:nil view:[self slider:SETTING_RIGHT_PADDING  min:0 max:200] setting:SETTING_RIGHT_PADDING]
+    ]];
+
+    NSPopUpButton *bar = [self popup:SETTING_EXTERNAL_BAR choices:@[@[@"Off", @"off"], @[@"Main display", @"main"], @[@"All displays", @"all"]]];
+    [bar setAction:@selector(externalBarChanged:)];
+    NSMutableArray *bar_views = [NSMutableArray arrayWithObject:bar];
+    for (int i = 0; i < 2; ++i) {
+        bar_edge[i] = [NSTextField textFieldWithString:@"0"];
+        [bar_edge[i] setAlignment:NSTextAlignmentRight];
+        [bar_edge[i] setTarget:self];
+        [bar_edge[i] setAction:@selector(externalBarChanged:)];
+        [[bar_edge[i] cell] setSendsActionOnEndEditing:YES];
+        [bar_edge[i] setAccessibilityLabel:i == 0 ? @"Space for the bar at the top" : @"Space for the bar at the bottom"];
+        [bar_edge[i] setToolTip:i == 0 ? @"Space at the top" : @"Space at the bottom"];
+        [[bar_edge[i] widthAnchor] constraintEqualToConstant:44].active = YES;
+        [bar_views addObject:bar_edge[i]];
+    }
+
+    NSColorWell *color = [[[NSColorWell alloc] initWithFrame:NSZeroRect] autorelease];
+    [color setColorWellStyle:NSColorWellStyleMinimal];
+    [color setContinuous:NO];
+    [color setTarget:self];
+    [color setAction:@selector(colorChanged:)];
+    [[color widthAnchor] constraintEqualToConstant:44].active = YES;
+    [[color heightAnchor] constraintEqualToConstant:24].active = YES;
+    control[SETTING_FEEDBACK_COLOR] = color;
+    [[NSColorPanel sharedColorPanel] setShowsAlpha:YES];
+
+    NSView *system = [self section:@"Displays and System" rows:@[
+        [self row:@"Space for a custom bar" detail:@"Top and bottom, for example for SketchyBar" view:[NSStackView stackViewWithViews:bar_views] setting:SETTING_EXTERNAL_BAR],
+        [self row:@"Order of displays" detail:nil view:[self popup:SETTING_DISPLAY_ORDER choices:@[@[@"Same as macOS", @"default"], @[@"Left to right", @"horizontal"], @[@"Top to bottom", @"vertical"]]] setting:SETTING_DISPLAY_ORDER],
+        [self row:@"macOS menu bar opacity" detail:nil view:[self slider:SETTING_MENUBAR_OPACITY min:10 max:100] setting:SETTING_MENUBAR_OPACITY],
+        [self row:@"Skip the space animation" detail:@"When you focus a window on another space" view:[self toggle:SETTING_SKIP_ANIMATION] setting:SETTING_SKIP_ANIMATION],
+        [self row:@"Drop preview color" detail:nil view:color setting:SETTING_FEEDBACK_COLOR],
+        [self row:@"Debug log" detail:@"Writes more details to the log in /tmp" view:[self toggle:SETTING_DEBUG_OUTPUT] setting:SETTING_DEBUG_OUTPUT]
+    ]];
+
+    NSTextField *missing = [self smallLabel:@"Shadow, opacity and animation options are not here, because they do not work on macOS 27." width:SETTINGS_CARD_WIDTH];
 
     app_rows = [self vertical:@[] spacing:0];
     NSView *never_tile = [self section:@"Never Tile" rows:@[app_rows]];
@@ -636,10 +730,12 @@ static Settings *g_settings;
     NSView *layout = [self vertical:@[layout_header, [self card:@[[self layoutPicker]]]] spacing:8];
 
     pane[0] = [self vertical:@[layout, spacing, large_screens] spacing:20];
-    pane[1] = [self vertical:@[windows, never_tile] spacing:20];
-    pane[2] = general;
+    pane[1] = [self vertical:@[new_windows, windows, never_tile] spacing:20];
+    pane[2] = [self vertical:@[mouse_focus, mouse_drag] spacing:20];
+    pane[3] = general;
+    pane[4] = [self vertical:@[edges, system, missing] spacing:20];
 
-    content = [self vertical:@[lock_banner, pane[0], pane[1], pane[2]] spacing:20];
+    content = [self vertical:@[lock_banner, pane[0], pane[1], pane[2], pane[3], pane[4]] spacing:20];
     [content setEdgeInsets:NSEdgeInsetsMake(12, SETTINGS_MARGIN, SETTINGS_MARGIN, SETTINGS_MARGIN)];
     [content setTranslatesAutoresizingMaskIntoConstraints:NO];
 
@@ -826,19 +922,35 @@ static Settings *g_settings;
         NSString *value = values[@(i)];
         bool is_locked = locked & (1u << i);
 
-        if ([control[i] isKindOfClass:[NSPopUpButton class]]) {
+        if (i == SETTING_EXTERNAL_BAR) {
+            [self loadExternalBar:value enabled:!is_locked];
+        } else if (i == SETTING_FEEDBACK_COLOR) {
+            [self loadColor:value];
+        } else if ([control[i] isKindOfClass:[NSPopUpButton class]]) {
             NSPopUpButton *popup = (NSPopUpButton *) control[i];
             [popup selectItemAtIndex:[popup indexOfItemWithRepresentedObject:value]];
         } else if ([control[i] isKindOfClass:[NSSwitch class]]) {
             [(NSSwitch *) control[i] setState:[value isEqualToString:@"off"] ? NSControlStateValueOff : NSControlStateValueOn];
         } else {
-            [control[i] setIntValue:[value intValue]];
-            [number[i] setStringValue:value];
+            int number_value = settings_number_from_value(i, [value UTF8String]);
+            [control[i] setIntValue:number_value];
+            [self showNumber:number_value for:i];
         }
 
         [control[i] setEnabled:!is_locked];
         [lock[i] setHidden:!is_locked];
     }
+
+    uint32_t edges_mask = (1u << SETTING_TOP_PADDING) | (1u << SETTING_BOTTOM_PADDING) | (1u << SETTING_LEFT_PADDING) | (1u << SETTING_RIGHT_PADDING);
+    bool is_same_edge = true;
+    for (int i = SETTING_BOTTOM_PADDING; i <= SETTING_RIGHT_PADDING; ++i) {
+        if (![values[@(i)] isEqualToString:values[@(SETTING_TOP_PADDING)]]) is_same_edge = false;
+    }
+
+    [control[SETTING_ALL_EDGES] setIntValue:[values[@(SETTING_TOP_PADDING)] intValue]];
+    [number[SETTING_ALL_EDGES] setStringValue:is_same_edge ? values[@(SETTING_TOP_PADDING)] : @"Mixed"];
+    [control[SETTING_ALL_EDGES] setEnabled:!(locked & edges_mask)];
+    [lock[SETTING_ALL_EDGES] setHidden:!(locked & edges_mask)];
 
     // NOTE: The title of the pictures is necessary only for the lock.
     [[lock[SETTING_LAYOUT] superview] setHidden:!(locked & (1u << SETTING_LAYOUT))];
@@ -867,7 +979,7 @@ static Settings *g_settings;
     for (int i = 0; i < 3; ++i) {
         tile[i]->is_centered = [(NSSwitch *) control[SETTING_CENTERED] state] == NSControlStateValueOn;
         tile[i]->gap = [control[SETTING_GAP] intValue];
-        tile[i]->padding = [control[SETTING_PADDING] intValue];
+        tile[i]->padding = [control[SETTING_ALL_EDGES] intValue];
         [tile[i] setNeedsDisplay:YES];
     }
 }
@@ -895,7 +1007,7 @@ static Settings *g_settings;
     NSMutableDictionary *saved = [[[defaults dictionaryForKey:SETTINGS_SAVED_KEY] mutableCopy] autorelease];
     if (!saved) saved = [NSMutableDictionary dictionary];
 
-    saved[@(settings_command_for(setting))] = value;
+    saved[@(settings_command[setting])] = value;
     [defaults setObject:saved forKey:SETTINGS_SAVED_KEY];
     settings_post_change(setting, value);
 }
@@ -926,13 +1038,71 @@ static Settings *g_settings;
 {
     // NOTE: A step of 50 is enough for the width of a column.
     int number_value = [sender tag] == SETTING_COLUMN_WIDTH ? (([sender intValue] + 25) / 50) * 50 : [sender intValue];
-    NSString *value = [NSString stringWithFormat:@"%d", number_value];
-    [number[[sender tag]] setStringValue:value];
+    char value[SETTINGS_MAX_VALUE];
+    settings_value_from_number((enum setting) [sender tag], number_value, value, sizeof(value));
+    [self showNumber:number_value for:(enum setting) [sender tag]];
     [self updateTiles];
 
     // NOTE: A change moves all windows. Wait until the user releases the slider.
     if ([[NSApp currentEvent] type] == NSEventTypeLeftMouseDragged || [[NSApp currentEvent] type] == NSEventTypeLeftMouseDown) return;
-    [self save:value for:(enum setting) [sender tag]];
+
+    if ([sender tag] == SETTING_ALL_EDGES) {
+        for (int i = SETTING_TOP_PADDING; i <= SETTING_RIGHT_PADDING; ++i) [self save:@(value) for:i];
+    } else {
+        [self save:@(value) for:(enum setting) [sender tag]];
+    }
+}
+
+- (void)showNumber:(int)value for:(enum setting)setting
+{
+    [number[setting] setStringValue:[NSString stringWithFormat:settings_is_fraction(setting) ? @"%d%%" : @"%d", value]];
+}
+
+//
+// NOTE: The value is the displays, the space at the top and the space at the bottom, for example "all:40:0".
+//
+
+- (void)externalBarChanged:(id)sender
+{
+    (void) sender;
+    NSString *displays = [[(NSPopUpButton *) control[SETTING_EXTERNAL_BAR] selectedItem] representedObject];
+    NSString *value = [NSString stringWithFormat:@"%@:%d:%d", displays, max(0, [bar_edge[0] intValue]), max(0, [bar_edge[1] intValue])];
+    if (![value isEqualToString:values[@(SETTING_EXTERNAL_BAR)]]) [self save:value for:SETTING_EXTERNAL_BAR];
+}
+
+- (void)loadExternalBar:(NSString *)value enabled:(bool)enabled
+{
+    NSArray *parts = [value componentsSeparatedByString:@":"];
+    if ([parts count] != 3) return;
+
+    NSPopUpButton *popup = (NSPopUpButton *) control[SETTING_EXTERNAL_BAR];
+    [popup selectItemAtIndex:[popup indexOfItemWithRepresentedObject:parts[0]]];
+    for (int i = 0; i < 2; ++i) {
+        [bar_edge[i] setStringValue:parts[i + 1]];
+        [bar_edge[i] setEnabled:enabled];
+    }
+}
+
+- (void)colorChanged:(NSColorWell *)sender
+{
+    NSColor *color = [[sender color] colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
+    if (!color) return;
+
+    // NOTE: yabai does not accept a color with the value zero.
+    uint32_t alpha = max(1, (int)([color alphaComponent] * 255.0 + 0.5));
+    uint32_t red   = [color redComponent]   * 255.0 + 0.5;
+    uint32_t green = [color greenComponent] * 255.0 + 0.5;
+    uint32_t blue  = [color blueComponent]  * 255.0 + 0.5;
+    [self save:[NSString stringWithFormat:@"0x%02x%02x%02x%02x", alpha, red & 0xff, green & 0xff, blue & 0xff] for:SETTING_FEEDBACK_COLOR];
+}
+
+- (void)loadColor:(NSString *)value
+{
+    uint32_t color = strtoul([value UTF8String], NULL, 16);
+    [(NSColorWell *) control[SETTING_FEEDBACK_COLOR] setColor:[NSColor colorWithSRGBRed:((color >> 16) & 0xff) / 255.0
+                                                                                  green:((color >>  8) & 0xff) / 255.0
+                                                                                   blue:((color >>  0) & 0xff) / 255.0
+                                                                                  alpha:((color >> 24) & 0xff) / 255.0]];
 }
 
 - (void)removeNeverTile:(NSButton *)sender
@@ -976,8 +1146,8 @@ static Settings *g_settings;
     if (!menu_bar_new_config_path(getenv("XDG_CONFIG_HOME"), getenv("HOME"), path, sizeof(path))) return false;
 
     NSMutableString *text = [NSMutableString stringWithString:@"#!/usr/bin/env sh\n\n# The commands are in the documentation: https://github.com/Staticpast/yabai/blob/staticpast/doc/yabai.asciidoc\n\n"];
-    for (int i = 0; i < array_count(settings_command); ++i) {
-        [text appendFormat:@"yabai -m config %s %@\n", settings_command[i].command, values[@(settings_command[i].setting)]];
+    for (int i = 0; i < SETTING_COUNT; ++i) {
+        [text appendFormat:@"yabai -m config %s %@\n", settings_command[i], values[@(i)]];
     }
 
     [[NSFileManager defaultManager] createDirectoryAtPath:[[NSString stringWithUTF8String:path] stringByDeletingLastPathComponent] withIntermediateDirectories:YES attributes:nil error:nil];
@@ -1067,20 +1237,13 @@ static void settings_run_config(const char *command, const char *value, char *re
     free(output);
 }
 
-static void settings_apply(enum setting setting, const char *value)
-{
-    for (int i = 0; i < array_count(settings_command); ++i) {
-        if (settings_command[i].setting == setting) settings_run_config(settings_command[i].command, value, NULL, 0);
-    }
-}
-
 static void settings_apply_saved(void)
 {
     NSDictionary *saved = [[NSUserDefaults standardUserDefaults] dictionaryForKey:SETTINGS_SAVED_KEY];
 
     for (int i = 0; i < SETTING_COUNT; ++i) {
-        NSString *value = saved[@(settings_command_for(i))];
-        if ([value isKindOfClass:[NSString class]]) settings_apply(i, [value UTF8String]);
+        NSString *value = saved[@(settings_command[i])];
+        if ([value isKindOfClass:[NSString class]]) settings_run_config(settings_command[i], [value UTF8String], NULL, 0);
     }
 }
 
@@ -1091,10 +1254,8 @@ static void settings_load(void)
 
     for (int i = 0; i < SETTING_COUNT; ++i) {
         char value[SETTINGS_MAX_VALUE] = {0};
-        settings_run_config(settings_command_for(i), "", value, sizeof(value));
-
-        // NOTE: The query of focus_follows_mouse gives a word that the command does not accept.
-        values[@(i)] = string_equals(value, "disabled") ? @"off" : [NSString stringWithUTF8String:value];
+        settings_run_config(settings_command[i], "", value, sizeof(value));
+        values[@(i)] = @(settings_accepted_value(i, value));
     }
 
     NSArray *apps = [menu_bar_never_tile_apps() sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
@@ -1115,7 +1276,7 @@ static EVENT_HANDLER(SETTINGS_ACTION)
         return;
     case SETTINGS_ACTION_CHANGE: {
         struct settings_change *change = context;
-        settings_apply(change->setting, change->value);
+        settings_run_config(settings_command[change->setting], change->value, NULL, 0);
         free(change);
     } break;
     case SETTINGS_ACTION_TOGGLE_NEVER_TILE:
