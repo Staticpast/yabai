@@ -54,17 +54,10 @@ enum settings_action
     SETTINGS_ACTION_CHANGE,
     SETTINGS_ACTION_SET_APP,
     SETTINGS_ACTION_SET_SPACE,
-    SETTINGS_ACTION_RESET_SPACE,
-    SETTINGS_ACTION_RUN
+    SETTINGS_ACTION_RESET_SPACE
 };
 
 #define SETTINGS_MAX_VALUE 128
-
-struct settings_change
-{
-    enum setting setting;
-    char value[SETTINGS_MAX_VALUE];
-};
 
 // Main thread.
 void settings_begin(void);

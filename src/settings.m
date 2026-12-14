@@ -1,4 +1,3 @@
-#define SETTINGS_SAVED_KEY @"Settings"
 #define SETTINGS_SHOWN_KEY @"SettingsShown"
 
 // NOTE: A mask has one bit for each setting.
@@ -116,35 +115,8 @@ static bool settings_message_is_for_space(const char *message)
 }
 
 //
-// NOTE: A message is a list of strings, and an empty string ends it.
-//
-
-static bool settings_message(const char **arguments, int count, char *buffer, int size)
-{
-    int length = 0;
-    memset(buffer, 0, size);
-
-    for (int i = 0; i < count; ++i) {
-        int argument_length = strlen(arguments[i]) + 1;
-        if (length + argument_length + 1 > size) return false;
-        memcpy(buffer + length, arguments[i], argument_length);
-        length += argument_length;
-    }
-
-    return true;
-}
-
-//
 // NOTE: Main thread.
 //
-
-static void settings_post_change(enum setting setting, NSString *value)
-{
-    struct settings_change *change = malloc(sizeof(struct settings_change));
-    change->setting = setting;
-    snprintf(change->value, sizeof(change->value), "%s", [value UTF8String]);
-    event_loop_post(&g_event_loop, SETTINGS_ACTION, change, SETTINGS_ACTION_CHANGE);
-}
 
 //
 // NOTE: The event loop thread releases the object.
@@ -823,7 +795,7 @@ static Settings *g_settings;
 
         NSPopUpButton *space_choice = [self appPopup:name action:@selector(appSpaceChanged:) label:@"Space for %@"];
         [space_choice addItemWithTitle:@"Any space"];
-        NSString *space_uuid = entry[PREFERENCES_SPACE];
+        NSString *space_uuid = entry[APP_RULE_SPACE];
         bool found = false;
         for (NSDictionary *space in spaces) {
             [space_choice addItemWithTitle:[self titleForSpace:space]];
@@ -842,7 +814,7 @@ static Settings *g_settings;
         NSPopUpButton *tile_choice = [self appPopup:name action:@selector(appTilingChanged:) label:@"Tiling for %@"];
         [tile_choice addItemWithTitle:@"Tile"];
         [tile_choice addItemWithTitle:@"Never tile"];
-        [tile_choice selectItemAtIndex:[entry[PREFERENCES_NEVER_TILE] boolValue] ? 1 : 0];
+        [tile_choice selectItemAtIndex:[entry[APP_RULE_NEVER_TILE] boolValue] ? 1 : 0];
 
         NSButton *remove = [NSButton buttonWithImage:[NSImage imageWithSystemSymbolName:@"minus.circle.fill" accessibilityDescription:[@"Remove " stringByAppendingString:name]] target:self action:@selector(removeApp:)];
         [remove setBordered:NO];
@@ -870,14 +842,14 @@ static Settings *g_settings;
 - (void)appSpaceChanged:(NSPopUpButton *)sender
 {
     NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithDictionary:apps[[sender identifier]]];
-    entry[PREFERENCES_SPACE] = [[sender selectedItem] representedObject];
+    entry[APP_RULE_SPACE] = [[sender selectedItem] representedObject];
     [self setEntry:entry forApp:[sender identifier]];
 }
 
 - (void)appTilingChanged:(NSPopUpButton *)sender
 {
     NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithDictionary:apps[[sender identifier]]];
-    entry[PREFERENCES_NEVER_TILE] = [sender indexOfSelectedItem] == 1 ? @YES : nil;
+    entry[APP_RULE_NEVER_TILE] = [sender indexOfSelectedItem] == 1 ? @YES : nil;
     [self setEntry:entry forApp:[sender identifier]];
 }
 
@@ -944,7 +916,7 @@ static Settings *g_settings;
 
 - (void)loadSpacePopup
 {
-    NSDictionary *own = [[NSUserDefaults standardUserDefaults] dictionaryForKey:PREFERENCES_SPACES_KEY];
+    NSDictionary *own = saved_dictionary(SAVED_SPACES);
 
     [space_popup removeAllItems];
     [space_popup addItemWithTitle:@"All spaces"];
@@ -1143,20 +1115,15 @@ static Settings *g_settings;
 
     if (in_config_file & (1u << setting)) {
         if (config_file_set_option(settings_command[setting], [value UTF8String])) {
-            settings_post_change(setting, value);
+            settings_post_object(SETTINGS_ACTION_CHANGE, @{ @"setting": @(setting), @"value": value });
         } else {
             event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
         }
         return;
     }
 
-    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    NSMutableDictionary *saved = [[[defaults dictionaryForKey:SETTINGS_SAVED_KEY] mutableCopy] autorelease];
-    if (!saved) saved = [NSMutableDictionary dictionary];
-
-    saved[@(settings_command[setting])] = value;
-    [defaults setObject:saved forKey:SETTINGS_SAVED_KEY];
-    settings_post_change(setting, value);
+    saved_set(SAVED_SETTINGS, @(settings_command[setting]), value);
+    settings_post_object(SETTINGS_ACTION_CHANGE, @{ @"setting": @(setting), @"value": value });
 }
 
 - (void)layoutChanged:(LayoutTile *)sender
@@ -1358,35 +1325,15 @@ void settings_message_received(const char *message)
     }
 }
 
-static void settings_run_message(const char **arguments, int count, char *response, int size)
-{
-    char message[MAXLEN];
-    if (!settings_message(arguments, count, message, sizeof(message))) return;
-
-    char *output = NULL;
-    size_t length = 0;
-    FILE *rsp = open_memstream(&output, &length);
-    if (!rsp) return;
-
-    handle_message(rsp, message);
-    fclose(rsp);
-
-    if (response) {
-        snprintf(response, size, "%s", output);
-        response[strcspn(response, "\n")] = '\0';
-    }
-    free(output);
-}
-
 static void settings_run_config(const char *command, const char *value, char *response, int size)
 {
-    const char *arguments[] = { "config", command, value };
-    settings_run_message(arguments, array_count(arguments), response, size);
+    const char *arguments[] = { "config", command, value, NULL };
+    command_run(arguments, response, size);
 }
 
 static void settings_apply_saved(void)
 {
-    NSDictionary *saved = [[NSUserDefaults standardUserDefaults] dictionaryForKey:SETTINGS_SAVED_KEY];
+    NSDictionary *saved = saved_dictionary(SAVED_SETTINGS);
 
     for (int i = 0; i < SETTING_COUNT; ++i) {
         NSString *value = saved[@(settings_command[i])];
@@ -1406,13 +1353,13 @@ static void settings_load(void)
     }
 
     NSMutableArray *spaces = [NSMutableArray array];
-    for (NSDictionary *space in preferences_spaces()) {
+    for (NSDictionary *space in space_list()) {
         NSMutableDictionary *entry = [[space mutableCopy] autorelease];
-        entry[@"values"] = preferences_space_values([space[@"sid"] unsignedLongLongValue]);
+        entry[@"values"] = space_settings_values([space[@"sid"] unsignedLongLongValue]);
         [spaces addObject:entry];
     }
 
-    NSDictionary *apps = preferences_dictionary(PREFERENCES_APPS_KEY);
+    NSDictionary *apps = saved_dictionary(SAVED_APPS);
     uint32_t locked_for_spaces = g_settings_locked_for_spaces;
 
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -1428,31 +1375,25 @@ static EVENT_HANDLER(SETTINGS_ACTION)
     case SETTINGS_ACTION_APPLY_SAVED:
         g_settings_start_time = read_os_timer();
         settings_apply_saved();
-        preferences_apply_spaces();
+        space_settings_apply_saved();
+        app_rules_begin();
         return;
     case SETTINGS_ACTION_CHANGE: {
-        struct settings_change *change = context;
-        settings_run_config(settings_command[change->setting], change->value, NULL, 0);
-        free(change);
+        NSDictionary *change = [(NSDictionary *) context autorelease];
+        settings_run_config(settings_command[[change[@"setting"] intValue]], [change[@"value"] UTF8String], NULL, 0);
     } break;
     case SETTINGS_ACTION_SET_APP: {
         NSDictionary *change = [(NSDictionary *) context autorelease];
-        preferences_set_app(change[@"app"], change[@"entry"]);
+        app_rules_set(change[@"app"], change[@"entry"]);
     } break;
     case SETTINGS_ACTION_SET_SPACE: {
         NSDictionary *change = [(NSDictionary *) context autorelease];
-        preferences_set_space_value(change[@"space"], [change[@"setting"] intValue], change[@"value"]);
+        space_settings_set(change[@"space"], [change[@"setting"] intValue], change[@"value"]);
     } break;
     case SETTINGS_ACTION_RESET_SPACE: {
         NSString *space = [(NSString *) context autorelease];
-        preferences_reset_space(space);
+        space_settings_reset(space);
     } break;
-    case SETTINGS_ACTION_RUN: {
-        const char **arguments = context;
-        int count = 0;
-        while (arguments[count]) ++count;
-        settings_run_message(arguments, count, NULL, 0);
-    } return;
     }
 
     settings_load();

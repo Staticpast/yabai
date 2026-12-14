@@ -30,28 +30,3 @@ TEST_FUNC(menu_bar_space_falls_back_to_the_active_display,
     TEST_CHECK((int) menu_bar_space_for_display(&state, 0).sid, 20);
     TEST_CHECK((int) menu_bar_space_for_display(&state, 3).sid, 20);
 });
-
-static bool menu_bar_test_pattern_matches(const char *app, const char *name)
-{
-    char pattern[MAXLEN];
-    regex_t regex;
-    if (!preferences_app_pattern(app, pattern, sizeof(pattern))) return false;
-    if (regcomp(&regex, pattern, REG_EXTENDED) != 0) return false;
-
-    bool result = regex_match(true, &regex, name) == REGEX_MATCH_YES;
-    regfree(&regex);
-    return result;
-}
-
-TEST_FUNC(menu_bar_app_pattern_matches_only_the_name,
-{
-    TEST_CHECK(menu_bar_test_pattern_matches("Notes", "Notes"), true);
-    TEST_CHECK(menu_bar_test_pattern_matches("Notes", "Notes Helper"), false);
-    TEST_CHECK(menu_bar_test_pattern_matches("a.b", "aXb"), false);
-
-    const char *special = "A\\B (1) [2] {3} ^$.*+?|";
-    TEST_CHECK(menu_bar_test_pattern_matches(special, special), true);
-
-    char pattern[6];
-    TEST_CHECK(preferences_app_pattern("Notes", pattern, sizeof(pattern)), false);
-});

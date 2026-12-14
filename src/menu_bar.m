@@ -52,6 +52,7 @@ static bool menu_bar_event_can_change_state(enum event_type type)
     case WINDOW_MINIMIZED:
     case WINDOW_DEMINIMIZED:
     case DAEMON_MESSAGE:
+    case RUN_COMMAND:
     case SETTINGS_ACTION:
     case MENU_BAR_ACTION: return true;
     default:              return false;
@@ -668,7 +669,7 @@ static struct menu_bar_window menu_bar_focused_window(void)
     if (strlen(window->application->name) < sizeof(result.app)) {
         snprintf(result.app, sizeof(result.app), "%s", window->application->name);
         NSString *app = [NSString stringWithUTF8String:result.app];
-        result.is_never_tiled = app && preferences_is_never_tiled(app);
+        result.is_never_tiled = app && app_rules_is_never_tiled(app);
     }
 
     return result;
@@ -708,9 +709,7 @@ void menu_bar_event_handled(enum event_type type)
 {
     static struct menu_bar_state last_state;
 
-    if (!g_menu_bar_started) return;
-    preferences_event_handled(type);
-    if (!menu_bar_event_can_change_state(type)) return;
+    if (!g_menu_bar_started || !menu_bar_event_can_change_state(type)) return;
 
     struct menu_bar_state state = menu_bar_current_state();
     if (memcmp(&state, &last_state, sizeof(state)) == 0) return;
@@ -767,10 +766,7 @@ static EVENT_HANDLER(MENU_BAR_ACTION)
     debug("%s: %d\n", __FUNCTION__, param1);
     g_menu_bar_started = true;
 
-    if (param1 == MENU_BAR_ACTION_BEGIN) {
-        preferences_begin();
-        return;
-    }
+    if (param1 == MENU_BAR_ACTION_BEGIN) return;
 
     if (param1 == MENU_BAR_ACTION_REPORT) {
         menu_bar_report();
@@ -785,7 +781,7 @@ static EVENT_HANDLER(MENU_BAR_ACTION)
             window_manager_make_window_floating(&g_space_manager, &g_window_manager, window, !window_check_flag(window, WINDOW_FLOAT), false);
         } else {
             NSString *app = [NSString stringWithUTF8String:window->application->name];
-            if (app) preferences_toggle_never_tile(app);
+            if (app) app_rules_toggle_never_tile(app);
         }
         return;
     }

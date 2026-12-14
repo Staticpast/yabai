@@ -1,5 +1,3 @@
-#define SHORTCUTS_KEY @"Shortcuts"
-
 #define SHORTCUTS_MOD_MASK (NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift | NSEventModifierFlagCommand)
 #define SHORTCUTS_CO       (NSEventModifierFlagControl | NSEventModifierFlagOption)
 #define SHORTCUTS_COS      (SHORTCUTS_CO | NSEventModifierFlagShift)
@@ -108,12 +106,6 @@ NSString *shortcuts_description(struct shortcut *shortcut)
                                       shortcuts_key_name(shortcut->key)];
 }
 
-static NSDictionary *shortcuts_saved(void)
-{
-    NSDictionary *saved = [[NSUserDefaults standardUserDefaults] dictionaryForKey:SHORTCUTS_KEY];
-    return saved ? saved : @{};
-}
-
 static bool shortcuts_read(NSDictionary *saved, int index, struct shortcut *shortcut)
 {
     NSDictionary *entry = saved[@(shortcut_commands[index].name)];
@@ -146,7 +138,7 @@ static NSDictionary *shortcuts_list_with(NSDictionary *saved, int index, struct 
 
 static void shortcuts_register(void)
 {
-    NSDictionary *saved = shortcuts_saved();
+    NSDictionary *saved = saved_dictionary(SAVED_SHORTCUTS);
 
     for (int i = 0; i < array_count(shortcut_commands); ++i) {
         if (g_shortcut_refs[i]) UnregisterEventHotKey(g_shortcut_refs[i]);
@@ -170,7 +162,7 @@ static OSStatus shortcuts_handler(EventHandlerCallRef handler, EventRef event, v
     if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof(hot_key), NULL, &hot_key) != noErr) return eventNotHandledErr;
     if (hot_key.signature != 'yaba' || hot_key.id >= array_count(shortcut_commands)) return eventNotHandledErr;
 
-    event_loop_post(&g_event_loop, SETTINGS_ACTION, (void *) shortcut_commands[hot_key.id].arguments, SETTINGS_ACTION_RUN);
+    command_post(shortcut_commands[hot_key.id].arguments);
     return noErr;
 }
 
@@ -193,7 +185,7 @@ void shortcuts_pause(bool is_paused)
 
 int shortcuts_count(void)
 {
-    NSDictionary *saved = shortcuts_saved();
+    NSDictionary *saved = saved_dictionary(SAVED_SHORTCUTS);
     int result = 0;
 
     for (int i = 0; i < array_count(shortcut_commands); ++i) {
@@ -241,12 +233,12 @@ NSString *shortcuts_skhd_file(void)
 
 bool shortcuts_get(int index, struct shortcut *shortcut)
 {
-    return shortcuts_read(shortcuts_saved(), index, shortcut);
+    return shortcuts_read(saved_dictionary(SAVED_SHORTCUTS), index, shortcut);
 }
 
 void shortcuts_set(int index, struct shortcut *shortcut)
 {
-    [[NSUserDefaults standardUserDefaults] setObject:shortcuts_list_with(shortcuts_saved(), index, shortcut) forKey:SHORTCUTS_KEY];
+    [[NSUserDefaults standardUserDefaults] setObject:shortcuts_list_with(saved_dictionary(SAVED_SHORTCUTS), index, shortcut) forKey:SAVED_SHORTCUTS];
     shortcuts_register();
 }
 
@@ -258,12 +250,12 @@ void shortcuts_use_suggestions(void)
         list = shortcuts_list_with(list, i, &shortcut);
     }
 
-    [[NSUserDefaults standardUserDefaults] setObject:list forKey:SHORTCUTS_KEY];
+    [[NSUserDefaults standardUserDefaults] setObject:list forKey:SAVED_SHORTCUTS];
     shortcuts_register();
 }
 
 void shortcuts_clear(void)
 {
-    [[NSUserDefaults standardUserDefaults] removeObjectForKey:SHORTCUTS_KEY];
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:SAVED_SHORTCUTS];
     shortcuts_register();
 }

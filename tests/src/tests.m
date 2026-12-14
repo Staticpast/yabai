@@ -21,6 +21,7 @@ typedef TEST_SIG(function);
 #include "mission_control.c"
 #include "service.c"
 #include "menu_bar.c"
+#include "app_rules.c"
 #include "config_file.c"
 #include "settings.c"
 #include "updates.c"
@@ -56,7 +57,7 @@ typedef TEST_SIG(function);
     TEST_ENTRY(menu_bar_kind_uses_fullscreen_before_the_layout) \
     TEST_ENTRY(menu_bar_space_falls_back_to_the_active_display) \
     TEST_ENTRY(config_file_new_path_matches_the_search_order) \
-    TEST_ENTRY(menu_bar_app_pattern_matches_only_the_name) \
+    TEST_ENTRY(app_rules_pattern_matches_only_the_name) \
     TEST_ENTRY(settings_finds_the_settings_that_a_message_changes) \
     TEST_ENTRY(settings_config_message_changes_its_setting) \
     TEST_ENTRY(config_file_changes_simple_options) \

@@ -17,19 +17,20 @@ TEST_FUNC(settings_finds_the_settings_that_a_message_changes,
 TEST_FUNC(settings_config_message_changes_its_setting,
 {
     char message[32];
-    const char *change[3];
+    const char *change[4];
     change[0] = "config";
     change[1] = "window_gap";
     change[2] = "10";
+    change[3] = NULL;
 
-    TEST_CHECK(settings_message(change, 3, message, sizeof(message)), true);
+    TEST_CHECK(command_message(change, message, sizeof(message)), true);
     TEST_CHECK(settings_changed_by_message(message), 1u << SETTING_GAP);
 
     change[2] = "";
-    TEST_CHECK(settings_message(change, 3, message, sizeof(message)), true);
+    TEST_CHECK(command_message(change, message, sizeof(message)), true);
     TEST_CHECK(settings_changed_by_message(message), 0);
 
-    TEST_CHECK(settings_message(change, 3, message, 8), false);
+    TEST_CHECK(command_message(change, message, 8), false);
 });
 
 TEST_FUNC(settings_converts_numbers_and_values,
