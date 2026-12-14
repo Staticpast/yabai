@@ -61,5 +61,5 @@ tools = { ruby = "4.0.10", "gem:asciidoctor" = "2.0.26" }
 run = "make man"
 
 [tasks.clean]
-description = "Remove the build output and the generated scripting addition sources"
+description = "Remove the build output"
 run = ["make clean", "make -C tests clean"]

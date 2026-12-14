@@ -468,7 +468,7 @@ void window_node_flush(struct window_node *node)
 {
     struct window_capture *window_list = NULL;
     window_node_capture_windows(node, &window_list);
-    if (window_list) window_manager_animate_window_list(window_list, ts_buf_len(window_list));
+    if (window_list) window_manager_set_window_frame_list(window_list, ts_buf_len(window_list));
 }
 
 bool window_node_contains_window(struct window_node *node, uint32_t window_id)

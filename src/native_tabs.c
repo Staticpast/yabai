@@ -85,32 +85,7 @@ static bool window_has_other_tabs(struct window *window)
 }
 
 //
-// NOTE: The window server ignores an opacity change for a hidden window. Apply the correct opacity
-// when the window is shown again.
-//
-
-static void sync_opacity(struct window *window)
-{
-    float opacity = window->opacity;
-    if (opacity == 0.0f) {
-        if (!g_window_manager.enable_window_opacity) {
-            opacity = 1.0f;
-        } else if (window->id == g_window_manager.focused_window_id) {
-            opacity = g_window_manager.active_window_opacity;
-        } else {
-            opacity = g_window_manager.normal_window_opacity;
-        }
-    }
-
-    if (fabsf(window_opacity(window->id) - opacity) > 0.001f) {
-        window_manager_set_opacity(&g_window_manager, window, opacity);
-    }
-}
-
-//
 // NOTE: The next new tab is compared with the focused window, so the focus must follow the change.
-// Do not change the opacity of the old tab. It keeps that opacity while it is hidden, and the user
-// sees it for a moment when the tab is selected again.
 //
 
 static void hand_over_focus(struct window *from, struct window *to)
@@ -118,8 +93,6 @@ static void hand_over_focus(struct window *from, struct window *to)
     if (g_window_manager.focused_window_id == from->id) {
         g_window_manager.focused_window_id = to->id;
     }
-
-    sync_opacity(to);
 }
 
 static void hand_over_float(struct window *from, struct window *to)
@@ -151,17 +124,11 @@ static bool hand_over_node(struct view *view, struct window *from, struct window
 
     if (!view_swap_node_window(view, from->id, to->id)) return false;
 
-    window_manager_adjust_layer(from, LAYER_NORMAL);
     window_manager_remove_managed_window(&g_window_manager, from->id);
-    window_manager_adjust_layer(to, LAYER_BELOW);
     window_manager_add_managed_window(&g_window_manager, to, view);
     window_set_flag(from, WINDOW_TAB_MEMBER);
     window_clear_flag(to, WINDOW_TAB_MEMBER);
     hand_over_focus(from, to);
-
-    //
-    // NOTE: Do not use window_node_flush. It animates the new tab from its old frame.
-    //
 
     struct window_node *node = view_find_window_node(view, to->id);
     struct area area = node->zoom ? node->zoom->area : node->area;
@@ -232,25 +199,6 @@ void native_tabs_promote(struct window *window)
 
     struct view *view = space_manager_tile_window_on_space(&g_space_manager, window, sid);
     window_manager_add_managed_window(&g_window_manager, window, view);
-    sync_opacity(window);
-}
-
-//
-// NOTE: The tabs of one group have the same frame. Do not change the opacity of the old tab, see
-// hand_over_focus.
-//
-
-bool native_tabs_is_outgoing(struct window *outgoing, struct window *incoming)
-{
-    if (!g_window_manager.window_native_tabs) return false;
-    if (outgoing->application != incoming->application) return false;
-
-    CGRect a = {}, b = {};
-    SLSGetWindowBounds(g_connection, outgoing->id, &a);
-    SLSGetWindowBounds(g_connection, incoming->id, &b);
-
-    return fabs(a.origin.x - b.origin.x) < 2.0 && fabs(a.origin.y - b.origin.y) < 2.0 &&
-           fabs(a.size.width - b.size.width) < 2.0 && fabs(a.size.height - b.size.height) < 2.0;
 }
 
 //

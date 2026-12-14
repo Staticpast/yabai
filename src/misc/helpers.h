@@ -1,149 +1,6 @@
 #ifndef HELPERS_H
 #define HELPERS_H
 
-#define ANIMATION_EASING_TYPE_LIST \
-    ANIMATION_EASING_TYPE_ENTRY(ease_in_sine) \
-    ANIMATION_EASING_TYPE_ENTRY(ease_out_sine) \
-    ANIMATION_EASING_TYPE_ENTRY(ease_in_out_sine) \
-    ANIMATION_EASING_TYPE_ENTRY(ease_in_quad) \
-    ANIMATION_EASING_TYPE_ENTRY(ease_out_quad) \
-    ANIMATION_EASING_TYPE_ENTRY(ease_in_out_quad) \
-    ANIMATION_EASING_TYPE_ENTRY(ease_in_cubic) \
-    ANIMATION_EASING_TYPE_ENTRY(ease_out_cubic) \
-    ANIMATION_EASING_TYPE_ENTRY(ease_in_out_cubic) \
-    ANIMATION_EASING_TYPE_ENTRY(ease_in_quart) \
-    ANIMATION_EASING_TYPE_ENTRY(ease_out_quart) \
-    ANIMATION_EASING_TYPE_ENTRY(ease_in_out_quart) \
-    ANIMATION_EASING_TYPE_ENTRY(ease_in_quint) \
-    ANIMATION_EASING_TYPE_ENTRY(ease_out_quint) \
-    ANIMATION_EASING_TYPE_ENTRY(ease_in_out_quint) \
-    ANIMATION_EASING_TYPE_ENTRY(ease_in_expo) \
-    ANIMATION_EASING_TYPE_ENTRY(ease_out_expo) \
-    ANIMATION_EASING_TYPE_ENTRY(ease_in_out_expo) \
-    ANIMATION_EASING_TYPE_ENTRY(ease_in_circ) \
-    ANIMATION_EASING_TYPE_ENTRY(ease_out_circ) \
-    ANIMATION_EASING_TYPE_ENTRY(ease_in_out_circ)
-
-enum animation_easing_type
-{
-#define ANIMATION_EASING_TYPE_ENTRY(value) value##_type,
-    ANIMATION_EASING_TYPE_LIST
-#undef ANIMATION_EASING_TYPE_ENTRY
-    EASING_TYPE_COUNT
-};
-
-static char *animation_easing_type_str[] =
-{
-#define ANIMATION_EASING_TYPE_ENTRY(value) [value##_type] = #value,
-    ANIMATION_EASING_TYPE_LIST
-#undef ANIMATION_EASING_TYPE_ENTRY
-};
-
-static inline float ease_in_sine(float t)
-{
-    return 1.0f - cosf((t * M_PI) / 2.0f);
-}
-
-static inline float ease_out_sine(float t)
-{
-    return sinf((t * M_PI) / 2.0f);
-}
-
-static inline float ease_in_out_sine(float t)
-{
-    return -(cosf(M_PI * t) - 1.0f) / 2.0f;
-}
-
-static inline float ease_in_quad(float t)
-{
-    return t * t;
-}
-
-static inline float ease_out_quad(float t)
-{
-    return 1.0f - (1.0f - t) * (1.0f - t);
-}
-
-static inline float ease_in_out_quad(float t)
-{
-    return t < 0.5f ? 2.0f * t * t : 1.0f - powf(-2.0f * t + 2.0f, 2.0f) / 2.0f;
-}
-
-static inline float ease_in_cubic(float t)
-{
-    return t * t * t;
-}
-
-static inline float ease_out_cubic(float t)
-{
-    return 1.0f - powf(1.0f - t, 3);
-}
-
-static inline float ease_in_out_cubic(float t)
-{
-    return t < 0.5f ? 4.0f * t * t * t : 1.0f - powf(-2.0f * t + 2.0f, 3.0f) / 2.0f;
-}
-
-static inline float ease_in_quart(float t)
-{
-    return t * t * t * t;
-}
-
-static inline float ease_out_quart(float t)
-{
-    return 1.0f - powf(1.0f - t, 4);
-}
-
-static inline float ease_in_out_quart(float t)
-{
-    return t < 0.5f ? 8.0f * t * t * t * t : 1.0f - powf(-2.0f * t + 2.0f, 4.0f) / 2.0f;
-}
-
-static inline float ease_in_quint(float t)
-{
-    return t * t * t * t * t;
-}
-
-static inline float ease_out_quint(float t)
-{
-    return 1.0f - powf(1.0f - t, 5);
-}
-
-static inline float ease_in_out_quint(float t)
-{
-    return t < 0.5f ? 16.0f * t * t * t * t * t : 1.0f - powf(-2.0f * t + 2.0f, 5.0f) / 2.0f;
-}
-
-static inline float ease_in_expo(float t)
-{
-    return t == 0.0f ? 0.0f : powf(2.0f, 10.0f * t - 10.0f);
-}
-
-static inline float ease_out_expo(float t)
-{
-    return t == 1.0f ? 1.0f : 1.0f - powf(2.0f, -10.0f * t);
-}
-
-static inline float ease_in_out_expo(float t)
-{
-    return t == 0.0f ? 0.0f : t == 1.0f ? 1.0f : t < 0.5f ? powf(2.0f, 20.0f * t - 10.0f) / 2.0f : (2.0f - powf(2.0f, -20.0f * t + 10.0f)) / 2.0f;
-}
-
-static inline float ease_in_circ(float t)
-{
-    return 1.0f - sqrtf(1.0f - powf(t, 2.0f));
-}
-
-static inline float ease_out_circ(float t)
-{
-    return sqrtf(1.0f - powf(t - 1.0f, 2.0f));
-}
-
-static inline float ease_in_out_circ(float t)
-{
-    return t < 0.5f ? (1.0f - sqrtf(1.0f - powf(2.0f * t, 2.0f))) / 2.0f : (sqrtf(1.0f - powf(-2.0f * t + 2.0f, 2.0f)) + 1.0f) / 2.0f;
-}
-
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 static inline uint64_t read_os_timer(void)
@@ -174,7 +31,6 @@ static const char *bool_str[] = { "off", "on" };
 
 static const char *layer_str[] =
 {
-    [LAYER_AUTO]   = "auto",
     [LAYER_BELOW]  = "below",
     [LAYER_NORMAL] = "normal",
     [LAYER_ABOVE]  = "above"
@@ -199,27 +55,6 @@ static inline void socket_close(int sockfd)
 {
     shutdown(sockfd, SHUT_RDWR);
     close(sockfd);
-}
-
-static inline void mach_send(mach_port_t port, void *data, uint32_t size)
-{
-    struct {
-        mach_msg_header_t header;
-        mach_msg_size_t descriptor_count;
-        mach_msg_ool_descriptor_t descriptor;
-    } msg = {0};
-
-    msg.header.msgh_bits        = MACH_MSGH_BITS_SET(MACH_MSG_TYPE_COPY_SEND & MACH_MSGH_BITS_REMOTE_MASK, 0, 0, MACH_MSGH_BITS_COMPLEX);
-    msg.header.msgh_size        = sizeof(msg);
-    msg.header.msgh_remote_port = port;
-    msg.descriptor_count        = 1;
-    msg.descriptor.address      = data;
-    msg.descriptor.size         = size;
-    msg.descriptor.copy         = MACH_MSG_VIRTUAL_COPY;
-    msg.descriptor.deallocate   = false;
-    msg.descriptor.type         = MACH_MSG_OOL_DESCRIPTOR;
-
-    mach_msg(&msg.header, MACH_SEND_MSG, sizeof(msg), 0, 0, 0, 0);
 }
 
 static inline char *json_optional_bool(int value)
@@ -582,60 +417,6 @@ static inline float clampf_range(float value, float min, float max)
     if (value < min) return min;
     if (value > max) return max;
     return value;
-}
-
-static CGImageRef cgimage_restore_alpha(CGImageRef image)
-{
-    int width     = CGImageGetWidth(image);
-    int height    = CGImageGetHeight(image);
-    int pitch     = width * 4;
-    uint8_t *data = (uint8_t *) calloc(height * pitch, 1);
-
-    CGColorSpaceRef color_space = CGColorSpaceCreateDeviceRGB();
-    CGContextRef context = CGBitmapContextCreate(data, width, height, 8, pitch, color_space, kCGBitmapByteOrder32Big | kCGImageAlphaPremultipliedLast);
-    CGColorSpaceRelease(color_space);
-    CGContextDrawImage(context, CGRectMake(0, 0, width, height), image);
-
-    float32x4_t inv255 = vdupq_n_f32(1.0f / 255.0f);
-    float32x4_t one255 = vdupq_n_f32(255.0f);
-    float32x4_t   zero = vdupq_n_f32(0.0f);
-    int32x4_t  mask_ff = vdupq_n_s32(0xff);
-
-    uint32_t *pixel = (uint32_t *) data;
-    for (int i = 0; i < height*width; i += 4) {
-        int32x4_t source = vld1q_s32((int32_t *) pixel);
-        float32x4_t r = vcvtq_f32_s32(vandq_s32(source, mask_ff));
-        float32x4_t g = vcvtq_f32_s32(vandq_s32(vshlq_u32(source, vdupq_n_s32(-8)),  mask_ff));
-        float32x4_t b = vcvtq_f32_s32(vandq_s32(vshlq_u32(source, vdupq_n_s32(-16)), mask_ff));
-        float32x4_t a = vcvtq_f32_s32(vandq_s32(vshlq_u32(source, vdupq_n_s32(-24)), mask_ff));
-        int32x4_t mask = vreinterpretq_s32_f32(vcgtq_f32(a, zero));
-
-        r = vmulq_f32(one255, vdivq_f32(r, a));
-        g = vmulq_f32(one255, vdivq_f32(g, a));
-        b = vmulq_f32(one255, vdivq_f32(b, a));
-
-        a = one255;
-
-        r = vmulq_f32(inv255, vmulq_f32(r, a));
-        g = vmulq_f32(inv255, vmulq_f32(g, a));
-        b = vmulq_f32(inv255, vmulq_f32(b, a));
-
-        int32x4_t sr = vcvtnq_s32_f32(r);
-        int32x4_t sg = vshlq_s32(vcvtnq_s32_f32(g), vdupq_n_s32(8));
-        int32x4_t sb = vshlq_s32(vcvtnq_s32_f32(b), vdupq_n_s32(16));
-        int32x4_t sa = vshlq_s32(vcvtnq_s32_f32(a), vdupq_n_s32(24));
-
-        int32x4_t color = vorrq_s32(vorrq_s32(vorrq_s32(sr, sg), sb), sa);
-        int32x4_t masked_color = vorrq_s32(vandq_s32(color, mask), vbicq_s32(source, mask));
-        vst1q_s32((int32_t *) pixel, masked_color);
-        pixel += 4;
-    }
-
-    CGImageRef result = CGBitmapContextCreateImage(context);
-    CGContextRelease(context);
-
-    free(data);
-    return result;
 }
 
 #endif

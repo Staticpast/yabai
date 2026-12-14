@@ -13,7 +13,6 @@
 #define in_range_ie(a, b, c) (((a) >= (b)) && ((a) <  (c)))
 #define in_range_ei(a, b, c) (((a) >  (b)) && ((a) <= (c)))
 #define in_range_ee(a, b, c) (((a) >  (b)) && ((a) <  (c)))
-#define lerp(a, t, b) (((1.0-t)*a) + (t*b))
 
 #define FAILURE_MESSAGE "\x07"
 
@@ -39,7 +38,6 @@
 #define HANDLE_RIGHT  0x08
 #define HANDLE_ABS    0x10
 
-#define LAYER_AUTO    0
 #define LAYER_BELOW   kCGBackstopMenuLevelKey
 #define LAYER_NORMAL  kCGNormalWindowLevelKey
 #define LAYER_ABOVE   kCGFloatingWindowLevelKey
