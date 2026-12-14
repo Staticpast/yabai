@@ -7,7 +7,9 @@ TEST_FUNC(settings_finds_the_settings_that_a_message_changes,
     TEST_CHECK(settings_changed_by_message("config\0layout\0bsp\0window_shadow\0move\0top_padding\00012\0"), layout | padding);
     TEST_CHECK(settings_changed_by_message("config\0layout\0"), 0);
     TEST_CHECK(settings_changed_by_message("config\0window_shadow\0layout\0"), 0);
-    TEST_CHECK(settings_changed_by_message("config\0--space\0001\0layout\0bsp\0"), 0);
+    TEST_CHECK(settings_changed_by_message("config\0--space\0001\0layout\0bsp\0"), layout);
+    TEST_CHECK(settings_message_is_for_space("config\0--space\0001\0layout\0bsp\0"), true);
+    TEST_CHECK(settings_message_is_for_space("config\0layout\0bsp\0"), false);
     TEST_CHECK(settings_changed_by_message("space\0layout\0bsp\0"), 0);
     TEST_CHECK(settings_changed_by_message(""), 0);
 });
@@ -15,14 +17,19 @@ TEST_FUNC(settings_finds_the_settings_that_a_message_changes,
 TEST_FUNC(settings_config_message_changes_its_setting,
 {
     char message[32];
+    const char *change[3];
+    change[0] = "config";
+    change[1] = "window_gap";
+    change[2] = "10";
 
-    TEST_CHECK(settings_config_message("window_gap", "10", message, sizeof(message)), true);
+    TEST_CHECK(settings_message(change, 3, message, sizeof(message)), true);
     TEST_CHECK(settings_changed_by_message(message), 1u << SETTING_GAP);
 
-    TEST_CHECK(settings_config_message("window_gap", "", message, sizeof(message)), true);
+    change[2] = "";
+    TEST_CHECK(settings_message(change, 3, message, sizeof(message)), true);
     TEST_CHECK(settings_changed_by_message(message), 0);
 
-    TEST_CHECK(settings_config_message("window_gap", "10", message, 8), false);
+    TEST_CHECK(settings_message(change, 3, message, 8), false);
 });
 
 static bool settings_test_edit(const char *text, enum setting setting, const char *value, const char *expected)

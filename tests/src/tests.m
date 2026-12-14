@@ -24,6 +24,7 @@ typedef TEST_SIG(function);
 #include "settings.c"
 #include "updates.c"
 #include "centered.c"
+#include "shortcuts.c"
 
 #define TEST_ENTRY(name) { #name, test_##name },
 #define TEST_LIST                                              \
@@ -66,7 +67,10 @@ typedef TEST_SIG(function);
     TEST_ENTRY(centered_layout_adds_a_column_while_it_has_space) \
     TEST_ENTRY(centered_layout_needs_a_wide_display) \
     TEST_ENTRY(centered_layout_has_equal_columns) \
-    TEST_ENTRY(centered_column_width_can_change_by_a_step)
+    TEST_ENTRY(centered_column_width_can_change_by_a_step) \
+    TEST_ENTRY(shortcuts_have_one_command) \
+    TEST_ENTRY(shortcuts_need_a_modifier) \
+    TEST_ENTRY(shortcuts_suggestions_are_valid_and_different)
 
 static struct {
     char *name;

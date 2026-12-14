@@ -49,7 +49,7 @@ static bool menu_bar_test_pattern_matches(const char *app, const char *name)
 {
     char pattern[MAXLEN];
     regex_t regex;
-    if (!menu_bar_app_pattern(app, pattern, sizeof(pattern))) return false;
+    if (!preferences_app_pattern(app, pattern, sizeof(pattern))) return false;
     if (regcomp(&regex, pattern, REG_EXTENDED) != 0) return false;
 
     bool result = regex_match(true, &regex, name) == REGEX_MATCH_YES;
@@ -67,5 +67,5 @@ TEST_FUNC(menu_bar_app_pattern_matches_only_the_name,
     TEST_CHECK(menu_bar_test_pattern_matches(special, special), true);
 
     char pattern[6];
-    TEST_CHECK(menu_bar_app_pattern("Notes", pattern, sizeof(pattern)), false);
+    TEST_CHECK(preferences_app_pattern("Notes", pattern, sizeof(pattern)), false);
 });

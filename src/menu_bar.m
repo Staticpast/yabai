@@ -77,40 +77,6 @@ static bool menu_bar_new_config_path(const char *xdg_home, const char *home, cha
 }
 
 //
-// NOTE: An extended regular expression that matches only this name.
-//
-
-static bool menu_bar_app_pattern(const char *app, char *buffer, int size)
-{
-    int length = 0;
-    if (size < 3) return false;
-
-    buffer[length++] = '^';
-    for (; *app; ++app) {
-        if (length + 4 > size) return false;
-        if (strchr("\\^$.[]|()*+?{}", *app)) buffer[length++] = '\\';
-        buffer[length++] = *app;
-    }
-
-    buffer[length++] = '$';
-    buffer[length] = '\0';
-    return true;
-}
-
-//
-// NOTE: The apps that the user selects with "Never Tile". They are in the preferences of yabai,
-// because the config file belongs to the user. Each app has a rule with its own label.
-//
-
-#define MENU_BAR_NEVER_TILE_KEY @"NeverTileApps"
-
-static NSArray *menu_bar_never_tile_apps(void)
-{
-    NSArray *apps = [[NSUserDefaults standardUserDefaults] stringArrayForKey:MENU_BAR_NEVER_TILE_KEY];
-    return apps ? apps : @[];
-}
-
-//
 // NOTE: Main thread.
 //
 
@@ -585,6 +551,7 @@ void menu_bar_begin(bool is_service)
     menu_bar_init();
     g_menu_bar->is_service = is_service;
     menu_bar_show_problem(MENU_BAR_PROBLEM_NONE);
+    shortcuts_begin();
 
     // NOTE: The config file can turn the item off. Give it time to run, so that the item does not flash.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1.0f * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
@@ -640,7 +607,7 @@ static struct menu_bar_window menu_bar_focused_window(void)
     if (strlen(window->application->name) < sizeof(result.app)) {
         snprintf(result.app, sizeof(result.app), "%s", window->application->name);
         NSString *app = [NSString stringWithUTF8String:result.app];
-        result.is_never_tiled = app && [menu_bar_never_tile_apps() containsObject:app];
+        result.is_never_tiled = app && preferences_is_never_tiled(app);
     }
 
     return result;
@@ -680,7 +647,9 @@ void menu_bar_event_handled(enum event_type type)
 {
     static struct menu_bar_state last_state;
 
-    if (!g_menu_bar_started || !menu_bar_event_can_change_state(type)) return;
+    if (!g_menu_bar_started) return;
+    preferences_event_handled(type);
+    if (!menu_bar_event_can_change_state(type)) return;
 
     struct menu_bar_state state = menu_bar_current_state();
     if (memcmp(&state, &last_state, sizeof(state)) == 0) return;
@@ -732,86 +701,13 @@ static void menu_bar_report(void)
     });
 }
 
-static bool menu_bar_never_tile_label(const char *app, char *buffer, int size)
-{
-    int length = snprintf(buffer, size, "menu-bar:%s", app);
-    return length > 0 && length < size;
-}
-
-static void menu_bar_add_never_tile_rule(const char *app)
-{
-    char label[MAXLEN];
-    char pattern[MAXLEN];
-    if (!menu_bar_never_tile_label(app, label, sizeof(label))) return;
-    if (!menu_bar_app_pattern(app, pattern, sizeof(pattern)))  return;
-
-    struct rule rule = {0};
-    if (regcomp(&rule.app_regex, pattern, REG_EXTENDED) != 0) return;
-
-    rule_set_flag(&rule, RULE_APP_VALID);
-    rule.label = string_copy(label);
-    rule.app = string_copy(pattern);
-    rule.effects.manage = RULE_PROP_OFF;
-
-    rule_add(&rule);
-    rule_reapply_by_label(label);
-}
-
-static void menu_bar_remove_never_tile_rule(const char *app)
-{
-    char label[MAXLEN];
-    if (!menu_bar_never_tile_label(app, label, sizeof(label))) return;
-    rule_remove_by_label(label);
-
-    table_for (struct window *window, g_window_manager.window, {
-        if (window->is_root && string_equals(window->application->name, app)) {
-            if (window_is_standard(window) && window_level_is_standard(window) && window_can_move(window)) {
-                window_clear_flag(window, WINDOW_FLOAT);
-
-                // NOTE: A rule of the config file can also keep the app out of the layout.
-                window_manager_apply_manage_rules_to_window(&g_space_manager, &g_window_manager, window, window_title_ts(window), window_role_ts(window), window_subrole_ts(window), false);
-            }
-        }
-    })
-
-    // NOTE: A space that is not visible tiles its windows when the user opens it.
-    int count;
-    uint32_t *display_list = display_manager_active_display_list(&count);
-    for (int i = 0; display_list && i < count; ++i) {
-        uint64_t sid = display_space_id(display_list[i]);
-        if (sid && space_is_user(sid)) window_manager_validate_and_check_for_windows_on_space(&g_space_manager, &g_window_manager, sid);
-    }
-}
-
-static void menu_bar_toggle_never_tile(const char *name)
-{
-    NSString *app = [NSString stringWithUTF8String:name];
-    if (!app) return;
-
-    NSMutableArray *apps = [[menu_bar_never_tile_apps() mutableCopy] autorelease];
-    bool is_never_tiled = [apps containsObject:app];
-
-    if (is_never_tiled) {
-        [apps removeObject:app];
-    } else {
-        [apps addObject:app];
-    }
-    [[NSUserDefaults standardUserDefaults] setObject:apps forKey:MENU_BAR_NEVER_TILE_KEY];
-
-    if (is_never_tiled) {
-        menu_bar_remove_never_tile_rule(name);
-    } else {
-        menu_bar_add_never_tile_rule(name);
-    }
-}
-
 static EVENT_HANDLER(MENU_BAR_ACTION)
 {
     debug("%s: %d\n", __FUNCTION__, param1);
     g_menu_bar_started = true;
 
     if (param1 == MENU_BAR_ACTION_BEGIN) {
-        for (NSString *app in menu_bar_never_tile_apps()) menu_bar_add_never_tile_rule([app UTF8String]);
+        preferences_begin();
         return;
     }
 
@@ -827,7 +723,8 @@ static EVENT_HANDLER(MENU_BAR_ACTION)
         if (param1 == MENU_BAR_ACTION_TOGGLE_FLOAT) {
             window_manager_make_window_floating(&g_space_manager, &g_window_manager, window, !window_check_flag(window, WINDOW_FLOAT), false);
         } else {
-            menu_bar_toggle_never_tile(window->application->name);
+            NSString *app = [NSString stringWithUTF8String:window->application->name];
+            if (app) preferences_toggle_never_tile(app);
         }
         return;
     }

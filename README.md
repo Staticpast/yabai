@@ -32,6 +32,8 @@ The `staticpast` branch starts from the upstream `master` branch and adds its ow
 - It has a menu bar item. The item shows the layout of the space, and has a menu to change the layout, float a window, keep an app out of the layout, open the config file, and report a problem. To hide it, run `yabai -m config menu_bar_icon off`.
 - `yabai -m config centered_layout on` keeps windows in the center of a large display. `centered_column_width` sets the width of one column, and the same value is correct for all displays. It has no effect on a display that is not much wider than one column, for example a laptop. To change one space, for example with a shortcut, run `yabai -m space --toggle centered`. To change the width, run `yabai -m config centered_column_width +100`.
 - It has a settings window for the `config` options that work on macOS 27, so yabai can tile windows without a config file. yabai applies the settings before the config file runs, and the config file wins. If the config file sets an option with a plain `yabai -m config` command, the window changes the value in the file. If the file uses a variable, a condition or the same option two times, the window shows a lock.
+- The settings window can also open an app on a space, keep an app out of the layout, and give one space its own layout and spacing. These are in the preferences of yabai, and a command in the config file for the same space wins.
+- It has keyboard shortcuts for the most common commands. There are none until you select them in the settings window. If skhd has the same shortcut, skhd gets the keys.
 - It asks GitHub for the latest release one time each day, and the menu shows a new version. It does not install the version. To turn this off, use the settings window.
 - `scripts/install-local.sh` builds, signs and installs yabai from a checkout.
 - `mise.toml` has tasks to build, test, install and release yabai. Only a release needs mise. Run `mise tasks` to list them.
@@ -133,7 +135,7 @@ Each upstream release changes `scripts/install.sh`, which this build does not ha
 - [Upstream wiki](https://github.com/asmvik/yabai/wiki)
 - [Example configuration](examples)
 
-Use [skhd](https://github.com/asmvik/skhd) or a similar tool for keyboard shortcuts.
+For more keyboard shortcuts than the settings window has, use [skhd](https://github.com/asmvik/skhd) or a similar tool.
 
 ## Bug reports
 

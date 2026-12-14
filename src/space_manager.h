@@ -62,6 +62,7 @@ struct view *space_manager_tile_window_on_space(struct space_manager *sm, struct
 bool space_manager_equalize_space(struct space_manager *sm, uint64_t sid, uint32_t axis_flag);
 void space_manager_set_centered_layout_for_all_spaces(struct space_manager *sm, bool enabled);
 void space_manager_set_centered_column_width(struct space_manager *sm, int width);
+void space_manager_set_centered_for_view(struct view *view, bool enabled, bool by_user);
 bool space_manager_toggle_centered_for_space(struct space_manager *sm, uint64_t sid);
 bool space_manager_balance_space(struct space_manager *sm, uint64_t sid, uint32_t axis_flag);
 void space_manager_toggle_window_split(struct space_manager *sm, struct window *window);

@@ -85,8 +85,11 @@ static uint32_t settings_changed_by_message(const char *message)
     if (!string_equals(message, "config")) return 0;
     message += strlen(message) + 1;
 
-    // NOTE: The window shows the global values. A value for one space does not change them.
-    if (string_equals(message, "--space")) return 0;
+    // NOTE: Skip the space.
+    if (string_equals(message, "--space")) {
+        message += strlen(message) + 1;
+        if (*message) message += strlen(message) + 1;
+    }
 
     while (*message) {
         const char *command = message;
@@ -103,16 +106,27 @@ static uint32_t settings_changed_by_message(const char *message)
     return result;
 }
 
-static bool settings_config_message(const char *command, const char *value, char *buffer, int size)
+static bool settings_message_is_for_space(const char *message)
 {
-    int length = strlen("config") + 1 + strlen(command) + 1 + strlen(value) + 1 + 1;
-    if (length > size) return false;
+    return string_equals(message, "config") && string_equals(message + strlen(message) + 1, "--space");
+}
 
+//
+// NOTE: A message is a list of strings, and an empty string ends it.
+//
+
+static bool settings_message(const char **arguments, int count, char *buffer, int size)
+{
+    int length = 0;
     memset(buffer, 0, size);
-    char *cursor = buffer;
-    cursor = stpcpy(cursor, "config") + 1;
-    cursor = stpcpy(cursor, command) + 1;
-    stpcpy(cursor, value);
+
+    for (int i = 0; i < count; ++i) {
+        int argument_length = strlen(arguments[i]) + 1;
+        if (length + argument_length + 1 > size) return false;
+        memcpy(buffer + length, arguments[i], argument_length);
+        length += argument_length;
+    }
+
     return true;
 }
 
@@ -261,12 +275,16 @@ static void settings_post_change(enum setting setting, NSString *value)
     event_loop_post(&g_event_loop, SETTINGS_ACTION, change, SETTINGS_ACTION_CHANGE);
 }
 
-static void settings_post_never_tile(NSString *app)
+//
+// NOTE: The event loop thread releases the object.
+//
+
+static void settings_post_object(enum settings_action action, id object)
 {
-    event_loop_post(&g_event_loop, SETTINGS_ACTION, string_copy((char *) [app UTF8String]), SETTINGS_ACTION_TOGGLE_NEVER_TILE);
+    event_loop_post(&g_event_loop, SETTINGS_ACTION, [object retain], action);
 }
 
-#define SETTINGS_WIDTH      480
+#define SETTINGS_WIDTH      540
 #define SETTINGS_MARGIN     20
 #define SETTINGS_CARD_WIDTH (SETTINGS_WIDTH - 2 * SETTINGS_MARGIN)
 
@@ -274,7 +292,9 @@ static const struct { const char *title; const char *symbol; } settings_pane[] =
 {
     { "Layout",  "rectangle.split.2x1" },
     { "Windows", "macwindow.on.rectangle" },
-    { "Mouse",    "computermouse" },
+    { "Apps",      "square.grid.2x2" },
+    { "Mouse",     "computermouse" },
+    { "Shortcuts", "keyboard" },
     { "General",  "gearshape" },
     { "Advanced", "slider.horizontal.3" }
 };
@@ -393,6 +413,95 @@ static const struct { const char *title; const char *symbol; } settings_pane[] =
 }
 @end
 
+//
+// NOTE: A button that records a shortcut. Escape stops, and Delete removes the shortcut.
+//
+
+@interface ShortcutButton : NSButton
+{
+@public
+    int index;
+    bool is_recording;
+    id owner;
+}
+- (void)showShortcut;
+@end
+
+@implementation ShortcutButton
+- (BOOL)acceptsFirstResponder { return YES; }
+
+- (void)showShortcut
+{
+    struct shortcut shortcut;
+    bool has_shortcut = shortcuts_get(index, &shortcut);
+
+    [self setTitle:is_recording ? @"Press keys…" : has_shortcut ? shortcuts_description(&shortcut) : @"None"];
+    [self setContentTintColor:is_recording ? [NSColor controlAccentColor] : has_shortcut ? nil : [NSColor tertiaryLabelColor]];
+}
+
+- (void)setRecording:(bool)recording
+{
+    if (is_recording == recording) return;
+    is_recording = recording;
+    shortcuts_pause(recording);
+    [self showShortcut];
+}
+
+- (void)toggleRecording:(id)sender
+{
+    (void) sender;
+    bool recording = !is_recording;
+    [[self window] makeFirstResponder:recording ? self : nil];
+    [self setRecording:recording];
+}
+
+- (BOOL)resignFirstResponder
+{
+    [self setRecording:false];
+    return [super resignFirstResponder];
+}
+
+- (void)viewWillMoveToWindow:(NSWindow *)new_window
+{
+    if (!new_window) [self setRecording:false];
+    [super viewWillMoveToWindow:new_window];
+}
+
+- (void)record:(NSEvent *)event
+{
+    struct shortcut shortcut = { .key = [event keyCode], .modifiers = [event modifierFlags] & SHORTCUTS_MOD_MASK };
+
+    if (!shortcut.modifiers && shortcut.key == kVK_Escape) {
+        [[self window] makeFirstResponder:nil];
+    } else if (!shortcut.modifiers && (shortcut.key == kVK_Delete || shortcut.key == kVK_ForwardDelete)) {
+        shortcuts_set(index, NULL);
+        [[self window] makeFirstResponder:nil];
+    } else if (shortcuts_is_valid(&shortcut)) {
+        shortcuts_set(index, &shortcut);
+        [[self window] makeFirstResponder:nil];
+        [owner performSelector:@selector(showShortcuts)];
+    } else {
+        NSBeep();
+    }
+}
+
+- (void)keyDown:(NSEvent *)event
+{
+    if (is_recording) {
+        [self record:event];
+    } else {
+        [super keyDown:event];
+    }
+}
+
+- (BOOL)performKeyEquivalent:(NSEvent *)event
+{
+    if (!is_recording) return [super performKeyEquivalent:event];
+    [self record:event];
+    return YES;
+}
+@end
+
 @interface SettingsDocument : NSView
 @end
 
@@ -418,10 +527,24 @@ static const struct { const char *title; const char *symbol; } settings_pane[] =
     NSStackView *app_rows;
     NSTextField *config_path;
     NSButton *config_button;
-    NSArray *apps;
+    NSPopUpButton *space_popup;
+    NSButton *space_reset;
+    ShortcutButton *shortcut_button[array_count(shortcut_commands)];
+    NSDictionary *apps;
+    NSArray *spaces;
+    NSString *selected_space;
     NSDictionary *values;
 }
 @end
+
+//
+// NOTE: A space can have these settings for itself.
+//
+
+static bool settings_is_for_space(int setting)
+{
+    return (setting >= SETTING_LAYOUT && setting <= SETTING_CENTERED) || setting == SETTING_ALL_EDGES;
+}
 
 static Settings *g_settings;
 
@@ -703,7 +826,7 @@ static Settings *g_settings;
     NSTextField *missing = [self smallLabel:@"Shadow, opacity and animation options are not here, because they do not work on macOS 27." width:SETTINGS_CARD_WIDTH];
 
     app_rows = [self vertical:@[] spacing:0];
-    NSView *never_tile = [self section:@"Never Tile" rows:@[app_rows]];
+    NSView *app_list = [self section:nil rows:@[app_rows]];
 
     config_path = [self smallLabel:@"" width:320];
     config_button = [NSButton buttonWithTitle:@"" target:self action:@selector(configFile:)];
@@ -729,13 +852,54 @@ static Settings *g_settings;
     NSStackView *layout_header = [NSStackView stackViewWithViews:@[layout_title, [self lockFor:SETTING_LAYOUT]]];
     NSView *layout = [self vertical:@[layout_header, [self card:@[[self layoutPicker]]]] spacing:8];
 
-    pane[0] = [self vertical:@[layout, spacing, large_screens] spacing:20];
-    pane[1] = [self vertical:@[new_windows, windows, never_tile] spacing:20];
-    pane[2] = [self vertical:@[mouse_focus, mouse_drag] spacing:20];
-    pane[3] = general;
-    pane[4] = [self vertical:@[edges, system, missing] spacing:20];
+    space_popup = [[[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO] autorelease];
+    [space_popup setBordered:NO];
+    [space_popup setTarget:self];
+    [space_popup setAction:@selector(spaceSelected:)];
+    [space_popup setAccessibilityLabel:@"Settings for"];
+    space_reset = [NSButton buttonWithTitle:@"Reset" target:self action:@selector(resetSpace:)];
+    [space_reset setToolTip:@"Use the settings for all spaces"];
+    NSView *space_card = [self card:@[[self rowWithLeft:@[[NSTextField labelWithString:@"Settings for"]] right:@[space_reset, space_popup]]]];
 
-    content = [self vertical:@[lock_banner, pane[0], pane[1], pane[2], pane[3], pane[4]] spacing:20];
+    NSMutableArray *shortcut_sections = [NSMutableArray array];
+    NSMutableArray *shortcut_rows = nil;
+    for (int i = 0; i < array_count(shortcut_commands); ++i) {
+        if (i == 0 || !string_equals(shortcut_commands[i].group, shortcut_commands[i - 1].group)) {
+            if (shortcut_rows) [shortcut_sections addObject:[self section:@(shortcut_commands[i - 1].group) rows:shortcut_rows]];
+            shortcut_rows = [NSMutableArray array];
+        }
+
+        ShortcutButton *button = [[[ShortcutButton alloc] initWithFrame:NSZeroRect] autorelease];
+        button->index = i;
+        [button setBezelStyle:NSBezelStylePush];
+        button->owner = self;
+        [button setTarget:button];
+        [button setAction:@selector(toggleRecording:)];
+        [button setAccessibilityLabel:@(shortcut_commands[i].title)];
+        [[button widthAnchor] constraintEqualToConstant:120].active = YES;
+        [button showShortcut];
+        shortcut_button[i] = button;
+
+        [shortcut_rows addObject:[self rowWithLeft:@[[NSTextField labelWithString:@(shortcut_commands[i].title)]] right:@[button]]];
+    }
+    [shortcut_sections addObject:[self section:@(shortcut_commands[array_count(shortcut_commands) - 1].group) rows:shortcut_rows]];
+
+    NSButton *suggest = [NSButton buttonWithTitle:@"Use Suggested" target:self action:@selector(useSuggestedShortcuts:)];
+    [suggest setToolTip:@"Replaces all shortcuts in this window"];
+    NSButton *clear = [NSButton buttonWithTitle:@"Remove All" target:self action:@selector(removeShortcuts:)];
+    NSTextField *shortcuts_text = [self smallLabel:@"Click a shortcut, then press the keys. If skhd has the same shortcut, skhd gets the keys." width:250];
+    [shortcut_sections insertObject:[self card:@[[self rowWithLeft:@[shortcuts_text] right:@[suggest, clear]]]] atIndex:0];
+
+    pane[0] = [self vertical:@[space_card, layout, spacing, large_screens] spacing:20];
+    pane[1] = [self vertical:@[new_windows, windows] spacing:20];
+    pane[2] = app_list;
+    pane[3] = [self vertical:@[mouse_focus, mouse_drag] spacing:20];
+    pane[4] = [self vertical:shortcut_sections spacing:20];
+    pane[5] = general;
+    pane[6] = [self vertical:@[edges, system, missing] spacing:20];
+
+    content = [self vertical:@[lock_banner] spacing:20];
+    for (int i = 0; i < array_count(settings_pane); ++i) [content addArrangedSubview:pane[i]];
     [content setEdgeInsets:NSEdgeInsetsMake(12, SETTINGS_MARGIN, SETTINGS_MARGIN, SETTINGS_MARGIN)];
     [content setTranslatesAutoresizingMaskIntoConstraints:NO];
 
@@ -855,29 +1019,162 @@ static Settings *g_settings;
     return [NSImage imageWithSystemSymbolName:@"app.dashed" accessibilityDescription:nil];
 }
 
+- (NSPopUpButton *)appPopup:(NSString *)app action:(SEL)action label:(NSString *)label
+{
+    NSPopUpButton *popup = [[[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO] autorelease];
+    [popup setBordered:NO];
+    [popup setTarget:self];
+    [popup setAction:action];
+    [popup setIdentifier:app];
+    [popup setAccessibilityLabel:[NSString stringWithFormat:label, app]];
+    return popup;
+}
+
+- (NSString *)titleForSpace:(NSDictionary *)space
+{
+    bool has_more_displays = [[[spaces lastObject] objectForKey:@"display"] intValue] > 1;
+    if (!has_more_displays) return [NSString stringWithFormat:@"Space %@", space[@"index"]];
+    return [NSString stringWithFormat:@"Space %@, Display %@", space[@"index"], space[@"display"]];
+}
+
 - (void)loadAppRows
 {
     for (NSView *view in [[[app_rows views] copy] autorelease]) {
         [app_rows removeView:view];
     }
 
-    for (NSString *name in apps) {
+    for (NSString *name in [[apps allKeys] sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)]) {
+        NSDictionary *entry = apps[name];
+
         NSImageView *icon = [NSImageView imageViewWithImage:[self iconForApp:name]];
         [[icon widthAnchor] constraintEqualToConstant:22].active = YES;
         [[icon heightAnchor] constraintEqualToConstant:22].active = YES;
 
-        NSButton *remove = [NSButton buttonWithImage:[NSImage imageWithSystemSymbolName:@"minus.circle.fill" accessibilityDescription:[@"Remove " stringByAppendingString:name]] target:self action:@selector(removeNeverTile:)];
+        NSPopUpButton *space_choice = [self appPopup:name action:@selector(appSpaceChanged:) label:@"Space for %@"];
+        [space_choice addItemWithTitle:@"Any space"];
+        NSString *space_uuid = entry[PREFERENCES_SPACE];
+        bool found = false;
+        for (NSDictionary *space in spaces) {
+            [space_choice addItemWithTitle:[self titleForSpace:space]];
+            [[space_choice lastItem] setRepresentedObject:space[@"uuid"]];
+            if ([space[@"uuid"] isEqual:space_uuid]) {
+                [space_choice selectItem:[space_choice lastItem]];
+                found = true;
+            }
+        }
+        if (space_uuid && !found) {
+            [space_choice addItemWithTitle:@"Space not connected"];
+            [[space_choice lastItem] setRepresentedObject:space_uuid];
+            [space_choice selectItem:[space_choice lastItem]];
+        }
+
+        NSPopUpButton *tile_choice = [self appPopup:name action:@selector(appTilingChanged:) label:@"Tiling for %@"];
+        [tile_choice addItemWithTitle:@"Tile"];
+        [tile_choice addItemWithTitle:@"Never tile"];
+        [tile_choice selectItemAtIndex:[entry[PREFERENCES_NEVER_TILE] boolValue] ? 1 : 0];
+
+        NSButton *remove = [NSButton buttonWithImage:[NSImage imageWithSystemSymbolName:@"minus.circle.fill" accessibilityDescription:[@"Remove " stringByAppendingString:name]] target:self action:@selector(removeApp:)];
         [remove setBordered:NO];
         [remove setContentTintColor:[NSColor tertiaryLabelColor]];
         [remove setIdentifier:name];
 
-        [app_rows addArrangedSubview:[self rowWithLeft:@[icon, [NSTextField labelWithString:name]] right:@[remove]]];
+        NSTextField *label = [NSTextField labelWithString:name];
+        [label setLineBreakMode:NSLineBreakByTruncatingTail];
+        [label setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
+
+        [app_rows addArrangedSubview:[self rowWithLeft:@[icon, label] right:@[space_choice, tile_choice, remove]]];
         [app_rows addArrangedSubview:[self separator]];
     }
 
-    NSTextField *hint = [self smallLabel:[apps count] ? @"These apps keep their own window sizes" : @"Choose apps that keep their own window sizes" width:280];
-    NSButton *add = [NSButton buttonWithTitle:@"Add App…" target:self action:@selector(chooseNeverTile:)];
+    NSTextField *hint = [self smallLabel:@"Choose the space where the new windows of an app open, or keep an app out of the layout" width:330];
+    NSButton *add = [NSButton buttonWithTitle:@"Add App…" target:self action:@selector(chooseApp:)];
     [app_rows addArrangedSubview:[self rowWithLeft:@[hint] right:@[add]]];
+}
+
+- (void)setEntry:(NSDictionary *)entry forApp:(NSString *)app
+{
+    settings_post_object(SETTINGS_ACTION_SET_APP, entry ? @{ @"app": app, @"entry": entry } : @{ @"app": app });
+}
+
+- (void)appSpaceChanged:(NSPopUpButton *)sender
+{
+    NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithDictionary:apps[[sender identifier]]];
+    entry[PREFERENCES_SPACE] = [[sender selectedItem] representedObject];
+    [self setEntry:entry forApp:[sender identifier]];
+}
+
+- (void)appTilingChanged:(NSPopUpButton *)sender
+{
+    NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithDictionary:apps[[sender identifier]]];
+    entry[PREFERENCES_NEVER_TILE] = [sender indexOfSelectedItem] == 1 ? @YES : nil;
+    [self setEntry:entry forApp:[sender identifier]];
+}
+
+- (void)removeApp:(NSButton *)sender
+{
+    [self setEntry:nil forApp:[sender identifier]];
+}
+
+- (void)showShortcuts
+{
+    for (int i = 0; i < array_count(shortcut_commands); ++i) [shortcut_button[i] showShortcut];
+}
+
+- (void)useSuggestedShortcuts:(id)sender
+{
+    (void) sender;
+    shortcuts_use_suggestions();
+    [self showShortcuts];
+}
+
+- (void)removeShortcuts:(id)sender
+{
+    (void) sender;
+    shortcuts_clear();
+    [self showShortcuts];
+}
+
+- (void)loadSpacePopup
+{
+    NSDictionary *own = [[NSUserDefaults standardUserDefaults] dictionaryForKey:PREFERENCES_SPACES_KEY];
+
+    [space_popup removeAllItems];
+    [space_popup addItemWithTitle:@"All spaces"];
+    [[space_popup menu] addItem:[NSMenuItem separatorItem]];
+
+    NSMenuItem *selected = nil;
+    for (NSDictionary *space in spaces) {
+        NSString *title = [self titleForSpace:space];
+        if (own[space[@"uuid"]]) title = [title stringByAppendingString:@" (own settings)"];
+
+        NSMenuItem *menu_item = [[[NSMenuItem alloc] initWithTitle:title action:NULL keyEquivalent:@""] autorelease];
+        [menu_item setRepresentedObject:space[@"uuid"]];
+        [[space_popup menu] addItem:menu_item];
+        if ([space[@"uuid"] isEqual:selected_space]) selected = menu_item;
+    }
+
+    if (selected) {
+        [space_popup selectItem:selected];
+    } else {
+        [selected_space release];
+        selected_space = nil;
+        [space_popup selectItemAtIndex:0];
+    }
+
+    [space_reset setHidden:!selected_space || !own[selected_space]];
+}
+
+- (void)spaceSelected:(NSPopUpButton *)sender
+{
+    [selected_space release];
+    selected_space = [[[sender selectedItem] representedObject] copy];
+    event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
+}
+
+- (void)resetSpace:(id)sender
+{
+    (void) sender;
+    if (selected_space) settings_post_object(SETTINGS_ACTION_RESET_SPACE, selected_space);
 }
 
 - (void)show
@@ -899,14 +1196,32 @@ static Settings *g_settings;
     event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
 }
 
-- (void)loadValues:(NSDictionary *)new_values locked:(uint32_t)locked apps:(NSArray *)new_apps
+- (void)loadValues:(NSDictionary *)new_values locked:(uint32_t)locked lockedForSpaces:(uint32_t)locked_for_spaces apps:(NSDictionary *)new_apps spaces:(NSArray *)new_spaces
 {
-    bool apps_changed = !apps || ![apps isEqualToArray:new_apps];
+    bool apps_changed = !apps || ![apps isEqual:new_apps] || ![spaces isEqual:new_spaces];
+
+    [apps release];
+    apps = [new_apps retain];
+    [spaces release];
+    spaces = [new_spaces retain];
+
+    if (window) [self loadSpacePopup];
+
+    // NOTE: One space can have its own values.
+    for (NSDictionary *space in selected_space ? spaces : nil) {
+        if (![space[@"uuid"] isEqual:selected_space]) continue;
+
+        NSMutableDictionary *space_values = [[new_values mutableCopy] autorelease];
+        [space_values addEntriesFromDictionary:space[@"values"]];
+        new_values = space_values;
+
+        for (int i = 0; i < SETTING_COUNT; ++i) {
+            if (settings_is_for_space(i)) locked = (locked & ~(1u << i)) | (locked_for_spaces & (1u << i));
+        }
+    }
 
     [values release];
     values = [new_values retain];
-    [apps release];
-    apps = [new_apps retain];
 
     if (!window) return;
 
@@ -914,6 +1229,7 @@ static Settings *g_settings;
     in_config_file = 0;
     NSString *text = locked ? settings_read_config_file() : nil;
     for (int i = 0; i < SETTING_COUNT; ++i) {
+        if (selected_space && settings_is_for_space(i)) continue;
         if ((locked & (1u << i)) && settings_can_edit_config_file(text, i)) in_config_file |= 1u << i;
     }
     locked &= ~in_config_file;
@@ -961,6 +1277,9 @@ static Settings *g_settings;
     }
     [self updateTiles];
 
+    // NOTE: The width is the same for all spaces.
+    if (selected_space) [control[SETTING_COLUMN_WIDTH] setEnabled:NO];
+
     [updates_toggle setState:updates_is_enabled() ? NSControlStateValueOn : NSControlStateValueOff];
 
     bool has_config_file = settings_has_config_file();
@@ -986,6 +1305,11 @@ static Settings *g_settings;
 
 - (void)save:(NSString *)value for:(enum setting)setting
 {
+    if (selected_space && settings_is_for_space(setting)) {
+        settings_post_object(SETTINGS_ACTION_SET_SPACE, @{ @"space": selected_space, @"setting": @(setting), @"value": value });
+        return;
+    }
+
     if (in_config_file & (1u << setting)) {
         // NOTE: Read the file again, because the user can have it open in an editor.
         NSString *text = settings_read_config_file();
@@ -1105,30 +1429,25 @@ static Settings *g_settings;
                                                                                   alpha:((color >> 24) & 0xff) / 255.0]];
 }
 
-- (void)removeNeverTile:(NSButton *)sender
-{
-    settings_post_never_tile([sender identifier]);
-}
-
-- (void)chooseNeverTile:(NSButton *)sender
+- (void)chooseApp:(NSButton *)sender
 {
     NSMutableSet *names = [NSMutableSet set];
     for (NSRunningApplication *application in [[NSWorkspace sharedWorkspace] runningApplications]) {
         if ([application activationPolicy] != NSApplicationActivationPolicyRegular) continue;
         NSString *name = [application localizedName];
-        if (name && ![apps containsObject:name]) [names addObject:name];
+        if (name && !apps[name]) [names addObject:name];
     }
 
     NSMenu *menu = [[[NSMenu alloc] init] autorelease];
     for (NSString *name in [[names allObjects] sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)]) {
-        [[menu addItemWithTitle:name action:@selector(addNeverTile:) keyEquivalent:@""] setTarget:self];
+        [[menu addItemWithTitle:name action:@selector(addApp:) keyEquivalent:@""] setTarget:self];
     }
     [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, NSMaxY([sender bounds])) inView:sender];
 }
 
-- (void)addNeverTile:(NSMenuItem *)sender
+- (void)addApp:(NSMenuItem *)sender
 {
-    settings_post_never_tile([sender title]);
+    [self setEntry:@{} forApp:[sender title]];
 }
 
 - (void)configFile:(id)sender
@@ -1209,18 +1528,24 @@ void settings_show_at_first_start(void)
 #define SETTINGS_CONFIG_FILE_SECONDS 10
 
 static uint32_t g_settings_locked;
+static uint32_t g_settings_locked_for_spaces;
 static uint64_t g_settings_start_time;
 
 void settings_message_received(const char *message)
 {
     if (read_os_timer() - g_settings_start_time > SETTINGS_CONFIG_FILE_SECONDS * read_os_freq()) return;
-    g_settings_locked |= settings_changed_by_message(message);
+
+    if (settings_message_is_for_space(message)) {
+        g_settings_locked_for_spaces |= settings_changed_by_message(message);
+    } else {
+        g_settings_locked |= settings_changed_by_message(message);
+    }
 }
 
-static void settings_run_config(const char *command, const char *value, char *response, int size)
+static void settings_run_message(const char **arguments, int count, char *response, int size)
 {
     char message[MAXLEN];
-    if (!settings_config_message(command, value, message, sizeof(message))) return;
+    if (!settings_message(arguments, count, message, sizeof(message))) return;
 
     char *output = NULL;
     size_t length = 0;
@@ -1235,6 +1560,12 @@ static void settings_run_config(const char *command, const char *value, char *re
         response[strcspn(response, "\n")] = '\0';
     }
     free(output);
+}
+
+static void settings_run_config(const char *command, const char *value, char *response, int size)
+{
+    const char *arguments[] = { "config", command, value };
+    settings_run_message(arguments, array_count(arguments), response, size);
 }
 
 static void settings_apply_saved(void)
@@ -1258,10 +1589,18 @@ static void settings_load(void)
         values[@(i)] = @(settings_accepted_value(i, value));
     }
 
-    NSArray *apps = [menu_bar_never_tile_apps() sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
+    NSMutableArray *spaces = [NSMutableArray array];
+    for (NSDictionary *space in preferences_spaces()) {
+        NSMutableDictionary *entry = [[space mutableCopy] autorelease];
+        entry[@"values"] = preferences_space_values([space[@"sid"] unsignedLongLongValue]);
+        [spaces addObject:entry];
+    }
+
+    NSDictionary *apps = preferences_dictionary(PREFERENCES_APPS_KEY);
+    uint32_t locked_for_spaces = g_settings_locked_for_spaces;
 
     dispatch_async(dispatch_get_main_queue(), ^{
-        [g_settings loadValues:values locked:locked apps:apps];
+        [g_settings loadValues:values locked:locked lockedForSpaces:locked_for_spaces apps:apps spaces:spaces];
     });
 }
 
@@ -1273,16 +1612,31 @@ static EVENT_HANDLER(SETTINGS_ACTION)
     case SETTINGS_ACTION_APPLY_SAVED:
         g_settings_start_time = read_os_timer();
         settings_apply_saved();
+        preferences_apply_spaces();
         return;
     case SETTINGS_ACTION_CHANGE: {
         struct settings_change *change = context;
         settings_run_config(settings_command[change->setting], change->value, NULL, 0);
         free(change);
     } break;
-    case SETTINGS_ACTION_TOGGLE_NEVER_TILE:
-        menu_bar_toggle_never_tile(context);
-        free(context);
-        break;
+    case SETTINGS_ACTION_SET_APP: {
+        NSDictionary *change = [(NSDictionary *) context autorelease];
+        preferences_set_app(change[@"app"], change[@"entry"]);
+    } break;
+    case SETTINGS_ACTION_SET_SPACE: {
+        NSDictionary *change = [(NSDictionary *) context autorelease];
+        preferences_set_space_value(change[@"space"], [change[@"setting"] intValue], change[@"value"]);
+    } break;
+    case SETTINGS_ACTION_RESET_SPACE: {
+        NSString *space = [(NSString *) context autorelease];
+        preferences_reset_space(space);
+    } break;
+    case SETTINGS_ACTION_RUN: {
+        const char **arguments = context;
+        int count = 0;
+        while (arguments[count]) ++count;
+        settings_run_message(arguments, count, NULL, 0);
+    } return;
     }
 
     settings_load();
