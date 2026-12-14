@@ -7,6 +7,7 @@
 // The menu sends its actions to the event loop thread as events.
 //
 
+#define APP_NAME @"Yabai by Staticpast"
 #define MENU_BAR_MAX_DISPLAYS 16
 #define MENU_BAR_MAX_APP_NAME 128
 

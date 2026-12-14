@@ -1,6 +1,6 @@
 [![](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE.txt)
 
-# yabai (Staticpast build)
+# Yabai by Staticpast
 
 A build of yabai that closes the layout gaps that hidden windows leave on macOS 27, with a script to build, sign and install it.
 
@@ -68,7 +68,7 @@ The scripting addition has no support for macOS 27. Its space functions do not w
    yabai --start-service
    ```
 
-4. Allow yabai in System Settings > Privacy & Security > Accessibility. yabai starts when it has the permission.
+4. Allow Yabai by Staticpast in System Settings > Privacy & Security > Accessibility. yabai starts when it has the permission.
 
 To upgrade, run `brew upgrade --cask staticpast/tap/yabai` and `yabai --restart-service`. macOS keeps the permission.
 

@@ -87,11 +87,11 @@ static void updates_did_load(NSString *latest, bool show_result)
 
     NSString *current = updates_current_version();
     if (!is_valid) {
-        updates_show_result(@"yabai could not check for updates", @"Check your internet connection and try again.", false);
+        updates_show_result(@"Yabai could not check for updates", @"Check your internet connection and try again.", false);
     } else if (updates_is_newer([latest UTF8String], [current UTF8String])) {
-        updates_show_result([NSString stringWithFormat:@"yabai %@ is available", latest], [NSString stringWithFormat:@"You have version %@.", current], true);
+        updates_show_result([NSString stringWithFormat:@"Yabai %@ is available", latest], [NSString stringWithFormat:@"You have version %@.", current], true);
     } else {
-        updates_show_result(@"yabai is up to date", [NSString stringWithFormat:@"You have version %@.", current], false);
+        updates_show_result(@"Yabai is up to date", [NSString stringWithFormat:@"You have version %@.", current], false);
     }
 }
 

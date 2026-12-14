@@ -154,23 +154,23 @@ static void menu_bar_open_file(const char *path)
 
         item = [[[NSStatusBar systemStatusBar] statusItemWithLength:NSSquareStatusItemLength] retain];
         [item setMenu:menu];
-        [[item button] setToolTip:@"Yabai by Staticpast"];
+        [[item button] setToolTip:APP_NAME];
     }
 
     enum menu_bar_kind kind = menu_bar_space_for_display(&state, 0).kind;
-    NSString *description = @"yabai";
+    NSString *description = @"Yabai";
     NSImage *image;
 
     switch (kind) {
-    case MENU_BAR_KIND_BSP:        description = @"yabai: tiled";            break;
-    case MENU_BAR_KIND_STACK:      description = @"yabai: stacked";          break;
-    case MENU_BAR_KIND_FLOAT:      description = @"yabai: floating";         break;
-    case MENU_BAR_KIND_FULLSCREEN: description = @"yabai: fullscreen space"; break;
+    case MENU_BAR_KIND_BSP:        description = @"Yabai: tiled";            break;
+    case MENU_BAR_KIND_STACK:      description = @"Yabai: stacked";          break;
+    case MENU_BAR_KIND_FLOAT:      description = @"Yabai: floating";         break;
+    case MENU_BAR_KIND_FULLSCREEN: description = @"Yabai: fullscreen space"; break;
     case MENU_BAR_KIND_UNKNOWN:    break;
     }
 
     if (problem != MENU_BAR_PROBLEM_NONE) {
-        image = menu_bar_image(@"exclamationmark.triangle", @"yabai: needs action");
+        image = menu_bar_image(@"exclamationmark.triangle", @"Yabai: needs action");
     } else {
         image = layout_icon(kind, description);
     }
@@ -245,7 +245,7 @@ static void menu_bar_open_file(const char *path)
     if (current == MENU_BAR_PROBLEM_NONE && !AXIsProcessTrusted()) current = MENU_BAR_PROBLEM_ACCESSIBILITY;
 
     if (current == MENU_BAR_PROBLEM_ACCESSIBILITY) {
-        [menu addItem:[NSMenuItem sectionHeaderWithTitle:@"yabai Needs Your Permission"]];
+        [menu addItem:[NSMenuItem sectionHeaderWithTitle:@"Yabai Needs Your Permission"]];
         [self add:@"Open Accessibility Settings…" action:@selector(openAccessibilitySettings:) to:menu];
     } else if (current == MENU_BAR_PROBLEM_SEPARATE_SPACES) {
         [menu addItem:[NSMenuItem sectionHeaderWithTitle:@"Turn On “Displays have separate Spaces”, Then Log Out"]];
@@ -269,15 +269,15 @@ static void menu_bar_open_file(const char *path)
 
         if (is_service) {
             NSMenuItem *reload = [self add:@"Reload Config" action:@selector(restart:) to:menu];
-            [reload setToolTip:@"Restarts yabai. Window sizes that you changed by hand are lost."];
+            [reload setToolTip:@"Restarts Yabai. Window sizes that you changed by hand are lost."];
         }
     }
 
     [self addHelpTo:menu];
     [menu addItem:[NSMenuItem separatorItem]];
 
-    NSMenuItem *quit = [self add:@"Quit yabai" action:@selector(quit:) to:menu];
-    if (is_service) [quit setToolTip:@"yabai starts again at the next login"];
+    NSMenuItem *quit = [self add:@"Quit Yabai" action:@selector(quit:) to:menu];
+    if (is_service) [quit setToolTip:@"Yabai starts again at the next login"];
 }
 
 - (void)addSpaceItemsTo:(NSMenu *)menu
@@ -363,7 +363,7 @@ static void menu_bar_open_file(const char *path)
     [help setAutoenablesItems:NO];
 
     NSString *version = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-    [help addItem:[NSMenuItem sectionHeaderWithTitle:version ? [@"yabai " stringByAppendingString:version] : @"yabai"]];
+    [help addItem:[NSMenuItem sectionHeaderWithTitle:version ? [APP_NAME @" " stringByAppendingString:version] : APP_NAME]];
     if (version) [self add:@"Check for Updates…" action:@selector(checkForUpdates:) to:help];
     [self add:@"Documentation" action:@selector(openDocumentation:) to:help];
     [[self add:@"Report a Problem…" action:@selector(reportProblem:) to:help] setToolTip:@"Opens GitHub and copies the log"];
@@ -461,7 +461,7 @@ static void menu_bar_open_file(const char *path)
     if (problem == MENU_BAR_PROBLEM_NONE) {
         event_loop_post(&g_event_loop, MENU_BAR_ACTION, NULL, MENU_BAR_ACTION_REPORT);
     } else {
-        [self reportProblemWithWindows:@"yabai did not start."];
+        [self reportProblemWithWindows:@"Yabai did not start."];
     }
 }
 
@@ -492,8 +492,8 @@ static void menu_bar_open_file(const char *path)
 
     NSString *version = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
     NSString *body = [NSString stringWithFormat:@"### What happened?\n\n\n### What did you expect?\n\n\n### Details\n\n"
-                                                 "- yabai: %@\n- macOS: %@\n- Displays: %@\n- Layout: %@\n- Accessibility permission: %@\n\n"
-                                                 "### Windows and log\n\n<!-- yabai copied a list of your windows and its log. Paste here, and remove what you do not want to share. -->\n",
+                                                 "- Yabai: %@\n- macOS: %@\n- Displays: %@\n- Layout: %@\n- Accessibility permission: %@\n\n"
+                                                 "### Windows and log\n\n<!-- Yabai copied a list of your windows and its log. Paste here, and remove what you do not want to share. -->\n",
                                                 version ? version : @"unknown",
                                                 [[NSProcessInfo processInfo] operatingSystemVersionString],
                                                 [displays componentsJoinedByString:@", "],
@@ -541,11 +541,11 @@ static void menu_bar_create_main_menu(void)
 {
     NSMenu *main_menu = [[[NSMenu alloc] init] autorelease];
 
-    NSMenu *app_menu = [[[NSMenu alloc] initWithTitle:@"yabai"] autorelease];
+    NSMenu *app_menu = [[[NSMenu alloc] initWithTitle:APP_NAME] autorelease];
     [[app_menu addItemWithTitle:@"Settings…" action:@selector(openSettings:) keyEquivalent:@","] setTarget:g_menu_bar];
     [app_menu addItem:[NSMenuItem separatorItem]];
-    [[app_menu addItemWithTitle:@"Quit yabai" action:@selector(quit:) keyEquivalent:@"q"] setTarget:g_menu_bar];
-    [[main_menu addItemWithTitle:@"yabai" action:NULL keyEquivalent:@""] setSubmenu:app_menu];
+    [[app_menu addItemWithTitle:@"Quit Yabai" action:@selector(quit:) keyEquivalent:@"q"] setTarget:g_menu_bar];
+    [[main_menu addItemWithTitle:APP_NAME action:NULL keyEquivalent:@""] setSubmenu:app_menu];
 
     NSMenu *window_menu = [[[NSMenu alloc] initWithTitle:@"Window"] autorelease];
     [window_menu addItemWithTitle:@"Close" action:@selector(performClose:) keyEquivalent:@"w"];

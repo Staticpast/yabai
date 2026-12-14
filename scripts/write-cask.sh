@@ -16,7 +16,7 @@ cask "yabai" do
   sha256 "$(shasum -a 256 "$archive" | cut -d ' ' -f 1)"
 
   url "https://github.com/Staticpast/yabai/releases/download/v#{version}/$(basename "$archive")"
-  name "yabai"
+  name "Yabai by Staticpast"
   desc "Tiling window manager, unofficial Staticpast build"
   homepage "https://github.com/Staticpast/yabai"
 
@@ -28,10 +28,10 @@ cask "yabai" do
   manpage "#{appdir}/yabai.app/Contents/Resources/yabai.1"
 
   caveats <<~EOS
-    Start yabai now and at each login:
+    Start Yabai now and at each login:
       yabai --start-service
 
-    Then allow yabai in System Settings > Privacy & Security > Accessibility.
+    Then allow Yabai by Staticpast in System Settings > Privacy & Security > Accessibility.
 
     After an upgrade, start the new version:
       yabai --restart-service

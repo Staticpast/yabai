@@ -601,7 +601,7 @@ static Settings *g_settings;
 {
     NSArray *choices = @[@[@"Tiled", @"bsp", @"Windows fill the screen side by side"],
                          @[@"Stacked", @"stack", @"Windows fill the screen on top of each other"],
-                         @[@"Floating", @"float", @"yabai does not move your windows"]];
+                         @[@"Floating", @"float", @"Yabai does not move your windows"]];
 
     NSMutableArray *tiles = [NSMutableArray array];
     for (int i = 0; i < 3; ++i) {
@@ -741,7 +741,7 @@ static Settings *g_settings;
     [dock_toggle setAccessibilityLabel:@"Show in Dock"];
 
     NSView *general = [self section:nil rows:@[
-        [self row:@"Show menu bar icon" detail:@"If it is off, open yabai from Applications to get here" view:[self toggle:SETTING_MENU_BAR_ICON] setting:SETTING_MENU_BAR_ICON],
+        [self row:@"Show menu bar icon" detail:@"If it is off, open Yabai from Applications to get here" view:[self toggle:SETTING_MENU_BAR_ICON] setting:SETTING_MENU_BAR_ICON],
         [self rowWithLeft:@[[NSTextField labelWithString:@"Show in Dock"]] right:@[dock_toggle]],
         [self rowWithLeft:@[updates_text] right:@[updates_toggle]],
         [self rowWithLeft:@[config_text] right:@[config_button]]
@@ -1033,7 +1033,7 @@ static Settings *g_settings;
 
     [skhd_card setHidden:!has_skhd];
     [skhd_path setStringValue:path ? [path stringByAbbreviatingWithTildeInPath] : @"It has no file with shortcuts"];
-    [skhd_show setTitle:show_shortcuts ? @"Hide yabai Shortcuts" : @"Show yabai Shortcuts"];
+    [skhd_show setTitle:show_shortcuts ? @"Hide Yabai Shortcuts" : @"Show Yabai Shortcuts"];
     [skhd_show setHidden:has_shortcuts];
     [shortcuts_content setHidden:has_skhd && !has_shortcuts && !show_shortcuts];
 }

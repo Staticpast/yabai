@@ -37,6 +37,16 @@ cp assets/Info.plist "$plist"
 plutil -insert CFBundleShortVersionString -string "$version" "$plist"
 plutil -insert CFBundleVersion -string "$version" "$plist"
 plutil -insert CFBundleIconFile -string yabai "$plist"
+
+# macOS shows a localized name only if the name in Info.plist is the name of the file. The file stays
+# yabai.app, because the service file and the command link have its path.
+plutil -insert CFBundleDisplayName -string yabai "$plist"
+plutil -insert LSHasLocalizedDisplayName -bool true "$plist"
+mkdir -p "$contents/Resources/en.lproj"
+cat > "$contents/Resources/en.lproj/InfoPlist.strings" <<STRINGS
+"CFBundleDisplayName" = "Yabai by Staticpast";
+"CFBundleName" = "Yabai by Staticpast";
+STRINGS
 plutil -insert LSMinimumSystemVersion -string 27.0 "$plist"
 plutil -insert LSUIElement -bool true "$plist"
 
