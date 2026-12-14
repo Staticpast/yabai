@@ -41,7 +41,7 @@ static const struct { const char *title; const char *symbol; } settings_pane[] =
     NSSwitch *updates_toggle;
     NSSwitch *dock_toggle;
     NSTextField *bar_edge[2];
-    uint32_t in_config_file;
+    struct settings_control file;
     NSStackView *app_rows;
     NSTextField *config_path;
     NSButton *config_button;
@@ -59,15 +59,6 @@ static const struct { const char *title; const char *symbol; } settings_pane[] =
     NSDictionary *values;
 }
 @end
-
-//
-// NOTE: A space can have these settings for itself.
-//
-
-static bool settings_is_for_space(int setting)
-{
-    return (setting >= SETTING_LAYOUT && setting <= SETTING_CENTERED) || setting == SETTING_ALL_EDGES;
-}
 
 static Settings *g_settings;
 
@@ -790,7 +781,35 @@ static Settings *g_settings;
     event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
 }
 
-- (void)loadValues:(NSDictionary *)new_values locked:(uint32_t)locked lockedForSpaces:(uint32_t)locked_for_spaces apps:(NSDictionary *)new_apps spaces:(NSArray *)new_spaces
+- (bool)isForSelectedSpace:(int)setting
+{
+    return selected_space && (setting == SETTING_ALL_EDGES || space_settings_has(setting));
+}
+
+//
+// NOTE: One space can have its own commands in the config file.
+//
+
+- (void)loadControl:(uint32_t)set_at_start space:(NSDictionary *)space
+{
+    const char *text = [config_file_read() UTF8String];
+
+    uint32_t for_space = 0;
+    uint32_t for_all = 0;
+    for (int i = 0; i < SETTING_COUNT; ++i) {
+        if (space && space_settings_has(i)) for_space |= 1u << i;
+        else                                for_all   |= 1u << i;
+    }
+
+    file = settings_control_of(text, NULL, for_all, set_at_start);
+    if (space) {
+        struct settings_control own = settings_control_of(text, [[space[@"index"] stringValue] UTF8String], for_space, [space[@"set_at_start"] unsignedIntValue]);
+        file.in_file |= own.in_file;
+        file.locked  |= own.locked;
+    }
+}
+
+- (void)loadValues:(NSDictionary *)new_values setAtStart:(uint32_t)set_at_start apps:(NSDictionary *)new_apps spaces:(NSArray *)new_spaces
 {
     bool apps_changed = !apps || ![apps isEqual:new_apps] || ![spaces isEqual:new_spaces];
 
@@ -798,41 +817,28 @@ static Settings *g_settings;
     apps = [new_apps retain];
     [spaces release];
     spaces = [new_spaces retain];
-
-    if (window) [self loadSpacePopup];
-
     [values release];
     values = [new_values retain];
 
-    // NOTE: One space can have its own values. The window shows them, but a new config file has the values for all spaces.
-    NSDictionary *shown_values = values;
-    for (NSDictionary *space in selected_space ? spaces : nil) {
-        if (![space[@"uuid"] isEqual:selected_space]) continue;
-
-        NSMutableDictionary *space_values = [[values mutableCopy] autorelease];
-        [space_values addEntriesFromDictionary:space[@"values"]];
-        shown_values = space_values;
-
-        for (int i = 0; i < SETTING_COUNT; ++i) {
-            if (settings_is_for_space(i)) locked = (locked & ~(1u << i)) | (locked_for_spaces & (1u << i));
-        }
-    }
-
     if (!window) return;
+    [self loadSpacePopup];
 
-    // NOTE: The config file sets these values at the next start, so a change must go into the file. Look in the
-    // file, because it can be new or changed since the start. A script that the file runs can also set a value.
-    in_config_file = 0;
-    NSString *text = config_file_read();
-    for (int i = 0; text && i < SETTING_COUNT; ++i) {
-        if (selected_space && settings_is_for_space(i)) continue;
+    // NOTE: One space can have its own values. The window shows them, but a new config file has the values for all spaces.
+    NSDictionary *space = space_list_find(spaces, selected_space);
+    NSMutableDictionary *shown_values = [[values mutableCopy] autorelease];
+    if (space) [shown_values addEntriesFromDictionary:space[@"values"]];
 
-        int offset, length;
-        enum config_file_option option = config_file_find_option([text UTF8String], settings_command[i], &offset, &length);
-        if (option == CONFIG_FILE_OPTION_SIMPLE)  in_config_file |= 1u << i;
-        if (option == CONFIG_FILE_OPTION_COMPLEX) locked |= 1u << i;
-    }
-    locked &= ~in_config_file;
+    [self loadControl:set_at_start space:space];
+    [self showValues:shown_values];
+    [self showConfigFile];
+    [self loadSkhd];
+    if (apps_changed) [self loadAppRows];
+    [self fitWindow];
+}
+
+- (void)showValues:(NSDictionary *)shown_values
+{
+    uint32_t locked = file.locked;
 
     for (int i = 0; i < SETTING_COUNT; ++i) {
         NSString *value = shown_values[@(i)];
@@ -885,17 +891,16 @@ static Settings *g_settings;
 
     [dock_toggle setState:menu_bar_is_in_dock() ? NSControlStateValueOn : NSControlStateValueOff];
     [updates_toggle setState:updates_is_enabled() ? NSControlStateValueOn : NSControlStateValueOff];
+}
 
+- (void)showConfigFile
+{
     bool has_config_file = config_file_exists();
-    [lock_banner setHidden:locked == 0];
+    [lock_banner setHidden:file.locked == 0];
     [config_path setStringValue:has_config_file ? config_file_display_path() : @"For rules, signals and more options"];
-    if (in_config_file) [config_path setStringValue:[[config_path stringValue] stringByAppendingString:@"\nChanges in this window also update the file"]];
+    if (file.in_file) [config_path setStringValue:[[config_path stringValue] stringByAppendingString:@"\nChanges in this window also update the file"]];
     [config_button setTitle:has_config_file ? @"Edit" : @"Create…"];
     [config_button setToolTip:has_config_file ? nil : @"Creates a file with these settings. The file controls them from the next start."];
-
-    [self loadSkhd];
-    if (apps_changed) [self loadAppRows];
-    [self fitWindow];
 }
 
 - (void)updateTiles
@@ -909,24 +914,26 @@ static Settings *g_settings;
     }
 }
 
+//
+// NOTE: A value goes into the config file or into the saved settings, and then to the event loop thread.
+//
+
 - (void)save:(NSString *)value for:(enum setting)setting
 {
-    if (selected_space && settings_is_for_space(setting)) {
-        settings_post_object(SETTINGS_ACTION_SET_SPACE, @{ @"space": selected_space, @"setting": @(setting), @"value": value });
+    NSDictionary *space = [self isForSelectedSpace:setting] ? space_list_find(spaces, selected_space) : nil;
+    bool is_in_file = file.in_file & (1u << setting);
+
+    if (is_in_file && !config_file_set_option([[space[@"index"] stringValue] UTF8String], settings_command[setting], [value UTF8String])) {
+        event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
         return;
     }
 
-    if (in_config_file & (1u << setting)) {
-        if (config_file_set_option(settings_command[setting], [value UTF8String])) {
-            settings_post_object(SETTINGS_ACTION_CHANGE, @{ @"setting": @(setting), @"value": value });
-        } else {
-            event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
-        }
-        return;
+    if (space) {
+        settings_post_object(SETTINGS_ACTION_SET_SPACE, @{ @"space": selected_space, @"setting": @(setting), @"value": value, @"save": @(!is_in_file) });
+    } else {
+        if (!is_in_file) saved_set(SAVED_SETTINGS, @(settings_command[setting]), value);
+        settings_post_object(SETTINGS_ACTION_CHANGE, @{ @"setting": @(setting), @"value": value });
     }
-
-    saved_set(SAVED_SETTINGS, @(settings_command[setting]), value);
-    settings_post_object(SETTINGS_ACTION_CHANGE, @{ @"setting": @(setting), @"value": value });
 }
 
 - (void)layoutChanged:(LayoutTile *)sender
@@ -1096,7 +1103,7 @@ void settings_show_at_first_start(void)
     settings_show();
 }
 
-void settings_window_load(NSDictionary *values, uint32_t locked, uint32_t locked_for_spaces, NSDictionary *apps, NSArray *spaces)
+void settings_window_load(NSDictionary *values, uint32_t set_at_start, NSDictionary *apps, NSArray *spaces)
 {
-    [g_settings loadValues:values locked:locked lockedForSpaces:locked_for_spaces apps:apps spaces:spaces];
+    [g_settings loadValues:values setAtStart:set_at_start apps:apps spaces:spaces];
 }

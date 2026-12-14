@@ -18,6 +18,11 @@ static enum view_flag space_settings_view_flag(enum setting setting)
     }
 }
 
+bool space_settings_has(int setting)
+{
+    return space_settings_view_flag(setting) != 0;
+}
+
 static void space_settings_apply(NSDictionary *space, enum setting setting, const char *value)
 {
     struct view *view = space_manager_find_view(&g_space_manager, [space[@"sid"] unsignedLongLongValue]);
@@ -71,14 +76,21 @@ NSDictionary *space_settings_values(uint64_t sid)
               @(SETTING_CENTERED):       view->is_centered ? @"on" : @"off" };
 }
 
-void space_settings_set(NSString *uuid, enum setting setting, NSString *value)
+//
+// NOTE: Do not save the value if the config file has it.
+//
+
+void space_settings_set(NSString *uuid, enum setting setting, NSString *value, bool save)
 {
     NSDictionary *space = space_list_find(space_list(), uuid);
-    if (!space || !space_settings_view_flag(setting)) return;
+    if (!space || !space_settings_has(setting)) return;
 
-    NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithDictionary:saved_dictionary(SAVED_SPACES)[uuid]];
-    entry[@(settings_command[setting])] = value;
-    saved_set(SAVED_SPACES, uuid, entry);
+    if (save) {
+        NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithDictionary:saved_dictionary(SAVED_SPACES)[uuid]];
+        entry[@(settings_command[setting])] = value;
+        saved_set(SAVED_SPACES, uuid, entry);
+    }
+
     space_settings_apply(space, setting, [value UTF8String]);
 }
 

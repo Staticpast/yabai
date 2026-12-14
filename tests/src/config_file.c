@@ -1,6 +1,6 @@
 static bool config_file_test_edit(const char *text, const char *option, const char *value, const char *expected)
 {
-    char *edited = config_file_text_with_option(text, option, value);
+    char *edited = config_file_text_with_option(text, NULL, option, value);
     bool result = expected ? edited && string_equals(edited, expected) : edited == NULL;
     if (!result) printf("got: %s\n", edited ? edited : "(null)");
     free(edited);
@@ -61,7 +61,7 @@ TEST_FUNC(config_file_new_path_matches_the_search_order,
 static enum config_file_option config_file_test_find(const char *text)
 {
     int offset, length;
-    return config_file_find_option(text, "window_gap", &offset, &length);
+    return config_file_find_option(text, NULL, "window_gap", &offset, &length);
 }
 
 TEST_FUNC(config_file_finds_options_that_the_window_cannot_change,
@@ -76,4 +76,36 @@ TEST_FUNC(config_file_finds_options_that_the_window_cannot_change,
     // A command for one space is a different option.
     TEST_CHECK(config_file_test_find("yabai -m config --space 1 window_gap 10\n"), CONFIG_FILE_OPTION_NONE);
     TEST_CHECK(config_file_test_find("yabai -m config window_gap 10\nyabai -m config --space 1 window_gap 12\n"), CONFIG_FILE_OPTION_SIMPLE);
+});
+
+static enum config_file_option config_file_test_find_for_space(const char *text, const char *space)
+{
+    int offset, length;
+    return config_file_find_option(text, space, "window_gap", &offset, &length);
+}
+
+TEST_FUNC(config_file_finds_the_options_of_one_space,
+{
+    const char *text = "yabai -m config window_gap 10\nyabai -m config --space 3 window_gap 20\n";
+    TEST_CHECK(config_file_test_find_for_space(text, "3"), CONFIG_FILE_OPTION_SIMPLE);
+    TEST_CHECK(config_file_test_find_for_space(text, "1"), CONFIG_FILE_OPTION_NONE);
+    TEST_CHECK(config_file_test_find_for_space(text, NULL), CONFIG_FILE_OPTION_SIMPLE);
+
+    char *edited = config_file_text_with_option(text, "3", "window_gap", "5");
+    TEST_CHECK(edited && string_equals(edited, "yabai -m config window_gap 10\nyabai -m config --space 3 window_gap 5\n"), true);
+    free(edited);
+
+    edited = config_file_text_with_option(text, NULL, "window_gap", "5");
+    TEST_CHECK(edited && string_equals(edited, "yabai -m config window_gap 5\nyabai -m config --space 3 window_gap 20\n"), true);
+    free(edited);
+
+    // A label or a variable can be each space.
+    TEST_CHECK(config_file_test_find_for_space("yabai -m config --space code window_gap 20\n", "3"), CONFIG_FILE_OPTION_COMPLEX);
+    TEST_CHECK(config_file_test_find_for_space("for i in 1 2; do yabai -m config --space $i window_gap 20; done\n", "3"), CONFIG_FILE_OPTION_COMPLEX);
+    TEST_CHECK(config_file_test_find_for_space("for i in 1 2; do yabai -m config --space $i window_gap 20; done\n", NULL), CONFIG_FILE_OPTION_NONE);
+
+    // One line can have a command for a space and a command for all spaces.
+    const char *both = "yabai -m config --space 3 window_gap 20; yabai -m config window_gap 10\n";
+    TEST_CHECK(config_file_test_find_for_space(both, "3"), CONFIG_FILE_OPTION_COMPLEX);
+    TEST_CHECK(config_file_test_find_for_space(both, NULL), CONFIG_FILE_OPTION_COMPLEX);
 });
