@@ -612,22 +612,23 @@ static EVENT_HANDLER(APPLICATION_HIDDEN)
     event_signal_push(SIGNAL_APPLICATION_HIDDEN, application);
 }
 
-static void tile_created_window(struct window *window, uint32_t insertion_point)
+static void tile_created_window(struct window *window)
 {
-    if (window_manager_should_manage_window(window) && !window_manager_find_managed_window(&g_window_manager, window) && !native_tabs_window_created(window)) {
-        uint64_t sid;
+    uint64_t sid;
 
-        if (g_window_manager.window_origin_mode == WINDOW_ORIGIN_DEFAULT) {
-            sid = native_tabs_window_space(window);
-        } else if (g_window_manager.window_origin_mode == WINDOW_ORIGIN_FOCUSED) {
-            sid = g_space_manager.current_space_id;
-        } else /* if (g_window_manager.window_origin_mode == WINDOW_ORIGIN_CURSOR) */ {
-            sid = space_manager_cursor_space();
-        }
-
-        struct view *view = space_manager_tile_window_on_space_with_insertion_point(&g_space_manager, window, sid, insertion_point);
-        window_manager_add_managed_window(&g_window_manager, window, view);
+    if (g_window_manager.window_origin_mode == WINDOW_ORIGIN_DEFAULT) {
+        sid = native_tabs_window_space(window);
+    } else if (g_window_manager.window_origin_mode == WINDOW_ORIGIN_FOCUSED) {
+        sid = g_space_manager.current_space_id;
+    } else /* if (g_window_manager.window_origin_mode == WINDOW_ORIGIN_CURSOR) */ {
+        sid = space_manager_cursor_space();
     }
+
+    // NOTE: After a drag, the window usually has focus. Place it next to the window that had focus before.
+    uint32_t insertion_point = g_window_manager.focused_window_id == window->id ? g_window_manager.last_window_id : 0;
+
+    struct view *view = space_manager_tile_window_on_space_with_insertion_point(&g_space_manager, window, sid, insertion_point);
+    window_manager_add_managed_window(&g_window_manager, window, view);
 }
 
 static void tile_windows_created_during_drag(void)
@@ -636,9 +637,12 @@ static void tile_windows_created_during_drag(void)
         if (window_check_flag(window, WINDOW_TILE_ON_MOUSE_UP)) {
             window_clear_flag(window, WINDOW_TILE_ON_MOUSE_UP);
 
-            // NOTE: The window usually has focus by now. Place it next to the window that had focus before.
-            uint32_t insertion_point = g_window_manager.focused_window_id == window->id ? g_window_manager.last_window_id : 0;
-            tile_created_window(window, insertion_point);
+            // NOTE: The window can be floating, minimized or tiled since it was created.
+            if (window_manager_should_manage_window(window) &&
+                !window_check_flag(window, WINDOW_TAB_MEMBER) &&
+                !window_manager_find_managed_window(&g_window_manager, window)) {
+                tile_created_window(window);
+            }
         }
     })
 }
@@ -671,16 +675,19 @@ static EVENT_HANDLER(WINDOW_CREATED)
         }
     }
 
-    //
-    // NOTE: The user can drag the new window, e.g. a tab that leaves a browser window. A tile would
-    // move the window away from the cursor. left_button_down follows the event queue, so MOUSE_UP is
-    // still to come. The button state covers a MOUSE_UP that was lost.
-    //
+    if (window_manager_should_manage_window(window) && !window_manager_find_managed_window(&g_window_manager, window) && !native_tabs_window_created(window)) {
 
-    if (g_mouse_state.left_button_down && CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState, kCGMouseButtonLeft)) {
-        window_set_flag(window, WINDOW_TILE_ON_MOUSE_UP);
-    } else {
-        tile_created_window(window, 0);
+        //
+        // NOTE: The user can drag the new window, e.g. a tab that leaves a browser window. A tile would
+        // move the window away from the cursor. left_button_down follows the event queue, so MOUSE_UP is
+        // still to come. The button state covers a MOUSE_UP that was lost.
+        //
+
+        if (g_mouse_state.left_button_down && CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState, kCGMouseButtonLeft)) {
+            window_set_flag(window, WINDOW_TILE_ON_MOUSE_UP);
+        } else {
+            tile_created_window(window);
+        }
     }
 
     if (window_manager_is_window_eligible(window)) {
