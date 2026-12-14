@@ -118,6 +118,7 @@ Most actions are also commands, so you can use them in a script or a shortcut:
 | `yabai -m window --swap west` | Swap with the window on the left |
 | `yabai -m window --toggle float` | Float or tile the window |
 | `yabai -m window --space next` | Send the window to the next space |
+| `yabai -m space --focus south` | Go to the space below in the grid |
 | `yabai -m space --balance` | Make the windows the same size |
 | `yabai -m space --toggle centered` | Center the windows of this space |
 

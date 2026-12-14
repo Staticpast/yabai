@@ -74,7 +74,7 @@ TEST_FUNC(message_label_is_not_a_number_or_a_selector,
     TEST_CHECK(message_test_label("1", LABEL_SPACE), false);
     TEST_CHECK(message_test_label("recent", LABEL_SPACE), false);
 
-    // A direction selects a display and not a space.
+    // A label wins over the direction of a space, but not over the direction of a display.
     TEST_CHECK(message_test_label("north", LABEL_DISPLAY), false);
     TEST_CHECK(message_test_label("north", LABEL_SPACE), true);
 });

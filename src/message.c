@@ -33,6 +33,7 @@ extern bool g_verbose;
 #define COMMAND_CONFIG_CENTERED_LAYOUT       "centered_layout"
 #define COMMAND_CONFIG_CENTERED_COLUMN_WIDTH "centered_column_width"
 #define COMMAND_CONFIG_CENTERED_HEIGHT       "centered_height"
+#define COMMAND_CONFIG_SPACE_GRID_COLUMNS    "space_grid_columns"
 #define COMMAND_CONFIG_MENUBAR_OPACITY       "menubar_opacity"
 #define COMMAND_CONFIG_INSERT_FEEDBACK_COLOR "insert_feedback_color"
 #define COMMAND_CONFIG_TOP_PADDING           "top_padding"
@@ -758,6 +759,15 @@ static struct selector parse_display_selector(FILE *rsp, char **message, uint32_
     return result;
 }
 
+static int parse_direction(struct token token)
+{
+    if (token_equals(token, ARGUMENT_COMMON_SEL_NORTH)) return DIR_NORTH;
+    if (token_equals(token, ARGUMENT_COMMON_SEL_EAST))  return DIR_EAST;
+    if (token_equals(token, ARGUMENT_COMMON_SEL_SOUTH)) return DIR_SOUTH;
+    if (token_equals(token, ARGUMENT_COMMON_SEL_WEST))  return DIR_WEST;
+    return 0;
+}
+
 static struct selector parse_space_selector(FILE *rsp, char **message, uint64_t acting_sid, bool optional)
 {
     TIME_FUNCTION;
@@ -819,10 +829,23 @@ static struct selector parse_space_selector(FILE *rsp, char **message, uint64_t 
                 daemon_fail(rsp, "could not locate space containing cursor.\n");
             }
         } else {
+            // NOTE: A label can have the name of a direction. The label wins, so that an existing config file does not change.
             struct space_label *space_label = space_manager_get_space_for_label(&g_space_manager, value.string_value);
+            int direction = parse_direction(result.token);
             if (space_label) {
                 result.did_parse = true;
                 result.sid = space_label->sid;
+            } else if (direction) {
+                if (acting_sid) {
+                    uint64_t sid = space_manager_find_space_in_direction(&g_space_manager, acting_sid, direction);
+                    if (sid) {
+                        result.sid = sid;
+                    } else {
+                        daemon_fail(rsp, "could not locate another space to the %s.\n", value.string_value);
+                    }
+                } else {
+                    daemon_fail(rsp, "could not locate the selected space.\n");
+                }
             } else {
                 result.did_parse = false;
                 daemon_fail(rsp, "value '%.*s' is not a valid option for SPACE_SEL\n", result.token.length, result.token.text);
@@ -1291,6 +1314,15 @@ static void handle_domain_config(FILE *rsp, struct token domain, char *message)
                 fprintf(rsp, "%.4f\n", g_space_manager.centered_height);
             } else if (value.type == TOKEN_TYPE_FLOAT && in_range_ii(value.float_value, 0.3f, 1.0f)) {
                 space_manager_set_centered_height(&g_space_manager, value.float_value);
+            } else {
+                daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.token.length, value.token.text, command.length, command.text, domain.length, domain.text);
+            }
+        } else if (token_equals(command, COMMAND_CONFIG_SPACE_GRID_COLUMNS)) {
+            struct token_value value = token_to_value(get_token(&message));
+            if (value.type == TOKEN_TYPE_INVALID) {
+                fprintf(rsp, "%d\n", g_space_manager.space_grid_columns);
+            } else if (value.type == TOKEN_TYPE_INT && in_range_ii(value.int_value, 1, SPACE_GRID_COLUMNS_MAX)) {
+                g_space_manager.space_grid_columns = value.int_value;
             } else {
                 daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.token.length, value.token.text, command.length, command.text, domain.length, domain.text);
             }

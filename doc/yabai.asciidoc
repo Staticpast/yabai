@@ -99,7 +99,7 @@ WINDOW_SEL  := prev | next | first | last | recent | mouse | largest | smallest 
 
 DISPLAY_SEL := prev | next | first | last | recent | mouse | DIR_SEL | <arrangement index (1-based)> | LABEL
 
-SPACE_SEL   := prev | next | first | last | recent | mouse | <mission-control index (1-based)> | LABEL
+SPACE_SEL   := prev | next | first | last | recent | mouse | DIR_SEL | <mission-control index (1-based)> | LABEL
 ----
 
 Domains
@@ -176,6 +176,11 @@ Global Settings
 *centered_height* ['<FLOAT_SEL>']::
     The height of a centered layout as a part of the height of the display, from 0.3 to 1.0. The default is 0.85. +
     A layout that is as wide as the display uses the full height.
+
+*space_grid_columns* ['<integer number>']::
+    The number of spaces in one row of the space grid, from 1 to 16. The default is 3. +
+    The spaces of each display fill the rows from left to right, in the order of Mission Control. A 'DIR_SEL' in a 'SPACE_SEL' selects a space in this grid and wraps at the edges. +
+    If a space has a label with the name of a direction, that name selects the space with the label.
 
 *menu_bar_icon* ['<BOOL_SEL>']::
     Show a menu bar item with the layout of the active space. Enabled by default. +

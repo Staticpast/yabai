@@ -1,6 +1,7 @@
 #define SHORTCUTS_MOD_MASK (NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift | NSEventModifierFlagCommand)
 #define SHORTCUTS_CO       (NSEventModifierFlagControl | NSEventModifierFlagOption)
 #define SHORTCUTS_COS      (SHORTCUTS_CO | NSEventModifierFlagShift)
+#define SHORTCUTS_COC      (SHORTCUTS_CO | NSEventModifierFlagCommand)
 
 static const struct shortcut_command shortcut_commands[] =
 {
@@ -15,6 +16,10 @@ static const struct shortcut_command shortcut_commands[] =
     { "swap_down",       "Move",   "Swap with the one below",  { "window", "--swap", "south" },                   { kVK_DownArrow,        SHORTCUTS_COS } },
     { "space_previous",  "Move",   "Send to previous space",   { "window", "--space", "prev" },                   { kVK_ANSI_LeftBracket, SHORTCUTS_CO } },
     { "space_next",      "Move",   "Send to next space",       { "window", "--space", "next" },                   { kVK_ANSI_RightBracket, SHORTCUTS_CO } },
+    { "space_left",      "Spaces", "Space on the left",        { "space", "--focus", "west" },                    { kVK_LeftArrow,        SHORTCUTS_COC } },
+    { "space_right",     "Spaces", "Space on the right",       { "space", "--focus", "east" },                    { kVK_RightArrow,       SHORTCUTS_COC } },
+    { "space_up",        "Spaces", "Space above",              { "space", "--focus", "north" },                   { kVK_UpArrow,          SHORTCUTS_COC } },
+    { "space_down",      "Spaces", "Space below",              { "space", "--focus", "south" },                   { kVK_DownArrow,        SHORTCUTS_COC } },
     { "toggle_float",    "Layout", "Float or tile the window", { "window", "--toggle", "float" },                 { kVK_ANSI_F,           SHORTCUTS_CO } },
     { "toggle_zoom",     "Layout", "Zoom the window",          { "window", "--toggle", "zoom-fullscreen" },       { kVK_ANSI_Z,           SHORTCUTS_CO } },
     { "balance",         "Layout", "Balance sizes",            { "space", "--balance" },                          { kVK_ANSI_B,           SHORTCUTS_CO } },
