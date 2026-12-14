@@ -39,9 +39,8 @@ enum space_op_error
     SPACE_OP_ERROR_INVALID_TYPE         = 5,
     SPACE_OP_ERROR_SAME_SPACE           = 6,
     SPACE_OP_ERROR_SAME_DISPLAY         = 7,
-    SPACE_OP_ERROR_DISPLAY_IS_ANIMATING = 8,
-    SPACE_OP_ERROR_IN_MISSION_CONTROL   = 9,
-    SPACE_OP_ERROR_SCRIPTING_ADDITION   = 10,
+    SPACE_OP_ERROR_IN_MISSION_CONTROL   = 8,
+    SPACE_OP_ERROR_SCRIPTING_ADDITION   = 9,
 };
 
 bool space_manager_query_space(FILE *rsp, uint64_t sid, uint64_t flags);

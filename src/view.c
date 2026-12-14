@@ -43,9 +43,6 @@ void insert_feedback_show(struct window_node *node)
         SLSOrderWindow(g_connection, node->feedback_window.id, 1, node->window_order[0]);
         node->feedback_window.wid = node->window_order[0];
         table_add(&g_window_manager.insert_feedback, &node->feedback_window.wid, node);
-        if (!workspace_is_macos_sequoia() && !workspace_is_macos_tahoe() && !workspace_is_macos_goldengate()) {
-            update_window_notifications();
-        }
     }
 
     CGFloat clip_x, clip_y, clip_w, clip_h;
@@ -116,10 +113,6 @@ void insert_feedback_destroy(struct window_node *node)
     if (node->feedback_window.id) {
         table_remove(&g_window_manager.insert_feedback, &node->feedback_window.wid);
 
-        if (!workspace_is_macos_sequoia() && !workspace_is_macos_tahoe() && !workspace_is_macos_goldengate()) {
-            update_window_notifications();
-        }
-
         SLSOrderWindow(g_connection, node->feedback_window.id, 0, 0);
         CGContextRelease(node->feedback_window.context);
         SLSReleaseWindow(g_connection, node->feedback_window.id);
@@ -147,10 +140,6 @@ void insert_feedback_rekey(struct window_node *node)
     SLSSetWindowLevel(g_connection, node->feedback_window.id, window_level(node->window_order[0]));
     SLSSetWindowSubLevel(g_connection, node->feedback_window.id, window_sub_level(node->window_order[0]));
     SLSOrderWindow(g_connection, node->feedback_window.id, 1, node->window_order[0]);
-
-    if (!workspace_is_macos_sequoia() && !workspace_is_macos_tahoe() && !workspace_is_macos_goldengate()) {
-        update_window_notifications();
-    }
 }
 
 static inline struct area area_from_cgrect(CGRect rect)
