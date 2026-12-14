@@ -37,17 +37,25 @@ The scripting addition is not tested with this build.
 
 ## Install
 
-1. Remove the Homebrew version, if it is installed: `brew uninstall yabai`.
-2. Download the [latest release](https://github.com/Staticpast/yabai/releases/latest) and install it:
+1. Remove the upstream version, if it is installed: `brew uninstall yabai`.
+2. Install the latest release with [Homebrew](https://brew.sh) and start it:
 
    ```bash
-   curl -fL https://github.com/Staticpast/yabai/releases/latest/download/yabai-staticpast.tar.gz | tar -xz yabai
-   install -m 755 yabai /opt/homebrew/bin/yabai
+   brew install staticpast/tap/yabai
    yabai --start-service
    ```
 
 3. Allow yabai in System Settings > Privacy & Security > Accessibility.
 4. Start the service again: `yabai --restart-service`.
+
+To upgrade, run `brew upgrade staticpast/tap/yabai`. Homebrew puts each version at a new path, so do steps 3 and 4 again after an upgrade.
+
+To keep the permission between upgrades, do not use Homebrew. Download the [latest release](https://github.com/Staticpast/yabai/releases/latest) to a fixed path in step 2. Use the same commands to upgrade, then restart the service:
+
+```bash
+curl -fL https://github.com/Staticpast/yabai/releases/latest/download/yabai-staticpast.tar.gz | tar -xz yabai
+install -m 755 yabai /opt/homebrew/bin/yabai
+```
 
 Use `curl`, not a browser. The binary is signed but not notarized, and macOS blocks it when a browser downloads it.
 
@@ -67,9 +75,11 @@ The script signs with the Developer ID Application certificate in the keychain a
 mise run ship
 ```
 
-It pulls `staticpast`, runs the tests, publishes a signed release and installs that binary on this Mac. `mise run release` publishes without the pull and the install.
+It pulls `staticpast`, runs the tests, publishes a signed release, updates the formula in [Staticpast/homebrew-tap](https://github.com/Staticpast/homebrew-tap) and installs that binary on this Mac. `mise run release` does this without the pull and the install.
 
-A release needs [mise](https://mise.jdx.dev), the [GitHub CLI](https://cli.github.com) with a login that can write to this repository, and the Developer ID Application certificate in the keychain.
+`mise run ship` does not install with Homebrew. The install step stops if the Homebrew version is installed.
+
+A release needs [mise](https://mise.jdx.dev), the [GitHub CLI](https://cli.github.com) with a login that can write to this repository, an SSH key that can push to the tap, and the Developer ID Application certificate in the keychain.
 
 A commit gets one release. The tag is the version in `src/yabai.c`. Raise the version in the pull request, before the release:
 
