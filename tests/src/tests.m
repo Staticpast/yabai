@@ -23,6 +23,8 @@ typedef TEST_SIG(function);
 #include "app_rules.c"
 #include "toml.c"
 #include "config_file.c"
+#include "settings_document.c"
+#include "saved.c"
 #include "settings_file.c"
 #include "settings.c"
 #include "settings_window.c"
@@ -87,19 +89,19 @@ typedef TEST_SIG(function);
     TEST_ENTRY(toml_finds_a_table_by_its_name) \
     TEST_ENTRY(toml_changes_the_keys_of_a_table) \
     TEST_ENTRY(toml_adds_and_removes_a_table) \
-    TEST_ENTRY(settings_file_writes_each_setting_with_its_type) \
-    TEST_ENTRY(settings_file_reads_the_values_for_the_config_commands) \
-    TEST_ENTRY(settings_file_reads_the_values_that_it_writes) \
-    TEST_ENTRY(settings_file_takes_the_settings_of_an_older_version) \
-    TEST_ENTRY(settings_file_applies_only_the_values_that_changed) \
+    TEST_ENTRY(settings_document_writes_each_setting_with_its_type) \
+    TEST_ENTRY(settings_document_reads_the_values_for_the_config_commands) \
+    TEST_ENTRY(settings_document_reads_the_values_that_it_writes) \
+    TEST_ENTRY(saved_gives_the_settings_of_an_older_version) \
+    TEST_ENTRY(settings_document_applies_only_the_values_that_changed) \
     TEST_ENTRY(settings_file_takes_the_plain_commands_of_the_config_file) \
-    TEST_ENTRY(settings_file_example_has_each_setting) \
-    TEST_ENTRY(settings_file_reads_the_spaces_the_apps_the_rules_and_the_shortcuts) \
-    TEST_ENTRY(settings_file_changes_the_settings_of_one_space) \
-    TEST_ENTRY(settings_file_changes_an_app) \
-    TEST_ENTRY(settings_file_changes_the_shortcuts) \
-    TEST_ENTRY(settings_file_takes_the_spaces_the_apps_and_the_shortcuts_of_an_older_version) \
-    TEST_ENTRY(settings_file_finds_the_parts_that_changed) \
+    TEST_ENTRY(settings_document_example_has_each_setting) \
+    TEST_ENTRY(settings_document_reads_the_spaces_the_apps_the_rules_and_the_shortcuts) \
+    TEST_ENTRY(settings_document_changes_the_settings_of_one_space) \
+    TEST_ENTRY(settings_document_changes_an_app) \
+    TEST_ENTRY(settings_document_changes_the_shortcuts) \
+    TEST_ENTRY(saved_gives_the_spaces_the_apps_and_the_shortcuts_of_an_older_version) \
+    TEST_ENTRY(settings_document_finds_the_parts_that_changed) \
     TEST_ENTRY(settings_file_takes_the_rules_of_the_config_file) \
     TEST_ENTRY(settings_window_turns_the_shortcuts_on_when_the_user_leaves) \
     TEST_ENTRY(settings_converts_numbers_and_values) \

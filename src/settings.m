@@ -292,18 +292,18 @@ static EVENT_HANDLER(SETTINGS_ACTION)
         // NOTE: The document of the settings file. The rules for apps go before the rules of the file.
         NSDictionary *document = [(NSDictionary *) context autorelease];
         g_settings_start_time = read_os_timer();
-        settings_apply_values(document[SETTINGS_FILE_SETTINGS], 0);
-        space_settings_load(document[SETTINGS_FILE_SPACES], nil);
-        file_rules_load(document[SETTINGS_FILE_RULES], true);
-        app_rules_load(document[SETTINGS_FILE_APPS]);
+        settings_apply_values(document[SETTINGS_DOCUMENT_SETTINGS], 0);
+        space_settings_load(document[SETTINGS_DOCUMENT_SPACES], nil);
+        file_rules_load(document[SETTINGS_DOCUMENT_RULES], true);
+        app_rules_load(document[SETTINGS_DOCUMENT_APPS]);
     } return;
     case SETTINGS_ACTION_APPLY_FILE: {
         // NOTE: The user changed the settings file. The config file still wins until the next start.
         NSDictionary *changes = [(NSDictionary *) context autorelease];
-        settings_apply_values(changes[SETTINGS_FILE_SETTINGS], g_settings_set_at_start);
-        if (changes[SETTINGS_FILE_SPACES]) space_settings_load(changes[SETTINGS_FILE_SPACES], changes[SETTINGS_FILE_SPACE_CHANGES]);
-        if (changes[SETTINGS_FILE_RULES])  file_rules_load(changes[SETTINGS_FILE_RULES], true);
-        if (changes[SETTINGS_FILE_APPS])   app_rules_load(changes[SETTINGS_FILE_APPS]);
+        settings_apply_values(changes[SETTINGS_DOCUMENT_SETTINGS], g_settings_set_at_start);
+        if (changes[SETTINGS_DOCUMENT_SPACES]) space_settings_load(changes[SETTINGS_DOCUMENT_SPACES], changes[SETTINGS_DOCUMENT_SPACE_CHANGES]);
+        if (changes[SETTINGS_DOCUMENT_RULES])  file_rules_load(changes[SETTINGS_DOCUMENT_RULES], true);
+        if (changes[SETTINGS_DOCUMENT_APPS])   app_rules_load(changes[SETTINGS_DOCUMENT_APPS]);
     } break;
     case SETTINGS_ACTION_MOVED: {
         // NOTE: The settings file now has these settings and rules, and the config file does not. The rules
@@ -313,7 +313,7 @@ static EVENT_HANDLER(SETTINGS_ACTION)
         g_settings_set_at_start &= ~[moved[@"settings"] unsignedIntValue];
 
         for (NSString *label in moved[@"labels"]) rule_remove_by_label((char *) [label UTF8String]);
-        if (moved[SETTINGS_FILE_RULES]) file_rules_load(moved[SETTINGS_FILE_RULES], false);
+        if (moved[SETTINGS_DOCUMENT_RULES]) file_rules_load(moved[SETTINGS_DOCUMENT_RULES], false);
     } break;
     case SETTINGS_ACTION_CHANGE: {
         NSDictionary *change = [(NSDictionary *) context autorelease];
