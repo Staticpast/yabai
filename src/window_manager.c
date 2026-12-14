@@ -276,6 +276,7 @@ bool window_manager_should_manage_window(struct window *window)
     if (window_check_flag(window, WINDOW_FLOAT))    return false;
     if (window_is_sticky(window->id))               return false;
     if (window_check_flag(window, WINDOW_MINIMIZE)) return false;
+    if (window_check_flag(window, WINDOW_TILE_ON_MOUSE_UP)) return false;
     if (window->application->is_hidden)             return false;
 
     return (window_is_standard(window) && window_level_is_standard(window) && window_can_move(window)) || window_check_rule_flag(window, WINDOW_RULE_MANAGED);

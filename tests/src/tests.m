@@ -11,10 +11,12 @@ typedef TEST_SIG(function);
 #define TEST_FUNC(name, code) static TEST_SIG(name) { char *test_name = #name; bool result = true; {code} return result; }
 #define TEST_CHECK(r, e) if ((r) != (e)) { printf("                   \e[1;33m%s\e[m\e[1;31m#%d %s == %s\e[m \e[1;31m(%d == %d)\e[m\n", test_name, __LINE__, #r, #e, r, e); result = false; }
 
+#include "helpers.c"
 #include "area.c"
 #include "backports.c"
 #include "native_tabs.c"
 #include "mouse_drag.c"
+#include "zoom.c"
 
 #define TEST_ENTRY(name) { #name, test_##name },
 #define TEST_LIST                                              \
@@ -27,7 +29,10 @@ typedef TEST_SIG(function);
     TEST_ENTRY(view_swap_node_window_stack)                    \
     TEST_ENTRY(view_swap_node_window_insertion_point)          \
     TEST_ENTRY(drag_feedback_node_resets_when_its_window_is_removed) \
-    TEST_ENTRY(drag_feedback_node_resets_when_its_content_moves_to_the_parent)
+    TEST_ENTRY(drag_feedback_node_resets_when_its_content_moves_to_the_parent) \
+    TEST_ENTRY(fullscreen_zoom_stays_when_a_child_of_the_root_splits) \
+    TEST_ENTRY(fullscreen_zoom_stays_when_a_deeper_node_splits) \
+    TEST_ENTRY(parent_zoom_moves_to_the_new_parent_when_a_deeper_node_splits)
 
 static struct {
     char *name;

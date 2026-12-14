@@ -116,7 +116,9 @@ enum window_flag
     WINDOW_MOVABLE    = 0x40,
     WINDOW_RESIZABLE  = 0x80,
     // NOTE: A hidden tab, see native_tabs.h.
-    WINDOW_TAB_MEMBER = 0x100
+    WINDOW_TAB_MEMBER = 0x100,
+    // NOTE: Created while the left mouse button is down, e.g. from a dragged browser tab. MOUSE_UP tiles it.
+    WINDOW_TILE_ON_MOUSE_UP = 0x200
 };
 
 enum window_rule_flag

@@ -22,7 +22,7 @@
 
 #define MAJOR  8
 #define MINOR  0
-#define PATCH  2
+#define PATCH  3
 
 struct signal *g_signal_event[SIGNAL_TYPE_COUNT];
 struct process_manager g_process_manager;
@@ -173,7 +173,10 @@ static inline bool configure_settings_and_acquire_lock(void)
         .l_whence = SEEK_SET
     };
 
-    return fcntl(handle, F_SETLK, &lockfd) != -1;
+    if (fcntl(handle, F_SETLK, &lockfd) == -1) return false;
+
+    // NOTE: macOS deletes old files in /tmp. Then the lock-file is new, and the lock does not find the other instance.
+    return !message_loop_is_active(g_socket_file);
 }
 #pragma clang diagnostic pop
 
@@ -284,7 +287,7 @@ int main(int argc, char **argv)
     }
 
     if (!configure_settings_and_acquire_lock()) {
-        error("yabai: could not acquire lock-file! abort..\n");
+        error("yabai: another instance is already running! abort..\n");
     }
 
     if (!event_loop_begin(&g_event_loop)) {

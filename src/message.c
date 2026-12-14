@@ -3035,6 +3035,16 @@ static void *message_loop_run(void *context)
 }
 #pragma clang diagnostic pop
 
+bool message_loop_is_active(char *socket_path)
+{
+    int sockfd;
+    if (!socket_open(&sockfd)) return false;
+
+    bool result = socket_connect(sockfd, socket_path);
+    socket_close(sockfd);
+    return result;
+}
+
 bool message_loop_begin(char *socket_path)
 {
     struct sockaddr_un socket_address;

@@ -74,6 +74,7 @@ struct mouse_state
     volatile uint8_t modifier;
     enum mouse_mode drop_action;
     enum mouse_mode current_action;
+    bool left_button_down;
     CGPoint down_location;
     uint64_t last_moved_time;
     struct window *window;
