@@ -20,6 +20,7 @@ NSString *file_rules_user_label(NSArray *rule);
 const char *file_rules_label_problem(NSString *label);
 
 // Event loop thread.
+void file_rules_event_handled(enum event_type type);
 void file_rules_load(NSArray *rules, bool applies_to_open_windows);
 
 #endif

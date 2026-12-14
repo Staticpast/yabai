@@ -151,6 +151,8 @@ typedef TEST_SIG(function);
     TEST_ENTRY(rules_keep_their_order_when_one_is_removed) \
     TEST_ENTRY(app_rules_stay_before_the_rules_of_the_config_file) \
     TEST_ENTRY(file_rules_stay_between_the_rules_for_apps_and_the_rules_of_the_config_file) \
+    TEST_ENTRY(file_rules_do_not_win_over_the_config_file_on_open_windows) \
+    TEST_ENTRY(file_rules_know_the_rules_that_follow_the_number_of_a_space) \
     TEST_ENTRY(space_settings_gives_a_space_the_settings_of_its_number) \
     TEST_ENTRY(drop_action_depends_on_the_part_of_the_window)
 
