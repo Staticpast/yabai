@@ -125,7 +125,7 @@ TEST_FUNC(rules_keep_their_order_when_one_is_removed,
     rule_test_add_four();
     rule_set_flag(&g_window_manager.rules[0], RULE_ONE_SHOT_REMOVE);
     rule_set_flag(&g_window_manager.rules[1], RULE_ONE_SHOT_REMOVE);
-    rule_remove_used_one_shot_rules();
+    rule_remove_one_shots();
     TEST_CHECK(rule_test_order_is("c d"), true);
 
     while (rule_remove_by_index(0)) {}

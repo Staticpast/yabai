@@ -648,7 +648,7 @@ static EVENT_HANDLER(WINDOW_CREATED)
     struct window *window = window_manager_create_and_add_window(&g_space_manager, &g_window_manager, application, context, window_id, true);
     if (!window) return;
 
-    rule_remove_used_one_shot_rules();
+    rule_remove_one_shots();
 
     if (window_manager_should_manage_window(window) && !window_manager_find_managed_window(&g_window_manager, window) && !native_tabs_window_created(window)) {
 

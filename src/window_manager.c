@@ -1632,7 +1632,7 @@ struct window **window_manager_add_application_windows(struct space_manager *sm,
         if (window) list[(*count)++] = window;
     }
 
-    rule_remove_used_one_shot_rules();
+    rule_remove_one_shots();
 
     CFRelease(window_list);
     return list;

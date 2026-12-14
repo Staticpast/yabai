@@ -219,7 +219,11 @@ bool rule_remove_by_label(char *label)
     return false;
 }
 
-void rule_remove_used_one_shot_rules(void)
+//
+// NOTE: Removes only the one-shot rules that matched a window.
+//
+
+void rule_remove_one_shots(void)
 {
     for (int i = buf_len(g_window_manager.rules) - 1; i >= 0; --i) {
         if (rule_check_flag(&g_window_manager.rules[i], RULE_ONE_SHOT_REMOVE)) rule_remove(i);
