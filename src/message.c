@@ -33,14 +33,7 @@ extern bool g_verbose;
 #define COMMAND_CONFIG_CENTERED_LAYOUT       "centered_layout"
 #define COMMAND_CONFIG_CENTERED_COLUMN_WIDTH "centered_column_width"
 #define COMMAND_CONFIG_CENTERED_HEIGHT       "centered_height"
-#define COMMAND_CONFIG_OPACITY               "window_opacity"
-#define COMMAND_CONFIG_OPACITY_DURATION      "window_opacity_duration"
-#define COMMAND_CONFIG_ANIMATION_DURATION    "window_animation_duration"
-#define COMMAND_CONFIG_ANIMATION_EASING      "window_animation_easing"
-#define COMMAND_CONFIG_SHADOW                "window_shadow"
 #define COMMAND_CONFIG_MENUBAR_OPACITY       "menubar_opacity"
-#define COMMAND_CONFIG_ACTIVE_WINDOW_OPACITY "active_window_opacity"
-#define COMMAND_CONFIG_NORMAL_WINDOW_OPACITY "normal_window_opacity"
 #define COMMAND_CONFIG_INSERT_FEEDBACK_COLOR "insert_feedback_color"
 #define COMMAND_CONFIG_TOP_PADDING           "top_padding"
 #define COMMAND_CONFIG_BOTTOM_PADDING        "bottom_padding"
@@ -73,7 +66,6 @@ extern bool g_verbose;
 #define ARGUMENT_CONFIG_WINDOW_INSERT_FOCUSED "focused"
 #define ARGUMENT_CONFIG_WINDOW_INSERT_FIRST   "first"
 #define ARGUMENT_CONFIG_WINDOW_INSERT_LAST    "last"
-#define ARGUMENT_CONFIG_SHADOW_FLT            "float"
 #define ARGUMENT_CONFIG_LAYOUT_BSP            "bsp"
 #define ARGUMENT_CONFIG_LAYOUT_STACK          "stack"
 #define ARGUMENT_CONFIG_LAYOUT_FLOAT          "float"
@@ -96,18 +88,13 @@ extern bool g_verbose;
 
 /* --------------------------------DOMAIN DISPLAY------------------------------- */
 #define COMMAND_DISPLAY_FOCUS "--focus"
-#define COMMAND_DISPLAY_SPACE "--space"
 #define COMMAND_DISPLAY_LABEL "--label"
 /* ----------------------------------------------------------------------------- */
 
 /* --------------------------------DOMAIN SPACE--------------------------------- */
 #define COMMAND_SPACE_FOCUS    "--focus"
 #define COMMAND_SPACE_SWITCH   "--switch"
-#define COMMAND_SPACE_CREATE   "--create"
-#define COMMAND_SPACE_DESTROY  "--destroy"
-#define COMMAND_SPACE_MOVE     "--move"
 #define COMMAND_SPACE_SWAP     "--swap"
-#define COMMAND_SPACE_DISPLAY  "--display"
 #define COMMAND_SPACE_EQUALIZE "--equalize"
 #define COMMAND_SPACE_BALANCE  "--balance"
 #define COMMAND_SPACE_MIRROR   "--mirror"
@@ -148,12 +135,7 @@ extern bool g_verbose;
 #define COMMAND_WINDOW_MOVE       "--move"
 #define COMMAND_WINDOW_RESIZE     "--resize"
 #define COMMAND_WINDOW_RATIO      "--ratio"
-#define COMMAND_WINDOW_SUB_LAYER  "--sub-layer"
-#define COMMAND_WINDOW_OPACITY    "--opacity"
-#define COMMAND_WINDOW_RAISE      "--raise"
-#define COMMAND_WINDOW_LOWER      "--lower"
 #define COMMAND_WINDOW_TOGGLE     "--toggle"
-#define COMMAND_WINDOW_SCRATCHPAD "--scratchpad"
 
 #define ARGUMENT_WINDOW_SEL_LARGEST     "largest"
 #define ARGUMENT_WINDOW_SEL_SMALLEST    "smallest"
@@ -167,22 +149,14 @@ extern bool g_verbose;
 #define ARGUMENT_WINDOW_MOVE            "%255[^:]:%f:%f"
 #define ARGUMENT_WINDOW_RESIZE          "%255[^:]:%f:%f"
 #define ARGUMENT_WINDOW_RATIO           "%255[^:]:%f"
-#define ARGUMENT_WINDOW_LAYER_BELOW     "below"
-#define ARGUMENT_WINDOW_LAYER_NORMAL    "normal"
-#define ARGUMENT_WINDOW_LAYER_ABOVE     "above"
-#define ARGUMENT_WINDOW_LAYER_AUTO      "auto"
 #define ARGUMENT_WINDOW_TOGGLE_FLOAT    "float"
-#define ARGUMENT_WINDOW_TOGGLE_STICKY   "sticky"
-#define ARGUMENT_WINDOW_TOGGLE_SHADOW   "shadow"
 #define ARGUMENT_WINDOW_TOGGLE_SPLIT    "split"
 #define ARGUMENT_WINDOW_TOGGLE_PARENT   "zoom-parent"
 #define ARGUMENT_WINDOW_TOGGLE_FULLSC   "zoom-fullscreen"
 #define ARGUMENT_WINDOW_TOGGLE_WINDOWED "windowed-fullscreen"
 #define ARGUMENT_WINDOW_TOGGLE_NATIVE   "native-fullscreen"
 #define ARGUMENT_WINDOW_TOGGLE_EXPOSE   "expose"
-#define ARGUMENT_WINDOW_TOGGLE_PIP      "pip"
 
-#define ARGUMENT_WINDOW_SCRATCHPAD_RECOVER "recover"
 /* ----------------------------------------------------------------------------- */
 
 /* --------------------------------DOMAIN QUERY--------------------------------- */
@@ -208,15 +182,11 @@ extern bool g_verbose;
 #define ARGUMENT_RULE_KEY_SUBROLE    "subrole"
 #define ARGUMENT_RULE_KEY_DISPLAY    "display"
 #define ARGUMENT_RULE_KEY_SPACE      "space"
-#define ARGUMENT_RULE_KEY_OPACITY    "opacity"
 #define ARGUMENT_RULE_KEY_MANAGE     "manage"
-#define ARGUMENT_RULE_KEY_STICKY     "sticky"
 #define ARGUMENT_RULE_KEY_MFF        "mouse_follows_focus"
-#define ARGUMENT_RULE_KEY_SUB_LAYER  "sub-layer"
 #define ARGUMENT_RULE_KEY_FULLSCR    "native-fullscreen"
 #define ARGUMENT_RULE_KEY_GRID       "grid"
 #define ARGUMENT_RULE_KEY_LABEL      "label"
-#define ARGUMENT_RULE_KEY_SCRATCHPAD "scratchpad"
 
 #define ARGUMENT_RULE_VALUE_SPACE '^'
 #define ARGUMENT_RULE_VALUE_GRID  "%d:%d:%d:%d:%d:%d"
@@ -503,8 +473,7 @@ static uint8_t parse_resize_handle(char *handle)
 enum label_type
 {
     LABEL_DISPLAY,
-    LABEL_SPACE,
-    LABEL_WINDOW
+    LABEL_SPACE
 };
 
 static char *reserved_display_identifiers[] =
@@ -531,20 +500,35 @@ static char *reserved_space_identifiers[] =
     ARGUMENT_COMMON_SEL_MOUSE
 };
 
-static char *reserved_window_identifiers[] =
+//
+// NOTE: The original yabai has these commands. They need code in the Dock, and that needs System Integrity
+// Protection to be off. This build does not support that. A config file can still have them, so tell the
+// user the reason.
+//
+
+static char *unsupported_config[] =
 {
-    ARGUMENT_WINDOW_TOGGLE_FLOAT,
-    ARGUMENT_WINDOW_TOGGLE_STICKY,
-    ARGUMENT_WINDOW_TOGGLE_SHADOW,
-    ARGUMENT_WINDOW_TOGGLE_SPLIT,
-    ARGUMENT_WINDOW_TOGGLE_PARENT,
-    ARGUMENT_WINDOW_TOGGLE_FULLSC,
-    ARGUMENT_WINDOW_TOGGLE_WINDOWED,
-    ARGUMENT_WINDOW_TOGGLE_NATIVE,
-    ARGUMENT_WINDOW_TOGGLE_EXPOSE,
-    ARGUMENT_WINDOW_TOGGLE_PIP,
-    ARGUMENT_WINDOW_SCRATCHPAD_RECOVER
+    "window_opacity", "window_opacity_duration", "active_window_opacity", "normal_window_opacity",
+    "window_animation_duration", "window_animation_easing", "window_shadow"
 };
+
+static char *unsupported_display[]       = { "--space" };
+static char *unsupported_space[]         = { "--move", "--display", "--create", "--destroy" };
+static char *unsupported_window[]        = { "--sub-layer", "--opacity", "--raise", "--lower", "--scratchpad" };
+static char *unsupported_window_toggle[] = { "sticky", "shadow", "pip" };
+static char *unsupported_rule[]          = { "sticky", "sub-layer", "opacity", "scratchpad" };
+
+static bool fail_if_unsupported(FILE *rsp, char **list, int count, struct token token)
+{
+    for (int i = 0; i < count; ++i) {
+        if (token_equals(token, list[i])) {
+            daemon_fail(rsp, "'%s' is not supported, because it needs System Integrity Protection to be off.\n", list[i]);
+            return true;
+        }
+    }
+
+    return false;
+}
 
 static bool parse_label(FILE *rsp, struct token token, enum label_type type, char **label)
 {
@@ -574,14 +558,6 @@ static bool parse_label(FILE *rsp, struct token token, enum label_type type, cha
         for (int i = 0; i < array_count(reserved_space_identifiers); ++i) {
             if (token_equals(token, reserved_space_identifiers[i])) {
                 daemon_fail(rsp, "'%.*s' is a reserved keyword and cannot be used as a label.\n", token.length, token.text);
-                return false;
-            }
-        }
-    } break;
-    case LABEL_WINDOW: {
-        for (int i = 0; i < array_count(reserved_window_identifiers); ++i) {
-            if (token_equals(token, reserved_window_identifiers[i])) {
-                daemon_fail(rsp, "'%.*s' is a reserved keyword and cannot be used as a scratchpad.\n", token.length, token.text);
                 return false;
             }
         }
@@ -1340,96 +1316,12 @@ static void handle_domain_config(FILE *rsp, struct token domain, char *message)
             } else {
                 daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.length, value.text, command.length, command.text, domain.length, domain.text);
             }
-        } else if (token_equals(command, COMMAND_CONFIG_OPACITY)) {
-            struct token value = get_token(&message);
-            if (!token_is_valid(value)) {
-                fprintf(rsp, "%s\n", bool_str[g_window_manager.enable_window_opacity]);
-            } else if (token_equals(value, ARGUMENT_COMMON_VAL_OFF)) {
-                window_manager_set_window_opacity_enabled(&g_window_manager, false);
-            } else if (token_equals(value, ARGUMENT_COMMON_VAL_ON)) {
-                window_manager_set_window_opacity_enabled(&g_window_manager, true);
-            } else {
-                daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.length, value.text, command.length, command.text, domain.length, domain.text);
-            }
-        } else if (token_equals(command, COMMAND_CONFIG_OPACITY_DURATION)) {
-            struct token_value value = token_to_value(get_token(&message));
-            if (value.type == TOKEN_TYPE_INVALID) {
-                fprintf(rsp, "%f\n", g_window_manager.window_opacity_duration);
-            } else if (value.type == TOKEN_TYPE_FLOAT) {
-                g_window_manager.window_opacity_duration = value.float_value;
-            } else {
-                daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.token.length, value.token.text, command.length, command.text, domain.length, domain.text);
-            }
-        } else if (token_equals(command, COMMAND_CONFIG_ANIMATION_DURATION)) {
-            struct token_value value = token_to_value(get_token(&message));
-            if (value.type == TOKEN_TYPE_INVALID) {
-                fprintf(rsp, "%f\n", g_window_manager.window_animation_duration);
-            } else if (value.type == TOKEN_TYPE_FLOAT) {
-                if (value.float_value == 0.0f) {
-                    g_window_manager.window_animation_duration = value.float_value;
-                } else if (!scripting_addition_is_sip_friendly()) {
-                    daemon_fail(rsp, "command '%.*s' for domain '%.*s' requires System Integrity Protection to be partially disabled! ignoring request..\n", command.length, command.text, domain.length, domain.text);
-                } else if (CGPreflightScreenCaptureAccess()) {
-                    g_window_manager.window_animation_duration = value.float_value;
-                } else {
-                    daemon_fail(rsp, "command '%.*s' for domain '%.*s' requires Screen Recording permissions! ignoring request..\n", command.length, command.text, domain.length, domain.text);
-                    CGRequestScreenCaptureAccess();
-                }
-            } else {
-                daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.token.length, value.token.text, command.length, command.text, domain.length, domain.text);
-            }
-        } else if (token_equals(command, COMMAND_CONFIG_ANIMATION_EASING)) {
-            struct token value = get_token(&message);
-            if (!token_is_valid(value)) {
-                fprintf(rsp, "%s\n", animation_easing_type_str[g_window_manager.window_animation_easing]);
-            } else {
-                bool match = false;
-                for (int i = 0; i < EASING_TYPE_COUNT; ++i) {
-                    if (token_equals(value, animation_easing_type_str[i])) {
-                        g_window_manager.window_animation_easing = i;
-                        match = true;
-                        break;
-                    }
-                }
-                if (!match) daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.length, value.text, command.length, command.text, domain.length, domain.text);
-            }
-        } else if (token_equals(command, COMMAND_CONFIG_SHADOW)) {
-            struct token value = get_token(&message);
-            if (!token_is_valid(value)) {
-                fprintf(rsp, "%s\n", purify_mode_str[g_window_manager.purify_mode]);
-            } else if (token_equals(value, ARGUMENT_COMMON_VAL_OFF)) {
-                window_manager_set_purify_mode(&g_window_manager, PURIFY_ALWAYS);
-            } else if (token_equals(value, ARGUMENT_CONFIG_SHADOW_FLT)) {
-                window_manager_set_purify_mode(&g_window_manager, PURIFY_MANAGED);
-            } else if (token_equals(value, ARGUMENT_COMMON_VAL_ON)) {
-                window_manager_set_purify_mode(&g_window_manager, PURIFY_DISABLED);
-            } else {
-                daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.length, value.text, command.length, command.text, domain.length, domain.text);
-            }
         } else if (token_equals(command, COMMAND_CONFIG_MENUBAR_OPACITY)) {
             struct token_value value = token_to_value(get_token(&message));
             if (value.type == TOKEN_TYPE_INVALID) {
                 fprintf(rsp, "%.4f\n", g_window_manager.menubar_opacity);
             } else if (value.type == TOKEN_TYPE_FLOAT && in_range_ii(value.float_value, 0.0f, 1.0f)) {
                 window_manager_set_menubar_opacity(&g_window_manager, value.float_value);
-            } else {
-                daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.token.length, value.token.text, command.length, command.text, domain.length, domain.text);
-            }
-        } else if (token_equals(command, COMMAND_CONFIG_ACTIVE_WINDOW_OPACITY)) {
-            struct token_value value = token_to_value(get_token(&message));
-            if (value.type == TOKEN_TYPE_INVALID) {
-                fprintf(rsp, "%.4f\n", g_window_manager.active_window_opacity);
-            } else if (value.type == TOKEN_TYPE_FLOAT && in_range_ei(value.float_value, 0.0f, 1.0f)) {
-                window_manager_set_active_window_opacity(&g_window_manager, value.float_value);
-            } else {
-                daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.token.length, value.token.text, command.length, command.text, domain.length, domain.text);
-            }
-        } else if (token_equals(command, COMMAND_CONFIG_NORMAL_WINDOW_OPACITY)) {
-            struct token_value value = token_to_value(get_token(&message));
-            if (value.type == TOKEN_TYPE_INVALID) {
-                fprintf(rsp, "%.4f\n", g_window_manager.normal_window_opacity);
-            } else if (value.type == TOKEN_TYPE_FLOAT && in_range_ei(value.float_value, 0.0f, 1.0f)) {
-                window_manager_set_normal_window_opacity(&g_window_manager, value.float_value);
             } else {
                 daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.token.length, value.token.text, command.length, command.text, domain.length, domain.text);
             }
@@ -1757,6 +1649,8 @@ static void handle_domain_config(FILE *rsp, struct token domain, char *message)
             } else {
                 fprintf(rsp, "%s:%d:%d\n", external_bar_mode_str[g_display_manager.mode], g_display_manager.top_padding, g_display_manager.bottom_padding);
             }
+        } else if (fail_if_unsupported(rsp, unsupported_config, array_count(unsupported_config), command)) {
+            get_token(&message);
         } else {
             daemon_fail(rsp, "unknown command '%.*s' for domain '%.*s'\n", command.length, command.text, domain.length, domain.text);
         }
@@ -1792,18 +1686,6 @@ static void handle_domain_display(FILE *rsp, struct token domain, char *message)
                 daemon_fail(rsp, "cannot focus an already focused display.\n");
             }
         }
-    } else if (token_equals(command, COMMAND_DISPLAY_SPACE)) {
-        struct selector selector = parse_space_selector(rsp, &message, display_space_id(acting_did), false);
-        if (selector.did_parse && selector.sid) {
-            enum space_op_error result = display_manager_focus_space(acting_did, selector.sid);
-            if (result == SPACE_OP_ERROR_SAME_DISPLAY) {
-                daemon_fail(rsp, "acting display does not contain the given space.\n");
-            } else if (result == SPACE_OP_ERROR_IN_MISSION_CONTROL) {
-                daemon_fail(rsp, "cannot focus space because mission-control is active.\n");
-            } else if (result == SPACE_OP_ERROR_SCRIPTING_ADDITION) {
-                daemon_fail(rsp, "cannot focus space due to an error with the scripting-addition.\n");
-            }
-        }
     } else if (token_equals(command, COMMAND_DISPLAY_LABEL)) {
         char *label;
         if (parse_label(rsp, get_token(&message), LABEL_DISPLAY, &label)) {
@@ -1815,6 +1697,8 @@ static void handle_domain_display(FILE *rsp, struct token domain, char *message)
                 }
             }
         }
+    } else if (fail_if_unsupported(rsp, unsupported_display, array_count(unsupported_display), command)) {
+        return;
     } else {
         daemon_fail(rsp, "unknown command '%.*s' for domain '%.*s'\n", command.length, command.text, domain.length, domain.text);
     }
@@ -1849,8 +1733,6 @@ static void handle_domain_space(FILE *rsp, struct token domain, char *message)
                     daemon_fail(rsp, "cannot focus an already focused space.\n");
                 } else if (result == SPACE_OP_ERROR_IN_MISSION_CONTROL) {
                     daemon_fail(rsp, "cannot focus space because mission-control is active.\n");
-                } else if (result == SPACE_OP_ERROR_SCRIPTING_ADDITION) {
-                    daemon_fail(rsp, "cannot focus space due to an error with the scripting-addition.\n");
                 }
             }
         } else if (token_equals(command, COMMAND_SPACE_SWITCH)) {
@@ -1861,22 +1743,6 @@ static void handle_domain_space(FILE *rsp, struct token domain, char *message)
                     daemon_fail(rsp, "cannot focus an already focused space.\n");
                 } else if (result == SPACE_OP_ERROR_IN_MISSION_CONTROL) {
                     daemon_fail(rsp, "cannot focus space because mission-control is active.\n");
-                } else if (result == SPACE_OP_ERROR_SCRIPTING_ADDITION) {
-                    daemon_fail(rsp, "cannot focus space due to an error with the scripting-addition.\n");
-                }
-            }
-        } else if (token_equals(command, COMMAND_SPACE_MOVE)) {
-            struct selector selector = parse_space_selector(rsp, &message, acting_sid, false);
-            if (selector.did_parse && selector.sid) {
-                enum space_op_error result = space_manager_move_space_to_space(acting_sid, selector.sid);
-                if (result == SPACE_OP_ERROR_SAME_SPACE) {
-                    daemon_fail(rsp, "cannot move space to itself.\n");
-                } else if (result == SPACE_OP_ERROR_SAME_DISPLAY) {
-                    daemon_fail(rsp, "cannot move space across display boundaries. use --display instead.\n");
-                } else if (result == SPACE_OP_ERROR_IN_MISSION_CONTROL) {
-                    daemon_fail(rsp, "cannot move space because mission-control is active.\n");
-                } else if (result == SPACE_OP_ERROR_SCRIPTING_ADDITION) {
-                    daemon_fail(rsp, "cannot move space due to an error with the scripting-addition.\n");
                 }
             }
         } else if (token_equals(command, COMMAND_SPACE_SWAP)) {
@@ -1887,69 +1753,9 @@ static void handle_domain_space(FILE *rsp, struct token domain, char *message)
                     daemon_fail(rsp, "cannot swap space with itself.\n");
                 } else if (result == SPACE_OP_ERROR_IN_MISSION_CONTROL) {
                     daemon_fail(rsp, "cannot swap space because mission-control is active.\n");
-                } else if (result == SPACE_OP_ERROR_SCRIPTING_ADDITION) {
-                    daemon_fail(rsp, "cannot swap space due to an error with the scripting-addition.\n");
+                } else if (result == SPACE_OP_ERROR_SAME_DISPLAY) {
+                    daemon_fail(rsp, "cannot swap spaces that are on the same display.\n");
                 }
-            }
-        } else if (token_equals(command, COMMAND_SPACE_DISPLAY)) {
-            struct selector selector = parse_display_selector(rsp, &message, display_manager_active_display_id(), false);
-            if (selector.did_parse && selector.did) {
-                enum space_op_error result = space_manager_move_space_to_display(&g_space_manager, acting_sid, selector.did);
-                if (result == SPACE_OP_ERROR_MISSING_SRC) {
-                    daemon_fail(rsp, "could not locate the space to act on.\n");
-                } else if (result == SPACE_OP_ERROR_MISSING_DST) {
-                    daemon_fail(rsp, "could not locate the active space of the given display.\n");
-                } else if (result == SPACE_OP_ERROR_INVALID_SRC) {
-                    daemon_fail(rsp, "acting space is the last user-space on the source display and cannot be moved.\n");
-                } else if (result == SPACE_OP_ERROR_INVALID_DST) {
-                    daemon_fail(rsp, "acting space is already located on the given display.\n");
-                } else if (result == SPACE_OP_ERROR_IN_MISSION_CONTROL) {
-                    daemon_fail(rsp, "cannot send space to display because mission-control is active.\n");
-                } else if (result == SPACE_OP_ERROR_SCRIPTING_ADDITION) {
-                    daemon_fail(rsp, "cannot send space to display due to an error with the scripting-addition.\n");
-                }
-            }
-        } else if (token_equals(command, COMMAND_SPACE_CREATE)) {
-            struct selector selector = parse_display_selector(rsp, &message, display_manager_active_display_id(), true);
-
-            if (token_is_valid(selector.token)) {
-                if (selector.did_parse && selector.did) {
-                    acting_sid = display_space_id(selector.did);
-                } else {
-                    return;
-                }
-            }
-
-            enum space_op_error result = space_manager_add_space(acting_sid);
-            if (result == SPACE_OP_ERROR_MISSING_SRC) {
-                daemon_fail(rsp, "could not locate the space to act on.\n");
-            } else if (result == SPACE_OP_ERROR_IN_MISSION_CONTROL) {
-                daemon_fail(rsp, "cannot create space because mission-control is active.\n");
-            } else if (result == SPACE_OP_ERROR_SCRIPTING_ADDITION) {
-                daemon_fail(rsp, "cannot create space due to an error with the scripting-addition.\n");
-            }
-        } else if (token_equals(command, COMMAND_SPACE_DESTROY)) {
-            struct selector selector = parse_space_selector(rsp, &message, acting_sid, true);
-
-            if (token_is_valid(selector.token)) {
-                if (selector.did_parse && selector.sid) {
-                    acting_sid = selector.sid;
-                } else {
-                    return;
-                }
-            }
-
-            enum space_op_error result = space_manager_destroy_space(acting_sid);
-            if (result == SPACE_OP_ERROR_MISSING_SRC) {
-                daemon_fail(rsp, "could not locate the space to act on.\n");
-            } else if (result == SPACE_OP_ERROR_INVALID_SRC) {
-                daemon_fail(rsp, "acting space is the last user-space on the source display and cannot be destroyed.\n");
-            } else if (result == SPACE_OP_ERROR_INVALID_TYPE) {
-                daemon_fail(rsp, "cannot destroy a macOS fullscreen space.\n");
-            } else if (result == SPACE_OP_ERROR_IN_MISSION_CONTROL) {
-                daemon_fail(rsp, "cannot destroy space because mission-control is active.\n");
-            } else if (result == SPACE_OP_ERROR_SCRIPTING_ADDITION) {
-                daemon_fail(rsp, "cannot destroy space due to an error with the scripting-addition.\n");
             }
         } else if (token_equals(command, COMMAND_SPACE_EQUALIZE)) {
             struct token value = get_token(&message);
@@ -2092,6 +1898,8 @@ static void handle_domain_space(FILE *rsp, struct token domain, char *message)
                     }
                 }
             }
+        } else if (fail_if_unsupported(rsp, unsupported_space, array_count(unsupported_space), command)) {
+            return;
         } else {
             daemon_fail(rsp, "unknown command '%.*s' for domain '%.*s'\n", command.length, command.text, domain.length, domain.text);
         }
@@ -2249,7 +2057,7 @@ static void handle_domain_window(FILE *rsp, struct token domain, char *message)
         } else if (token_equals(command, COMMAND_WINDOW_STACK)) {
             struct selector selector = parse_window_selector(rsp, &message, acting_window, false);
             if (selector.did_parse && selector.window) {
-                enum window_op_error result = window_manager_stack_window(&g_space_manager, &g_window_manager, acting_window, selector.window);
+                enum window_op_error result = window_manager_stack_window(&g_window_manager, acting_window, selector.window);
                 if (result == WINDOW_OP_ERROR_INVALID_SRC_NODE) {
                     daemon_fail(rsp, "the acting window is not managed.\n");
                 } else if (result == WINDOW_OP_ERROR_MAX_STACK) {
@@ -2329,18 +2137,6 @@ static void handle_domain_window(FILE *rsp, struct token domain, char *message)
                 } else {
                     daemon_fail(rsp, "could not locate the window to act on!\n");
                 }
-            } else if (token_equals(value, ARGUMENT_WINDOW_TOGGLE_STICKY)) {
-                if (acting_window) {
-                    window_manager_make_window_sticky(&g_space_manager, &g_window_manager, acting_window, !window_check_flag(acting_window, WINDOW_STICKY));
-                } else {
-                    daemon_fail(rsp, "could not locate the window to act on!\n");
-                }
-            } else if (token_equals(value, ARGUMENT_WINDOW_TOGGLE_SHADOW)) {
-                if (acting_window) {
-                    window_manager_toggle_window_shadow(acting_window);
-                } else {
-                    daemon_fail(rsp, "could not locate the window to act on!\n");
-                }
             } else if (token_equals(value, ARGUMENT_WINDOW_TOGGLE_SPLIT)) {
                 if (acting_window) {
                     space_manager_toggle_window_split(&g_space_manager, acting_window);
@@ -2377,93 +2173,11 @@ static void handle_domain_window(FILE *rsp, struct token domain, char *message)
                 } else {
                     daemon_fail(rsp, "could not locate the window to act on!\n");
                 }
-            } else if (token_equals(value, ARGUMENT_WINDOW_TOGGLE_PIP)) {
-                if (acting_window) {
-                    window_manager_toggle_window_pip(&g_space_manager, acting_window);
-                } else {
-                    daemon_fail(rsp, "could not locate the window to act on!\n");
-                }
-            } else if (!window_manager_toggle_scratchpad_window_by_label(&g_window_manager, value.text)) {
+            } else if (!fail_if_unsupported(rsp, unsupported_window_toggle, array_count(unsupported_window_toggle), value)) {
                 daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.length, value.text, command.length, command.text, domain.length, domain.text);
             }
-        } else if (token_equals(command, COMMAND_WINDOW_SUB_LAYER)) {
-            struct token value = get_token(&message);
-            if (token_equals(value, ARGUMENT_WINDOW_LAYER_BELOW)) {
-                if (!window_manager_set_window_layer(acting_window, LAYER_BELOW)) {
-                    daemon_fail(rsp, "could not change sub-layer of window with id '%d' due to an error with the scripting-addition.\n", acting_window->id);
-                }
-            } else if (token_equals(value, ARGUMENT_WINDOW_LAYER_NORMAL)) {
-                if (!window_manager_set_window_layer(acting_window, LAYER_NORMAL)) {
-                    daemon_fail(rsp, "could not change sub-layer of window with id '%d' due to an error with the scripting-addition.\n", acting_window->id);
-                }
-            } else if (token_equals(value, ARGUMENT_WINDOW_LAYER_ABOVE)) {
-                if (!window_manager_set_window_layer(acting_window, LAYER_ABOVE)) {
-                    daemon_fail(rsp, "could not change sub-layer of window with id '%d' due to an error with the scripting-addition.\n", acting_window->id);
-                }
-            } else if (token_equals(value, ARGUMENT_WINDOW_LAYER_AUTO)) {
-                if (!window_manager_set_window_layer(acting_window, LAYER_AUTO)) {
-                    daemon_fail(rsp, "could not change sub-layer of window with id '%d' due to an error with the scripting-addition.\n", acting_window->id);
-                }
-            } else {
-                daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.length, value.text, command.length, command.text, domain.length, domain.text);
-            }
-        } else if (token_equals(command, COMMAND_WINDOW_OPACITY)) {
-            struct token_value value = token_to_value(get_token(&message));
-            if (value.type == TOKEN_TYPE_FLOAT && in_range_ii(value.float_value, 0.0f, 1.0f)) {
-                if (window_manager_set_opacity(&g_window_manager, acting_window, value.float_value)) {
-                    acting_window->opacity = value.float_value;
-                } else {
-                    daemon_fail(rsp, "could not change opacity of window with id '%d' due to an error with the scripting-addition.\n", acting_window->id);
-                }
-            } else {
-                daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.token.length, value.token.text, command.length, command.text, domain.length, domain.text);
-            }
-        } else if (token_equals(command, COMMAND_WINDOW_RAISE)) {
-            struct selector selector = parse_window_selector(rsp, &message, acting_window, true);
-            uint32_t selector_wid = 0;
-
-            if (token_is_valid(selector.token)) {
-                if (selector.did_parse && selector.window) {
-                    selector_wid = selector.window->id;
-                } else {
-                    return;
-                }
-            }
-
-            if (!scripting_addition_order_window(acting_window->id, 1, selector_wid)) {
-                daemon_fail(rsp, "could not raise window with id '%d' due to an error with the scripting-addition.\n", acting_window->id);
-            }
-        } else if (token_equals(command, COMMAND_WINDOW_LOWER)) {
-            struct selector selector = parse_window_selector(rsp, &message, acting_window, true);
-            uint32_t selector_wid = 0;
-
-            if (token_is_valid(selector.token)) {
-                if (selector.did_parse && selector.window) {
-                    selector_wid = selector.window->id;
-                } else {
-                    return;
-                }
-            }
-
-            if (!scripting_addition_order_window(acting_window->id, -1, selector_wid)) {
-                daemon_fail(rsp, "could not lower window with id '%d' due to an error with the scripting-addition.\n", acting_window->id);
-            }
-        } else if (token_equals(command, COMMAND_WINDOW_SCRATCHPAD)) {
-            char *label;
-            struct token token = get_token(&message);
-            if (token_is_valid(token) && token_equals(token, ARGUMENT_WINDOW_SCRATCHPAD_RECOVER)) {
-                window_manager_scratchpad_recover_windows();
-            } else if (parse_label(rsp, token, LABEL_WINDOW, &label)) {
-                if (label) {
-                    if (!window_manager_set_scratchpad_for_window(&g_window_manager, acting_window, label)) {
-                        daemon_fail(rsp, "the given scratchpad is already assigned to a different window!\n");
-                    }
-                } else {
-                    if (!window_manager_remove_scratchpad_for_window(&g_window_manager, acting_window, true)) {
-                        daemon_fail(rsp, "the selected window was not assigned to a scratchpad!\n");
-                    }
-                }
-            }
+        } else if (fail_if_unsupported(rsp, unsupported_window, array_count(unsupported_window), command)) {
+            return;
         } else {
             daemon_fail(rsp, "unknown command '%.*s' for domain '%.*s'\n", command.length, command.text, domain.length, domain.text);
         }
@@ -2670,24 +2384,6 @@ static bool parse_rule(FILE *rsp, char **message, struct rule *rule, struct toke
         if (string_equals(key, ARGUMENT_RULE_KEY_LABEL)) {
             if (exclusion) unsupported_exclusion = key;
             rule->label = string_copy(value);
-        } else if (string_equals(key, ARGUMENT_RULE_KEY_SCRATCHPAD)) {
-            if (exclusion) unsupported_exclusion = key;
-
-            bool valid = true;
-            for (int i = 0; i < array_count(reserved_window_identifiers); ++i) {
-                if (string_equals(value, reserved_window_identifiers[i])) {
-                    valid = false;
-                    break;
-                }
-            }
-
-            if (valid) {
-                rule->effects.scratchpad = string_copy(value);
-                rule->effects.manage = RULE_PROP_OFF;
-            } else {
-                daemon_fail(rsp, "invalid value '%s' for key '%s'\n", value, key);
-                did_parse = false;
-            }
         } else if (string_equals(key, ARGUMENT_RULE_KEY_APP)) {
             has_filter = true;
             rule->app = string_copy(value);
@@ -2766,15 +2462,6 @@ static bool parse_rule(FILE *rsp, char **message, struct rule *rule, struct toke
                 daemon_fail(rsp, "invalid value '%s' for key '%s'\n", value, key);
                 did_parse = false;
             }
-        } else if (string_equals(key, ARGUMENT_RULE_KEY_OPACITY)) {
-            if (exclusion) unsupported_exclusion = key;
-
-            if ((sscanf(value, "%f", &rule->effects.opacity) == 1) && (in_range_ii(rule->effects.opacity, 0.0f, 1.0f))) {
-                rule_effects_set_flag(&rule->effects, RULE_OPACITY);
-            } else {
-                daemon_fail(rsp, "invalid value '%s' for key '%s'\n", value, key);
-                did_parse = false;
-            }
         } else if (string_equals(key, ARGUMENT_RULE_KEY_MANAGE)) {
             if (exclusion) unsupported_exclusion = key;
 
@@ -2782,17 +2469,6 @@ static bool parse_rule(FILE *rsp, char **message, struct rule *rule, struct toke
                 rule->effects.manage = RULE_PROP_ON;
             } else if (string_equals(value, ARGUMENT_COMMON_VAL_OFF)) {
                 rule->effects.manage = RULE_PROP_OFF;
-            } else {
-                daemon_fail(rsp, "invalid value '%s' for key '%s'\n", value, key);
-                did_parse = false;
-            }
-        } else if (string_equals(key, ARGUMENT_RULE_KEY_STICKY)) {
-            if (exclusion) unsupported_exclusion = key;
-
-            if (string_equals(value, ARGUMENT_COMMON_VAL_ON)) {
-                rule->effects.sticky = RULE_PROP_ON;
-            } else if (string_equals(value, ARGUMENT_COMMON_VAL_OFF)) {
-                rule->effects.sticky = RULE_PROP_OFF;
             } else {
                 daemon_fail(rsp, "invalid value '%s' for key '%s'\n", value, key);
                 did_parse = false;
@@ -2808,25 +2484,6 @@ static bool parse_rule(FILE *rsp, char **message, struct rule *rule, struct toke
                 daemon_fail(rsp, "invalid value '%s' for key '%s'\n", value, key);
                 did_parse = false;
             }
-        } else if (string_equals(key, ARGUMENT_RULE_KEY_SUB_LAYER)) {
-            if (exclusion) unsupported_exclusion = key;
-
-            if (string_equals(value, ARGUMENT_WINDOW_LAYER_BELOW)) {
-                rule->effects.layer = LAYER_BELOW;
-                rule_effects_set_flag(&rule->effects, RULE_LAYER);
-            } else if (string_equals(value, ARGUMENT_WINDOW_LAYER_NORMAL)) {
-                rule->effects.layer = LAYER_NORMAL;
-                rule_effects_set_flag(&rule->effects, RULE_LAYER);
-            } else if (string_equals(value, ARGUMENT_WINDOW_LAYER_ABOVE)) {
-                rule->effects.layer = LAYER_ABOVE;
-                rule_effects_set_flag(&rule->effects, RULE_LAYER);
-            } else if (string_equals(value, ARGUMENT_WINDOW_LAYER_AUTO)) {
-                rule->effects.layer = LAYER_AUTO;
-                rule_effects_set_flag(&rule->effects, RULE_LAYER);
-            } else {
-                daemon_fail(rsp, "invalid value '%s' for key '%s'\n", value, key);
-                did_parse = false;
-            }
         } else if (string_equals(key, ARGUMENT_RULE_KEY_FULLSCR)) {
             if (exclusion) unsupported_exclusion = key;
 
@@ -2838,6 +2495,8 @@ static bool parse_rule(FILE *rsp, char **message, struct rule *rule, struct toke
                 daemon_fail(rsp, "invalid value '%s' for key '%s'\n", value, key);
                 did_parse = false;
             }
+        } else if (fail_if_unsupported(rsp, unsupported_rule, array_count(unsupported_rule), (struct token) { .text = key, .length = strlen(key) })) {
+            // NOTE: Keep the other parts of the rule.
         } else {
             daemon_fail(rsp, "unknown key '%s'\n", key);
             did_parse = false;

@@ -153,13 +153,11 @@ void mouse_drop_action_stack(struct window_manager *wm, struct view *src_view, s
     if (dst_node->window_count+1 < NODE_MAX_WINDOW_COUNT) {
         view_stack_window_node(dst_node, src_window);
         window_manager_add_managed_window(wm, src_window, dst_view);
-        window_manager_adjust_layer(src_window, LAYER_BELOW);
-        scripting_addition_order_window(src_window->id, 1, dst_node->window_order[1]);
 
         if (dst_node->zoom) {
-            window_manager_animate_window((struct window_capture) { src_window, window_node_zoom_area(dst_node).x, window_node_zoom_area(dst_node).y, window_node_zoom_area(dst_node).w, window_node_zoom_area(dst_node).h });
+            window_manager_set_window_frame(src_window, window_node_zoom_area(dst_node).x, window_node_zoom_area(dst_node).y, window_node_zoom_area(dst_node).w, window_node_zoom_area(dst_node).h);
         } else {
-            window_manager_animate_window((struct window_capture) { src_window, dst_node->area.x, dst_node->area.y, dst_node->area.w, dst_node->area.h });
+            window_manager_set_window_frame(src_window, dst_node->area.x, dst_node->area.y, dst_node->area.w, dst_node->area.h);
         }
     }
 }
@@ -189,7 +187,7 @@ void mouse_drop_action_swap(struct window_manager *wm, struct view *src_view, st
     struct window_capture *window_list = NULL;
     window_node_capture_windows(src_node, &window_list);
     window_node_capture_windows(dst_node, &window_list);
-    window_manager_animate_window_list(window_list, ts_buf_len(window_list));
+    window_manager_set_window_frame_list(window_list, ts_buf_len(window_list));
 }
 
 void mouse_drop_action_warp(struct window_manager *wm, struct view *src_view, struct window_node *src_node, struct window *src_window, struct view *dst_view, struct window_node *dst_node, struct window *dst_window, enum window_node_split split, enum window_node_child child)
@@ -211,7 +209,6 @@ void mouse_drop_action_warp(struct window_manager *wm, struct view *src_view, st
 
     struct window_node *src_node_rm = view_remove_window_node(src_view, src_window);
     window_manager_remove_managed_window(wm, src_window->id);
-    window_manager_purify_window(wm, src_window);
 
     struct window_node *src_node_add = view_add_window_node_with_insertion_point(dst_view, src_window, dst_window->id);
     window_manager_add_managed_window(wm, src_window, dst_view);
@@ -227,7 +224,7 @@ void mouse_drop_action_warp(struct window_manager *wm, struct view *src_view, st
         window_node_capture_windows(src_node_add, &window_list);
     }
 
-    window_manager_animate_window_list(window_list, ts_buf_len(window_list));
+    window_manager_set_window_frame_list(window_list, ts_buf_len(window_list));
 }
 
 void mouse_drop_no_target(struct space_manager *sm, struct window_manager *wm, struct view *src_view, struct view *dst_view, struct window *window, struct window_node *node)
@@ -237,7 +234,6 @@ void mouse_drop_no_target(struct space_manager *sm, struct window_manager *wm, s
     } else {
         space_manager_untile_window(src_view, window);
         window_manager_remove_managed_window(wm, window->id);
-        window_manager_purify_window(wm, window);
 
         struct view *view = space_manager_tile_window_on_space(sm, window, dst_view->sid);
         window_manager_add_managed_window(wm, window, view);

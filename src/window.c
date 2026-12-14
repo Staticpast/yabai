@@ -190,13 +190,6 @@ void window_nonax_serialize(FILE *rsp, uint32_t wid, uint64_t flags)
         did_output = true;
     }
 
-    if (flags & WINDOW_PROPERTY_SCRATCHPAD) {
-        if (did_output) fprintf(rsp, ",\n");
-
-        fprintf(rsp, "\t\"scratchpad\":\"%s\"", "");
-        did_output = true;
-    }
-
     if (flags & WINDOW_PROPERTY_FRAME) {
         if (did_output) fprintf(rsp, ",\n");
 
@@ -487,13 +480,6 @@ void window_serialize(FILE *rsp, struct window *window, uint64_t flags)
         char *escaped_title = ts_string_escape(title);
 
         fprintf(rsp, "\t\"title\":\"%s\"", escaped_title ? escaped_title : title);
-        did_output = true;
-    }
-
-    if (flags & WINDOW_PROPERTY_SCRATCHPAD) {
-        if (did_output) fprintf(rsp, ",\n");
-
-        fprintf(rsp, "\t\"scratchpad\":\"%s\"", window->scratchpad ? window->scratchpad : "");
         did_output = true;
     }
 
@@ -1100,10 +1086,6 @@ struct window *window_create(struct application *application, AXUIElementRef win
     window->subrole = window_ax_subrole(window);
     window->title = window_title(window);
     window->is_root = !window_parent(window->id) || window_is_root(window);
-
-    if (window_shadow(window->id)) {
-        window_set_flag(window, WINDOW_SHADOW);
-    }
 
     if (window_is_minimized(window)) {
         window_set_flag(window, WINDOW_MINIMIZE);

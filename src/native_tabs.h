@@ -11,7 +11,6 @@ void native_tabs_enable(void);
 void native_tabs_disable(void);
 void native_tabs_add_hidden(struct application *application);
 
-bool native_tabs_is_outgoing(struct window *outgoing, struct window *incoming);
 bool native_tabs_accept_focus(struct window *window);
 void native_tabs_promote(struct window *window);
 

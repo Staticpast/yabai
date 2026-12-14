@@ -2,9 +2,7 @@
 #define SETTINGS_H
 
 //
-// NOTE: The settings window has the config commands that work on macOS 27. The commands for opacity,
-// shadow and animation need the scripting addition, so they are not in the window. yabai keeps the choices in
-// its preferences and applies them at the start, before the config file runs. The config file wins.
+// NOTE: The settings window has all the config commands. yabai keeps the choices in its preferences and applies them at the start, before the config file runs. The config file wins.
 // If the config file sets an option in a simple way, the window changes the value in the file.
 //
 

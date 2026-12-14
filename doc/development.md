@@ -74,4 +74,6 @@ Open a pull request and merge it with a merge commit. Do not squash it, or the n
 
 Each upstream release changes `scripts/install.sh`, which this build does not have. If the merge has a conflict in that file, run `git rm scripts/install.sh`.
 
+This build does not have the scripting addition (`src/sa.m`, `src/sa.h` and `src/osax`). If the merge has a conflict in one of these files, run `git rm` on it. Do not take new code that needs System Integrity Protection to be off.
+
 `--no-tags` keeps the upstream release tags out of this repository. After a merge, update the status line in [differences.md](differences.md). Drop a change of this build when upstream has the same fix.

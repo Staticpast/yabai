@@ -7,7 +7,6 @@
 #include <mach-o/swap.h>
 #include <bootstrap.h>
 
-#include <arm_neon.h>
 
 #include <stdio.h>
 #include <stddef.h>
@@ -52,10 +51,8 @@
 #undef HASHTABLE_IMPLEMENTATION
 #include "misc/service.h"
 
-#include "osax/common.h"
 
 #include "view.h"
-#include "sa.h"
 #include "event_loop.h"
 #include "event_signal.h"
 #include "workspace.h"
@@ -83,7 +80,6 @@
 #include "app_rules.h"
 #include "shortcuts.h"
 
-#include "sa.m"
 #include "mission_control.c"
 #include "command.c"
 #include "config_file.m"

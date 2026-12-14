@@ -1,8 +1,3 @@
-unsigned char __src_osax_payload[1];
-unsigned int __src_osax_payload_len;
-unsigned char __src_osax_loader[1];
-unsigned int __src_osax_loader_len;
-
 #include "../../src/manifest.m"
 
 #define TEST_SIG(name) bool test_##name(void)
@@ -32,9 +27,13 @@ typedef TEST_SIG(function);
 #include "updates.c"
 #include "centered.c"
 #include "shortcuts.c"
+#include "unsupported.c"
 
 #define TEST_ENTRY(name) { #name, test_##name },
 #define TEST_LIST                                              \
+    TEST_ENTRY(unsupported_config_command_keeps_the_next_command) \
+    TEST_ENTRY(unsupported_rule_key_keeps_the_other_parts_of_the_rule) \
+    TEST_ENTRY(unsupported_commands_give_the_reason) \
     TEST_ENTRY(display_area_is_in_direction)                   \
     TEST_ENTRY(closest_display_in_direction)                   \
     TEST_ENTRY(view_find_window_list_full_stack)               \

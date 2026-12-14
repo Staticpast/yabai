@@ -53,7 +53,9 @@ brew uninstall yabai          # if you installed it with Homebrew
 rm -f /opt/homebrew/bin/yabai # if you did not
 ```
 
-The scripting addition has no support for macOS 27. Remove `yabai --load-sa` from your config file.
+Yabai does not have the commands that need System Integrity Protection to be off: window opacity, shadows, animations, sticky windows, picture-in-picture, scratchpads, window layers, and creating, moving or removing spaces. If your config file has them, they give an error message and the other lines still work.
+
+If you used the scripting addition, run `sudo yabai --uninstall-sa` before the commands above. Then turn System Integrity Protection on again, and remove `yabai --load-sa` from your config file.
 
 </details>
 

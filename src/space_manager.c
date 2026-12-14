@@ -131,7 +131,6 @@ void space_manager_untile_window(struct view *view, struct window *window)
 {
     if (view->layout == VIEW_FLOAT) return;
 
-    window_manager_adjust_layer(window, LAYER_NORMAL);
     struct window_node *node = view_remove_window_node(view, window);
     if (!node) return;
 
@@ -502,7 +501,6 @@ struct view *space_manager_tile_window_on_space_with_insertion_point(struct spac
     struct view *view = space_manager_find_view(sm, sid);
     if (view->layout == VIEW_FLOAT) return view;
 
-    window_manager_adjust_layer(window, LAYER_BELOW);
     struct window_node *node = view_add_window_node_with_insertion_point(view, window, insertion_point);
     assert(node);
 
@@ -730,7 +728,7 @@ void space_manager_move_window_list_to_space(uint64_t sid, uint32_t *window_list
         SLSPerformAsynchronousBridgedWindowManagementOperation(operation);
         [operation release];
         CFRelease(window_list_ref);
-    } else if (!scripting_addition_move_window_list_to_space(sid, window_list, window_count)) {
+    } else {
         SLSSpaceSetCompatID(g_connection, sid, 0x79616265);
         SLSSetWindowListWorkspace(g_connection, window_list, window_count, 0x79616265);
         SLSSpaceSetCompatID(g_connection, sid, 0x0);
@@ -747,57 +745,15 @@ void space_manager_move_window_to_space(uint64_t sid, struct window *window)
         SLSPerformAsynchronousBridgedWindowManagementOperation(operation);
         [operation release];
         CFRelease(window_list_ref);
-    } else if (!scripting_addition_move_window_to_space(sid, window->id)) {
+    } else {
         SLSSpaceSetCompatID(g_connection, sid, 0x79616265);
         SLSSetWindowListWorkspace(g_connection, &window->id, 1, 0x79616265);
         SLSSpaceSetCompatID(g_connection, sid, 0x0);
     }
 }
 
-static inline uint64_t space_manager_find_first_user_space_for_display(uint32_t did)
-{
-    int count;
-    uint64_t *space_list = display_space_list(did, &count);
-    if (!space_list) return 0;
-
-    for (int i = 0; i < count; ++i) {
-        uint64_t sid = space_list[i];
-
-        if (space_is_user(sid)) {
-            return sid;
-        }
-    }
-
-    return 0;
-}
-
-static inline bool space_manager_is_space_last_user_space(uint64_t sid)
-{
-    bool result = true;
-
-    int count;
-    uint64_t *space_list = display_space_list(space_display_id(sid), &count);
-    if (!space_list) return true;
-
-    for (int i = 0; i < count; ++i) {
-        uint64_t c_sid = space_list[i];
-        if (sid == c_sid) continue;
-
-        if (space_is_user(c_sid)) {
-            result = false;
-            break;
-        }
-    }
-
-    return result;
-}
-
 static enum space_op_error space_manager_swap_space_with_space_on_display(uint64_t a_sid, uint64_t b_sid)
 {
-    float window_animation_duration = g_window_manager.window_animation_duration;
-    g_window_manager.window_animation_duration = 0.0f;
-    __asm__ __volatile__ ("" ::: "memory");
-
     int a_window_list_count = 0;
     uint32_t *a_window_list = space_window_list(a_sid, &a_window_list_count, true);
 
@@ -840,8 +796,6 @@ static enum space_op_error space_manager_swap_space_with_space_on_display(uint64
     view_flush(a_view);
     view_flush(b_view);
 
-    __asm__ __volatile__ ("" ::: "memory");
-    g_window_manager.window_animation_duration = window_animation_duration;
     return SPACE_OP_ERROR_SUCCESS;
 }
 
@@ -856,105 +810,7 @@ enum space_op_error space_manager_swap_space_with_space(uint64_t acting_sid, uin
     if (acting_sid == selector_sid) return SPACE_OP_ERROR_SAME_SPACE;
     if (acting_did != selector_did) return space_manager_swap_space_with_space_on_display(acting_sid, selector_sid);
 
-    uint64_t acting_prev_sid = space_manager_prev_space(acting_sid);
-    uint64_t selector_prev_sid = space_manager_prev_space(selector_sid);
-
-    uint32_t acting_prev_did = acting_prev_sid ? space_display_id(acting_prev_sid) : 0;
-    uint32_t selector_prev_did = selector_prev_sid ? space_display_id(selector_prev_sid) : 0;
-
-    bool acting_sid_is_first = !acting_prev_sid || acting_prev_did != acting_did;
-    bool selector_sid_is_first = !selector_prev_sid || selector_prev_did != selector_did;
-
-    int acting_mci = space_manager_mission_control_index(acting_sid);
-    int selector_mci = space_manager_mission_control_index(selector_sid);
-    bool success = true;
-
-    if (acting_sid_is_first && !selector_sid_is_first && selector_mci - acting_mci == 1) {
-        success = scripting_addition_move_space_after_space(acting_sid, selector_sid, acting_sid == space_manager_active_space());
-    } else if (!acting_sid_is_first && selector_sid_is_first && acting_mci - selector_mci == 1) {
-        success = scripting_addition_move_space_after_space(selector_sid, acting_sid, selector_sid == space_manager_active_space());
-    } else if (acting_sid_is_first && !selector_sid_is_first) {
-        success  = scripting_addition_move_space_after_space(selector_sid, acting_sid, false);
-        success &= scripting_addition_move_space_after_space(acting_sid, selector_prev_sid, acting_sid == space_manager_active_space());
-    } else if (!acting_sid_is_first && selector_sid_is_first) {
-        success  = scripting_addition_move_space_after_space(acting_sid, selector_sid, acting_sid == space_manager_active_space());
-        success &= scripting_addition_move_space_after_space(selector_sid, acting_prev_sid, false);
-    } else if (!acting_sid_is_first && !selector_sid_is_first) {
-        if (acting_mci > selector_mci) {
-            success  = scripting_addition_move_space_after_space(selector_sid, acting_sid, false);
-            success &= scripting_addition_move_space_after_space(acting_sid, selector_prev_sid, acting_sid == space_manager_active_space());
-        } else {
-            success  = scripting_addition_move_space_after_space(acting_sid, selector_sid, acting_sid == space_manager_active_space());
-            success &= scripting_addition_move_space_after_space(selector_sid, acting_prev_sid, false);
-        }
-    }
-
-    return success ? SPACE_OP_ERROR_SUCCESS : SPACE_OP_ERROR_SCRIPTING_ADDITION;
-}
-
-enum space_op_error space_manager_move_space_to_space(uint64_t acting_sid, uint64_t selector_sid)
-{
-    bool is_in_mc = mission_control_is_active();
-    if (is_in_mc) return SPACE_OP_ERROR_IN_MISSION_CONTROL;
-
-    uint32_t acting_did = space_display_id(acting_sid);
-    uint32_t selector_did = space_display_id(selector_sid);
-
-    if (acting_sid == selector_sid) return SPACE_OP_ERROR_SAME_SPACE;
-    if (acting_did != selector_did) return SPACE_OP_ERROR_SAME_DISPLAY;
-
-    uint64_t acting_prev_sid = space_manager_prev_space(acting_sid);
-    uint64_t selector_prev_sid = space_manager_prev_space(selector_sid);
-
-    uint32_t acting_prev_did = acting_prev_sid ? space_display_id(acting_prev_sid) : 0;
-    uint32_t selector_prev_did = selector_prev_sid ? space_display_id(selector_prev_sid) : 0;
-
-    bool acting_sid_is_first = !acting_prev_sid || acting_prev_did != acting_did;
-    bool selector_sid_is_first = !selector_prev_sid || selector_prev_did != selector_did;
-    bool success = true;
-
-    if (acting_sid_is_first && !selector_sid_is_first) {
-        success = scripting_addition_move_space_after_space(acting_sid, selector_sid, acting_sid == space_manager_active_space());
-    } else if (!acting_sid_is_first && selector_sid_is_first) {
-        success  = scripting_addition_move_space_after_space(acting_sid, selector_sid, acting_sid == space_manager_active_space());
-        success &= scripting_addition_move_space_after_space(selector_sid, acting_sid, false);
-    } else if (!acting_sid_is_first && !selector_sid_is_first) {
-        if (space_manager_mission_control_index(acting_sid) > space_manager_mission_control_index(selector_sid)) {
-            success = scripting_addition_move_space_after_space(acting_sid, selector_prev_sid, acting_sid == space_manager_active_space());
-        } else {
-            success = scripting_addition_move_space_after_space(acting_sid, selector_sid, acting_sid == space_manager_active_space());
-        }
-    }
-
-    return success ? SPACE_OP_ERROR_SUCCESS : SPACE_OP_ERROR_SCRIPTING_ADDITION;
-}
-
-enum space_op_error space_manager_move_space_to_display(struct space_manager *sm, uint64_t sid, uint32_t did)
-{
-    bool is_in_mc = mission_control_is_active();
-    if (is_in_mc) return SPACE_OP_ERROR_IN_MISSION_CONTROL;
-    if (!sid)     return SPACE_OP_ERROR_MISSING_SRC;
-
-    uint32_t s_did = space_display_id(sid);
-    if (s_did == did) return SPACE_OP_ERROR_INVALID_DST;
-
-    bool last_space = space_manager_is_space_last_user_space(sid);
-    if (last_space) return SPACE_OP_ERROR_INVALID_SRC;
-
-    uint64_t d_sid = display_space_id(did);
-    if (!d_sid) return SPACE_OP_ERROR_MISSING_DST;
-
-    bool focus_space = sid == space_manager_active_space();
-
-    if (scripting_addition_move_space_to_display(sid, d_sid,  focus_space ? space_manager_prev_space(sid) : 0, focus_space ? 1 : 0)) {
-        space_manager_mark_view_invalid(sm, sid);
-        if (focus_space) {
-            space_manager_focus_space(sid);
-        }
-        return SPACE_OP_ERROR_SUCCESS;
-    }
-
-    return SPACE_OP_ERROR_SCRIPTING_ADDITION;
+    return SPACE_OP_ERROR_SAME_DISPLAY;
 }
 
 #pragma clang diagnostic push
@@ -1029,18 +885,7 @@ enum space_op_error space_manager_focus_space(uint64_t sid)
     uint64_t cur_sid = space_manager_active_space();
     if (cur_sid == sid) return SPACE_OP_ERROR_SAME_SPACE;
 
-    uint32_t cur_did = space_display_id(cur_sid);
-    uint32_t new_did = space_display_id(sid);
-    bool focus_display = cur_did != new_did;
-
-    if (scripting_addition_focus_space(sid)) {
-        if (focus_display) {
-            display_manager_focus_display(new_did, sid);
-        }
-    } else {
-        space_manager_focus_space_using_gesture(new_did, sid);
-    }
-
+    space_manager_focus_space_using_gesture(space_display_id(sid), sid);
     return SPACE_OP_ERROR_SUCCESS;
 }
 
@@ -1061,38 +906,7 @@ enum space_op_error space_manager_switch_space(uint64_t sid)
         return SPACE_OP_ERROR_SUCCESS;
     }
 
-    return scripting_addition_focus_space(sid) ? SPACE_OP_ERROR_SUCCESS : SPACE_OP_ERROR_SCRIPTING_ADDITION;
-}
-
-enum space_op_error space_manager_destroy_space(uint64_t sid)
-{
-    bool is_in_mc = mission_control_is_active();
-    if (is_in_mc) return SPACE_OP_ERROR_IN_MISSION_CONTROL;
-
-    if (!sid) return SPACE_OP_ERROR_MISSING_SRC;
-    if (!space_is_user(sid)) return SPACE_OP_ERROR_INVALID_TYPE;
-    if (space_manager_is_space_last_user_space(sid)) return SPACE_OP_ERROR_INVALID_SRC;
-
-    uint32_t did = space_display_id(sid);
-    uint64_t first_sid = space_manager_find_first_user_space_for_display(did);
-
-    bool success = scripting_addition_destroy_space(sid);
-    if (!success) return SPACE_OP_ERROR_SCRIPTING_ADDITION;
-
-    if (first_sid) {
-        window_manager_validate_and_check_for_windows_on_space(&g_space_manager, &g_window_manager, first_sid);
-    }
-
-    return SPACE_OP_ERROR_SUCCESS;
-}
-
-enum space_op_error space_manager_add_space(uint64_t sid)
-{
-    bool is_in_mc = mission_control_is_active();
-    if (is_in_mc) return SPACE_OP_ERROR_IN_MISSION_CONTROL;
-    if (!sid)     return SPACE_OP_ERROR_MISSING_SRC;
-
-    return scripting_addition_create_space(sid) ? SPACE_OP_ERROR_SUCCESS : SPACE_OP_ERROR_SCRIPTING_ADDITION;
+    return space_manager_focus_space(sid);
 }
 
 void space_manager_assign_process_to_space(pid_t pid, uint64_t sid)

@@ -4,6 +4,11 @@
 
 The `staticpast` branch starts from the `master` branch of [asmvik/yabai](https://github.com/asmvik/yabai) ("upstream"). The [README](../README.md) describes the app, the menu bar item, the settings window and the centered layout. This page lists the other changes.
 
+- It does not have the scripting addition, or the commands that need System Integrity Protection to be off. These commands give an error message, and the query output does not have `scratchpad`:
+  - Options: `window_opacity`, `window_opacity_duration`, `active_window_opacity`, `normal_window_opacity`, `window_animation_duration`, `window_animation_easing` and `window_shadow`.
+  - Windows: `--opacity`, `--sub-layer`, `--raise`, `--lower`, `--scratchpad`, and `--toggle` with `sticky`, `shadow`, `pip` or a scratchpad label.
+  - Spaces: `--create`, `--destroy`, `--move`, `--display`, and `--swap` on one display. Also `display --space`.
+  - Rules: `opacity`, `sticky`, `sub-layer` and `scratchpad`. The other parts of the rule still apply.
 - It has the macOS 27 fixes that are on upstream `master` but not in the upstream release v7.1.25.
 - A window that an app hides does not leave a gap in the layout on macOS 27. A window that the app shows again goes back into the layout. This is not tested on a second display. The patch goes away when upstream has a fix.
 - A busy app does not hold or drop mouse clicks. The mouse event tap runs on its own thread (upstream issue 2829).

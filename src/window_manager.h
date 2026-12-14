@@ -23,20 +23,6 @@ enum window_op_error
     WINDOW_OP_ERROR_SAME_STACK,
 };
 
-enum purify_mode
-{
-    PURIFY_DISABLED,
-    PURIFY_MANAGED,
-    PURIFY_ALWAYS
-};
-
-static const char *purify_mode_str[] =
-{
-    "on",
-    "float",
-    "off"
-};
-
 enum ffm_mode
 {
     FFM_DISABLED,
@@ -65,12 +51,6 @@ static const char *window_origin_mode_str[] =
     "cursor"
 };
 
-struct scratchpad
-{
-    char *label;
-    struct window *window;
-};
-
 struct window_manager
 {
     AXUIElementRef system_element;
@@ -79,9 +59,7 @@ struct window_manager
     struct table managed_window;
     struct table window_lost_focused_event;
     struct table application_lost_front_switched_event;
-    struct table window_animations_table;
     struct table insert_feedback;
-    pthread_mutex_t window_animations_lock;
     struct rule *rules;
     struct application **applications_to_refresh;
     uint32_t focused_window_id;
@@ -89,18 +67,10 @@ struct window_manager
     uint32_t last_window_id;
     bool enable_mff;
     enum ffm_mode ffm_mode;
-    enum purify_mode purify_mode;
     enum window_origin_mode window_origin_mode;
-    bool enable_window_opacity;
     float menubar_opacity;
-    float active_window_opacity;
-    float normal_window_opacity;
-    float window_opacity_duration;
     bool window_native_tabs;
-    float window_animation_duration;
-    int window_animation_easing;
     struct rgba_color insert_feedback_color;
-    struct scratchpad *scratchpad_window;
 };
 
 void window_manager_query_window_rules(FILE *rsp);
@@ -118,8 +88,7 @@ bool window_manager_should_manage_window(struct window *window);
 void window_manager_move_window(struct window *window, float x, float y);
 void window_manager_resize_window(struct window *window, float width, float height);
 enum window_op_error window_manager_adjust_window_ratio(struct window_manager *wm, struct window *window, int action, float ratio);
-void window_manager_animate_window(struct window_capture capture);
-void window_manager_animate_window_list(struct window_capture *window_list, int window_count);
+void window_manager_set_window_frame_list(struct window_capture *window_list, int window_count);
 void window_manager_set_window_frame(struct window *window, float x, float y, float width, float height);
 int window_manager_find_rank_of_window_in_list(uint32_t wid, uint32_t *window_list, int window_count);
 struct window *window_manager_find_window_on_space_by_rank_filtering_window(struct window_manager *wm, uint64_t sid, int rank, uint32_t filter_wid);
@@ -167,18 +136,12 @@ void window_manager_remove_application(struct window_manager *wm, pid_t pid);
 void window_manager_add_application(struct window_manager *wm, struct application *application);
 struct window **window_manager_find_application_windows(struct window_manager *wm, struct application *application, int *window_count);
 enum window_op_error window_manager_move_window_relative(struct window_manager *wm, struct window *window, int type, float dx, float dy);
-void window_manager_resize_window_relative_internal(struct window *window, CGRect frame, int direction, float dx, float dy, bool animate);
-enum window_op_error window_manager_resize_window_relative(struct window_manager *wm, struct window *window, int direction, float dx, float dy, bool animate);
-void window_manager_set_purify_mode(struct window_manager *wm, enum purify_mode mode);
+void window_manager_resize_window_relative_internal(struct window *window, CGRect frame, int direction, float dx, float dy, bool is_exact);
+enum window_op_error window_manager_resize_window_relative(struct window_manager *wm, struct window *window, int direction, float dx, float dy, bool is_exact);
 void window_manager_set_menubar_opacity(struct window_manager *wm, float opacity);
-void window_manager_set_active_window_opacity(struct window_manager *wm, float opacity);
-void window_manager_set_normal_window_opacity(struct window_manager *wm, float opacity);
-void window_manager_set_window_opacity_enabled(struct window_manager *wm, bool enabled);
-bool window_manager_set_opacity(struct window_manager *wm, struct window *window, float opacity);
-void window_manager_set_window_opacity(struct window_manager *wm, struct window *window, float opacity);
 void window_manager_set_focus_follows_mouse(struct window_manager *wm, enum ffm_mode mode);
 enum window_op_error window_manager_set_window_insertion(struct space_manager *sm, struct window *window, int direction);
-enum window_op_error window_manager_stack_window(struct space_manager *sm, struct window_manager *wm, struct window *a, struct window *b);
+enum window_op_error window_manager_stack_window(struct window_manager *wm, struct window *a, struct window *b);
 enum window_op_error window_manager_warp_window(struct space_manager *sm, struct window_manager *wm, struct window *a, struct window *b);
 enum window_op_error window_manager_swap_window(struct space_manager *sm, struct window_manager *wm, struct window *a, struct window *b);
 enum window_op_error window_manager_minimize_window(struct window *window);
@@ -190,23 +153,12 @@ struct window **window_manager_add_application_windows(struct space_manager *sm,
 bool window_manager_add_existing_application_windows(struct space_manager *sm, struct window_manager *wm, struct application *application, int refresh_index);
 void window_manager_post_untracked_application_windows(struct window_manager *wm, struct application *application);
 enum window_op_error window_manager_apply_grid(struct space_manager *sm, struct window_manager *wm, struct window *window, unsigned r, unsigned c, unsigned x, unsigned y, unsigned w, unsigned h);
-void window_manager_purify_window(struct window_manager *wm, struct window *window);
 void window_manager_make_window_floating(struct space_manager *sm, struct window_manager *wm, struct window *window, bool should_float, bool force);
-void window_manager_make_window_sticky(struct space_manager *sm, struct window_manager *wm, struct window *window, bool should_sticky);
-void window_manager_adjust_layer(struct window *window, int layer);
-bool window_manager_set_window_layer(struct window *window, int layer);
-void window_manager_toggle_window_shadow(struct window *window);
 void window_manager_toggle_window_zoom_parent(struct window_manager *wm, struct window *window);
 void window_manager_toggle_window_zoom_fullscreen(struct window_manager *wm, struct window *window);
 void window_manager_toggle_window_windowed_fullscreen(struct window *window);
 void window_manager_toggle_window_native_fullscreen(struct window *window);
 void window_manager_toggle_window_expose(struct window *window);
-void window_manager_toggle_window_pip(struct space_manager *sm, struct window *window);
-bool window_manager_toggle_scratchpad_window_by_label(struct window_manager *wm, char *label);
-bool window_manager_toggle_scratchpad_window(struct window_manager *wm, struct window *window, int forced_mode);
-bool window_manager_set_scratchpad_for_window(struct window_manager *wm, struct window *window, char *label);
-bool window_manager_remove_scratchpad_for_window(struct window_manager *wm, struct window *window, bool unfloat);
-void window_manager_scratchpad_recover_windows(void);
 void window_manager_wait_for_native_fullscreen_transition(void);
 bool window_manager_wait_for_native_fullscreen_exit(struct window *window);
 void window_manager_validate_and_check_for_windows_on_space(struct space_manager *sm, struct window_manager *wm, uint64_t sid);
