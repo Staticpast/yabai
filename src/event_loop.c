@@ -1119,9 +1119,7 @@ static EVENT_HANDLER(SPACE_CHANGED)
 {
     g_space_manager.last_space_id = g_space_manager.current_space_id;
     g_space_manager.current_space_id = space_manager_active_space();
-
-    // NOTE: A switch can go through other spaces.
-    if (g_space_manager.gesture_sid && space_is_visible(g_space_manager.gesture_sid)) g_space_manager.gesture_sid = 0;
+    space_gesture_space_changed();
 
     if (g_window_manager.menubar_opacity != 1.0f) {
         float alpha = space_is_fullscreen(g_space_manager.current_space_id) ? 1.0f : g_window_manager.menubar_opacity;

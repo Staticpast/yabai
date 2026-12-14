@@ -863,18 +863,7 @@ bool space_manager_focus_space_using_gesture(uint32_t new_did, uint64_t new_sid)
         return true;
     }
 
-    // NOTE: Wait for the last switch, because the index of the space is not correct before its end. If macOS
-    // ignores the swipe, there is no end, so do not wait for a long time.
-    float elapsed = ((float) (read_os_timer() - g_space_manager.gesture_time)) * (1000.0f / (float) read_os_freq());
-    if (g_space_manager.gesture_sid && elapsed < SPACE_GESTURE_TIMEOUT_MS) {
-        debug("%s: the switch to space %lld is not complete after %.0f ms, ignoring space %lld..\n", __FUNCTION__, g_space_manager.gesture_sid, elapsed, new_sid);
-        return false;
-    }
-
-    // NOTE: Always log this, because it is rare and the cause is not known.
-    if (g_space_manager.gesture_sid) {
-        warn("yabai: macOS did not complete the last switch to space %d, the display is on space %d\n", space_manager_mission_control_index(g_space_manager.gesture_sid), cur_index);
-    }
+    if (space_gesture_is_active()) return false;
 
     CGPoint point = display_center(new_did);
     uint32_t cur_did = display_manager_cursor_display_id();
@@ -894,13 +883,7 @@ bool space_manager_focus_space_using_gesture(uint32_t new_did, uint64_t new_sid)
     //
 
     debug("%s: %d -> %d on display %d, pointer on display %d\n", __FUNCTION__, cur_index, new_index, new_did, cur_did);
-    g_space_manager.gesture_sid  = new_sid;
-    g_space_manager.gesture_time = read_os_timer();
-    if (!space_gesture_post(count, new_index > cur_index)) {
-        warn("yabai: could not create the swipe to focus a space\n");
-        g_space_manager.gesture_sid = 0;
-        return false;
-    }
+    if (!space_gesture_start(new_sid, count, new_index > cur_index)) return false;
 
     if (focus_display) {
         display_manager_set_active_display_id(new_did);

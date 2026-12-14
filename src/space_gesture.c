@@ -28,6 +28,8 @@
 // SOFTWARE.
 //
 
+#define SPACE_GESTURE_TIMEOUT_MS 1000.0f
+
 #define SPACE_GESTURE_PHASE_BEGAN   1
 #define SPACE_GESTURE_PHASE_CHANGED 2
 #define SPACE_GESTURE_PHASE_ENDED   4
@@ -175,7 +177,7 @@ static double space_gesture_sign(bool is_right)
     return is_right == (!is_valid || is_natural) ? -1.0 : 1.0;
 }
 
-bool space_gesture_post(int step_count, bool is_right)
+static bool space_gesture_post(int step_count, bool is_right)
 {
     static const int phase[] = { SPACE_GESTURE_PHASE_BEGAN, SPACE_GESTURE_PHASE_CHANGED, SPACE_GESTURE_PHASE_ENDED };
     double sign = space_gesture_sign(is_right);
@@ -203,4 +205,45 @@ bool space_gesture_post(int step_count, bool is_right)
     }
 
     return result;
+}
+
+static uint64_t g_space_gesture_sid;
+static uint64_t g_space_gesture_time;
+
+//
+// NOTE: If macOS ignores the swipe, there is no end, so do not wait for a long time. Always log this, because
+// it is rare and the cause is not known. The space can also be visible for too short a time to see it here.
+//
+
+bool space_gesture_is_active(void)
+{
+    if (!g_space_gesture_sid) return false;
+
+    float elapsed = ((float) (read_os_timer() - g_space_gesture_time)) * (1000.0f / (float) read_os_freq());
+    if (elapsed < SPACE_GESTURE_TIMEOUT_MS) {
+        debug("%s: the switch to space %lld is not complete after %.0f ms\n", __FUNCTION__, g_space_gesture_sid, elapsed);
+        return true;
+    }
+
+    warn("yabai: the switch to space %d was not confirmed after %.0f ms\n", space_manager_mission_control_index(g_space_gesture_sid), elapsed);
+    g_space_gesture_sid = 0;
+    return false;
+}
+
+bool space_gesture_start(uint64_t sid, int step_count, bool is_right)
+{
+    if (!space_gesture_post(step_count, is_right)) {
+        warn("yabai: could not create the swipe to focus a space\n");
+        return false;
+    }
+
+    g_space_gesture_sid  = sid;
+    g_space_gesture_time = read_os_timer();
+    return true;
+}
+
+void space_gesture_space_changed(void)
+{
+    // NOTE: A switch can go through other spaces.
+    if (g_space_gesture_sid && space_is_visible(g_space_gesture_sid)) g_space_gesture_sid = 0;
 }
