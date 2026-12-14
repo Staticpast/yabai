@@ -87,6 +87,10 @@ typedef TEST_SIG(function);
     TEST_ENTRY(shortcuts_need_a_modifier) \
     TEST_ENTRY(shortcuts_suggestions_are_valid_and_different) \
     TEST_ENTRY(overview_opens_only_for_the_selected_keys) \
+    TEST_ENTRY(space_gesture_waits_only_for_a_limited_time) \
+    TEST_ENTRY(message_grid_columns_have_limits) \
+    TEST_ENTRY(message_overview_modifier_accepts_only_its_values) \
+    TEST_ENTRY(message_label_of_a_space_wins_over_the_direction) \
     TEST_ENTRY(overview_grid_fits_on_the_display) \
     TEST_ENTRY(overview_has_a_grid_for_each_display) \
     TEST_ENTRY(overview_finds_the_front_window_at_a_point) \

@@ -19,3 +19,20 @@ TEST_FUNC(space_gesture_event_accepts_the_raw_data,
     TEST_CHECK(event != NULL, true);
     if (event) CFRelease(event);
 });
+
+TEST_FUNC(space_gesture_waits_only_for_a_limited_time,
+{
+    TEST_CHECK(space_gesture_is_active(), false);
+
+    g_space_gesture_sid  = UINT64_MAX;
+    g_space_gesture_time = read_os_timer();
+    TEST_CHECK(space_gesture_is_active(), true);
+
+    // The event of another space does not end the switch.
+    space_gesture_space_changed();
+    TEST_CHECK(space_gesture_is_active(), true);
+
+    g_space_gesture_time = read_os_timer() - 2 * read_os_freq();
+    TEST_CHECK(space_gesture_is_active(), false);
+    TEST_CHECK(g_space_gesture_sid == 0, true);
+});
