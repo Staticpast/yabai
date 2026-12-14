@@ -48,7 +48,9 @@ static void app_rules_add(NSString *app, NSDictionary *entry, NSArray *spaces)
     rule.app = string_copy(pattern);
     rule.effects.manage = never_tile ? RULE_PROP_OFF : RULE_PROP_UD;
     rule.effects.sid = sid;
-    rule_add(&rule);
+
+    // NOTE: The rules of the config file win, as they do after a start.
+    rule_add_first(&rule);
 }
 
 static void app_rules_add_all(void)

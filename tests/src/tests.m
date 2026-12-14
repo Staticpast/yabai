@@ -18,6 +18,7 @@ typedef TEST_SIG(function);
 #include "mouse_drag.c"
 #include "zoom.c"
 #include "window_slot.c"
+#include "rule.c"
 #include "mission_control.c"
 #include "service.c"
 #include "menu_bar.c"
@@ -74,7 +75,9 @@ typedef TEST_SIG(function);
     TEST_ENTRY(centered_column_width_can_change_by_a_step) \
     TEST_ENTRY(shortcuts_have_one_command) \
     TEST_ENTRY(shortcuts_need_a_modifier) \
-    TEST_ENTRY(shortcuts_suggestions_are_valid_and_different)
+    TEST_ENTRY(shortcuts_suggestions_are_valid_and_different) \
+    TEST_ENTRY(rules_keep_their_order_when_one_is_removed) \
+    TEST_ENTRY(app_rules_stay_before_the_rules_of_the_config_file)
 
 static struct {
     char *name;
