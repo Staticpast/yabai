@@ -317,13 +317,14 @@ static void window_node_split(struct view *view, struct window_node *node, struc
     struct window_node *right = malloc(sizeof(struct window_node));
     memset(right, 0, sizeof(struct window_node));
 
+    // NOTE: The parent of the node can be the root. Then a fullscreen zoom and a parent zoom are the same, so keep the size.
     struct window_node *zoom = !g_space_manager.window_zoom_persist
                              ? NULL
                              : !node->zoom
                              ? NULL
-                             : node->zoom == node->parent
-                             ? node
-                             : view->root;
+                             : node->zoom == view->root
+                             ? view->root
+                             : node;
 
     if (window_node_get_child(node) == CHILD_SECOND) {
         memcpy(left->window_list, node->window_list, sizeof(uint32_t) * node->window_count);
