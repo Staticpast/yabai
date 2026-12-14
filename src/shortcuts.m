@@ -58,7 +58,7 @@ static const struct { const char *name; uint32_t modifier; } shortcut_modifiers[
 };
 
 // NOTE: The shortcuts of the settings file: { <name of the command>: { key: <code>, modifiers: <flags> } }
-static NSDictionary *g_shortcuts_saved;
+static NSDictionary *g_shortcuts;
 
 static EventHotKeyRef g_shortcut_refs[array_count(shortcut_commands)];
 static bool g_shortcuts_paused;
@@ -204,9 +204,9 @@ NSString *shortcuts_description(struct shortcut *shortcut)
                                       shortcuts_key_name(shortcut->key)];
 }
 
-static bool shortcuts_read(NSDictionary *saved, int index, struct shortcut *shortcut)
+static bool shortcuts_read(NSDictionary *shortcuts, int index, struct shortcut *shortcut)
 {
-    NSDictionary *entry = saved[@(shortcut_commands[index].name)];
+    NSDictionary *entry = shortcuts[@(shortcut_commands[index].name)];
     if (![entry isKindOfClass:[NSDictionary class]] || !entry[@"key"]) return false;
 
     shortcut->key = [entry[@"key"] unsignedShortValue];
@@ -219,13 +219,13 @@ static bool shortcuts_read(NSDictionary *saved, int index, struct shortcut *shor
 // had it before loses it.
 //
 
-static NSDictionary *shortcuts_list_with(NSDictionary *saved, int index, struct shortcut *shortcut)
+static NSDictionary *shortcuts_list_with(NSDictionary *shortcuts, int index, struct shortcut *shortcut)
 {
-    NSMutableDictionary *result = [[saved mutableCopy] autorelease];
+    NSMutableDictionary *result = [[shortcuts mutableCopy] autorelease];
 
     for (int i = 0; shortcut && i < array_count(shortcut_commands); ++i) {
         struct shortcut other;
-        if (shortcuts_read(saved, i, &other) && other.key == shortcut->key && other.modifiers == shortcut->modifiers) {
+        if (shortcuts_read(shortcuts, i, &other) && other.key == shortcut->key && other.modifiers == shortcut->modifiers) {
             [result removeObjectForKey:@(shortcut_commands[i].name)];
         }
     }
@@ -238,14 +238,14 @@ static NSDictionary *shortcuts_list_with(NSDictionary *saved, int index, struct 
 // NOTE: The settings file has a text for each shortcut: { <name of the command>: <text> }
 //
 
-static NSDictionary *shortcuts_texts(NSDictionary *saved)
+static NSDictionary *shortcuts_texts(NSDictionary *shortcuts)
 {
     NSMutableDictionary *result = [NSMutableDictionary dictionary];
 
     for (int i = 0; i < array_count(shortcut_commands); ++i) {
         struct shortcut shortcut;
         char text[64];
-        if (shortcuts_read(saved, i, &shortcut) && shortcuts_to_text(&shortcut, text, sizeof(text))) result[@(shortcut_commands[i].name)] = @(text);
+        if (shortcuts_read(shortcuts, i, &shortcut) && shortcuts_to_text(&shortcut, text, sizeof(text))) result[@(shortcut_commands[i].name)] = @(text);
     }
 
     return result;
@@ -266,14 +266,14 @@ static NSDictionary *shortcuts_from_texts(NSDictionary *texts)
 
 static void shortcuts_register(void)
 {
-    NSDictionary *saved = g_shortcuts_saved;
+    NSDictionary *shortcuts = g_shortcuts;
 
     for (int i = 0; i < array_count(shortcut_commands); ++i) {
         if (g_shortcut_refs[i]) UnregisterEventHotKey(g_shortcut_refs[i]);
         g_shortcut_refs[i] = NULL;
 
         struct shortcut shortcut;
-        if (g_shortcuts_paused || !shortcuts_read(saved, i, &shortcut)) continue;
+        if (g_shortcuts_paused || !shortcuts_read(shortcuts, i, &shortcut)) continue;
 
         EventHotKeyID hot_key = { .signature = 'yaba', .id = i };
         OSStatus status = RegisterEventHotKey(shortcut.key, shortcuts_carbon_modifiers(shortcut.modifiers), hot_key, GetEventDispatcherTarget(), 0, &g_shortcut_refs[i]);
@@ -307,8 +307,8 @@ void shortcuts_begin(void)
 
 void shortcuts_load(NSDictionary *texts)
 {
-    [g_shortcuts_saved release];
-    g_shortcuts_saved = [shortcuts_from_texts(texts) copy];
+    [g_shortcuts release];
+    g_shortcuts = [shortcuts_from_texts(texts) copy];
     if (g_shortcuts_begun) shortcuts_register();
 }
 
@@ -316,12 +316,12 @@ void shortcuts_load(NSDictionary *texts)
 // NOTE: The shortcuts do not change if yabai cannot write the settings file.
 //
 
-static void shortcuts_save(NSDictionary *saved)
+static void shortcuts_save(NSDictionary *shortcuts)
 {
-    if (!settings_file_set_shortcuts(shortcuts_texts(saved))) return;
+    if (!settings_file_set_shortcuts(shortcuts_texts(shortcuts))) return;
 
-    [g_shortcuts_saved release];
-    g_shortcuts_saved = [saved copy];
+    [g_shortcuts release];
+    g_shortcuts = [shortcuts copy];
     if (g_shortcuts_begun) shortcuts_register();
 }
 
@@ -342,12 +342,12 @@ bool shortcuts_is_paused(void)
 
 int shortcuts_count(void)
 {
-    NSDictionary *saved = g_shortcuts_saved;
+    NSDictionary *shortcuts = g_shortcuts;
     int result = 0;
 
     for (int i = 0; i < array_count(shortcut_commands); ++i) {
         struct shortcut shortcut;
-        if (shortcuts_read(saved, i, &shortcut)) ++result;
+        if (shortcuts_read(shortcuts, i, &shortcut)) ++result;
     }
 
     return result;
@@ -390,14 +390,14 @@ NSString *shortcuts_skhd_file(void)
 
 bool shortcuts_get(int index, struct shortcut *shortcut)
 {
-    return shortcuts_read(g_shortcuts_saved, index, shortcut);
+    return shortcuts_read(g_shortcuts, index, shortcut);
 }
 
 void shortcuts_set(int index, struct shortcut *shortcut)
 {
     // NOTE: The new list starts from the shortcuts of the file.
     settings_file_refresh();
-    shortcuts_save(shortcuts_list_with(g_shortcuts_saved ?: @{}, index, shortcut));
+    shortcuts_save(shortcuts_list_with(g_shortcuts ?: @{}, index, shortcut));
 }
 
 void shortcuts_use_suggestions(void)

@@ -682,28 +682,23 @@ static Settings *g_settings;
     [app_rows addArrangedSubview:[self rowWithLeft:@[hint] right:@[add]]];
 }
 
-- (void)setEntry:(NSDictionary *)entry forApp:(NSString *)app
-{
-    settings_post_object(SETTINGS_ACTION_SET_APP, entry ? @{ @"app": app, @"entry": entry } : @{ @"app": app });
-}
-
 - (void)appSpaceChanged:(NSPopUpButton *)sender
 {
     NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithDictionary:apps[[sender identifier]]];
     entry[APP_RULE_SPACE] = [[sender selectedItem] representedObject];
-    [self setEntry:entry forApp:[sender identifier]];
+    settings_file_set_app([sender identifier], entry);
 }
 
 - (void)appTilingChanged:(NSPopUpButton *)sender
 {
     NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithDictionary:apps[[sender identifier]]];
     entry[APP_RULE_NEVER_TILE] = [sender indexOfSelectedItem] == 1 ? @YES : nil;
-    [self setEntry:entry forApp:[sender identifier]];
+    settings_file_set_app([sender identifier], entry);
 }
 
 - (void)removeApp:(NSButton *)sender
 {
-    [self setEntry:nil forApp:[sender identifier]];
+    settings_file_set_app([sender identifier], nil);
 }
 
 - (void)showShortcuts
@@ -808,11 +803,7 @@ static Settings *g_settings;
     NSDictionary *space = space_list_find(spaces, selected_space);
     if (!space) return;
 
-    if (!settings_file_reset_space([space[@"index"] intValue])) {
-        event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
-        return;
-    }
-
+    if (!settings_file_reset_space([space[@"index"] intValue])) return;
     settings_post_object(SETTINGS_ACTION_RESET_SPACE, @{ @"space": selected_space, @"index": space[@"index"] });
 }
 
@@ -985,7 +976,7 @@ static NSString *settings_window_movable_text(struct settings_file_movable movab
     if (can_move) [move_text setStringValue:[NSString stringWithFormat:@"Your config file has %@ that config.toml can have. Yabai keeps a copy of the config file.", settings_window_movable_text(movable)]];
 
     [settings_path setStringValue:settings_file_display_path()];
-    [config_path setStringValue:has_config_file ? config_file_display_path() : @"A script for rules, signals and conditions"];
+    [config_path setStringValue:has_config_file ? config_file_display_path() : @"A script for signals, conditions and other commands"];
     [config_button setTitle:has_config_file ? @"Edit" : @"Create…"];
 }
 
@@ -1006,16 +997,27 @@ static NSString *settings_window_movable_text(struct settings_file_movable movab
 
 - (void)save:(NSString *)value for:(enum setting)setting
 {
-    NSDictionary *space = [self isForSelectedSpace:setting] ? space_list_find(spaces, selected_space) : nil;
-    bool success = space ? settings_file_set_space([space[@"index"] intValue], setting, value) : settings_file_set(setting, value);
+    [self save:@{ @(setting): value }];
+}
 
-    if (!success) {
-        event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
-    } else if (space) {
-        settings_post_object(SETTINGS_ACTION_SET_SPACE, @{ @"space": selected_space, @"index": space[@"index"], @"setting": @(setting), @"value": value });
-    } else {
-        settings_post_object(SETTINGS_ACTION_CHANGE, @{ @"setting": @(setting), @"value": value });
+- (void)save:(NSDictionary *)new_values
+{
+    NSDictionary *space = space_list_find(spaces, selected_space);
+    NSMutableDictionary *for_all = [NSMutableDictionary dictionary];
+    NSMutableDictionary *for_space = [NSMutableDictionary dictionary];
+
+    for (NSNumber *key in new_values) {
+        bool is_for_space = space && [self isForSelectedSpace:[key intValue]];
+        if (is_for_space) for_space[key] = new_values[key];
+        else              for_all[key] = new_values[key];
     }
+
+    // NOTE: One write for all values of a table. If the settings file cannot write, it loads the old values into the window.
+    if ([for_all count] && !settings_file_set(for_all)) [for_all removeAllObjects];
+    if ([for_space count] && !settings_file_set_space([space[@"index"] intValue], for_space)) [for_space removeAllObjects];
+
+    for (NSNumber *key in for_all)   settings_post_object(SETTINGS_ACTION_CHANGE, @{ @"setting": key, @"value": for_all[key] });
+    for (NSNumber *key in for_space) settings_post_object(SETTINGS_ACTION_SET_SPACE, @{ @"space": selected_space, @"index": space[@"index"], @"setting": key, @"value": for_space[key] });
 }
 
 - (void)layoutChanged:(LayoutTile *)sender
@@ -1058,7 +1060,7 @@ static NSString *settings_window_movable_text(struct settings_file_movable movab
     if ([[NSApp currentEvent] type] == NSEventTypeLeftMouseDragged || [[NSApp currentEvent] type] == NSEventTypeLeftMouseDown) return;
 
     if ([sender tag] == SETTING_ALL_EDGES) {
-        for (int i = SETTING_TOP_PADDING; i <= SETTING_RIGHT_PADDING; ++i) [self save:@(value) for:i];
+        [self save:@{ @(SETTING_TOP_PADDING): @(value), @(SETTING_BOTTOM_PADDING): @(value), @(SETTING_LEFT_PADDING): @(value), @(SETTING_RIGHT_PADDING): @(value) }];
     } else {
         [self save:@(value) for:(enum setting) [sender tag]];
     }
@@ -1134,23 +1136,16 @@ static NSString *settings_window_movable_text(struct settings_file_movable movab
 
 - (void)addApp:(NSMenuItem *)sender
 {
-    [self setEntry:@{} forApp:[sender title]];
+    settings_file_set_app([sender title], @{});
 }
 
 - (void)configFile:(id)sender
 {
     (void) sender;
-    if (!config_file_exists() && !config_file_create([[self newConfigFileText] UTF8String])) return;
+    if (!config_file_exists() && !config_file_create()) return;
 
     config_file_open();
     event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
-}
-
-- (NSString *)newConfigFileText
-{
-    return [NSString stringWithFormat:@"#!/usr/bin/env sh\n\n"
-                                      @"# This script runs at the start, after Yabai applies config.toml. Use it for rules, signals and conditions.\n"
-                                      @"# The commands are in the documentation: %@/blob/staticpast/doc/yabai.asciidoc\n\n", APP_URL];
 }
 
 - (void)settingsFile:(id)sender

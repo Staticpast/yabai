@@ -185,7 +185,7 @@ static void settings_post_object(enum settings_action action, id object)
 
 void settings_begin(void)
 {
-    settings_post_object(SETTINGS_ACTION_APPLY_SAVED, settings_file_begin());
+    settings_post_object(SETTINGS_ACTION_START, settings_file_begin());
 }
 
 //
@@ -354,51 +354,46 @@ static EVENT_HANDLER(SETTINGS_ACTION)
     debug("%s: %d\n", __FUNCTION__, param1);
 
     switch (param1) {
-    case SETTINGS_ACTION_APPLY_SAVED: {
+    case SETTINGS_ACTION_START: {
         // NOTE: The document of the settings file. The rules for apps go before the rules of the file.
         NSDictionary *document = [(NSDictionary *) context autorelease];
-        settings_apply_values(document[SETTINGS_FILE_SETTINGS], 0);
-        space_settings_load(document[SETTINGS_FILE_SPACES], nil);
-        file_rules_load(document[SETTINGS_FILE_RULES], true);
-        app_rules_load(document[SETTINGS_FILE_APPS]);
+        settings_apply_values(document[SETTINGS_DOCUMENT_SETTINGS], 0);
+        space_settings_load(document[SETTINGS_DOCUMENT_SPACES], nil);
+        file_rules_load(document[SETTINGS_DOCUMENT_RULES], true);
+        app_rules_load(document[SETTINGS_DOCUMENT_APPS]);
     } return;
     case SETTINGS_ACTION_APPLY_FILE: {
-        // NOTE: The user changed the settings file. The config file still wins until the next start.
+        // NOTE: The user changed the settings file, or an app in the window or the menu. The config file still wins until the next start.
         NSDictionary *changes = [(NSDictionary *) context autorelease];
-        settings_apply_values(changes[SETTINGS_FILE_SETTINGS], g_settings_set_at_start);
-        if (changes[SETTINGS_FILE_SPACES]) space_settings_load(changes[SETTINGS_FILE_SPACES], changes[SETTINGS_FILE_SPACE_CHANGES]);
-        if (changes[SETTINGS_FILE_RULES])  file_rules_load(changes[SETTINGS_FILE_RULES], true);
-        if (changes[SETTINGS_FILE_APPS])   app_rules_load(changes[SETTINGS_FILE_APPS]);
+        settings_apply_values(changes[SETTINGS_DOCUMENT_SETTINGS], g_settings_set_at_start);
+        if (changes[SETTINGS_DOCUMENT_SPACES]) space_settings_load(changes[SETTINGS_DOCUMENT_SPACES], changes[SETTINGS_DOCUMENT_SPACE_CHANGES]);
+        if (changes[SETTINGS_DOCUMENT_RULES])  file_rules_load(changes[SETTINGS_DOCUMENT_RULES], true);
+        if (changes[SETTINGS_DOCUMENT_APPS])   app_rules_load(changes[SETTINGS_DOCUMENT_APPS]);
     } break;
     case SETTINGS_ACTION_MOVED: {
-        // NOTE: The settings file now has these settings and rules, and the config file does not. The rules
-        // of the config file stay in the list until the next start. A rule with a label can be in the list
-        // one time, so the rule of the config file goes out now.
+        // NOTE: The settings file now has these settings and rules, and the config file does not. The user
+        // can have changed the config file since the start, so apply the values. The rules of the config
+        // file stay in the list until the next start. A rule with a label can be in the list one time, so
+        // the rule of the config file goes out now.
         NSDictionary *moved = [(NSDictionary *) context autorelease];
-        g_settings_set_at_start &= ~settings_mask(moved[SETTINGS_FILE_SETTINGS]);
+        NSDictionary *values = moved[SETTINGS_DOCUMENT_SETTINGS];
+        g_settings_set_at_start &= ~settings_mask(values);
+        settings_apply_values(values, 0);
 
         // NOTE: The spaces have these values from the config file. Now they have them from the settings file.
-        NSDictionary *space_values = moved[SETTINGS_FILE_SPACE_CHANGES];
+        NSDictionary *space_values = moved[SETTINGS_DOCUMENT_SPACE_CHANGES];
         for (NSNumber *space in space_values) {
             int index = [space intValue];
             settings_set_space_mask(index, settings_space_mask(index) & ~settings_mask(space_values[space]));
         }
-        if ([space_values count]) space_settings_load(moved[SETTINGS_FILE_SPACES], space_values);
+        if ([space_values count]) space_settings_load(moved[SETTINGS_DOCUMENT_SPACES], space_values);
 
         for (NSString *label in moved[@"labels"]) rule_remove_by_label((char *) [label UTF8String]);
-        if (moved[SETTINGS_FILE_RULES]) file_rules_load(moved[SETTINGS_FILE_RULES], false);
+        if (moved[SETTINGS_DOCUMENT_RULES]) file_rules_load(moved[SETTINGS_DOCUMENT_RULES], false);
     } break;
     case SETTINGS_ACTION_CHANGE: {
         NSDictionary *change = [(NSDictionary *) context autorelease];
         settings_run_config(settings_command[[change[@"setting"] intValue]], [change[@"value"] UTF8String], NULL, 0);
-    } break;
-    case SETTINGS_ACTION_SET_APP: {
-        NSDictionary *change = [(NSDictionary *) context autorelease];
-        app_rules_set(change[@"app"], change[@"entry"]);
-    } break;
-    case SETTINGS_ACTION_REVERT_APP: {
-        NSDictionary *change = [(NSDictionary *) context autorelease];
-        app_rules_revert(change[@"app"], change[@"entry"]);
     } break;
     case SETTINGS_ACTION_SET_SPACE: {
         NSDictionary *change = [(NSDictionary *) context autorelease];

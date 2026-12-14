@@ -6,11 +6,8 @@
 // settings window can show a lock for them. yabai changes the file only when the user moves commands to the
 // settings file. An option is simple if:
 //
-//          1. The command starts at the first column, so it is not in a condition or a loop.
-//          2. The command has only plain words. It has no variables, quotes or other commands.
-//          3. The option is in the file one time.
-//
-// A command can use a backslash to continue on the next line.
+//          1. The command is a plain line of the script, see shell.h. It is not in a condition or a loop.
+//          2. The option is in the file one time.
 //
 // The settings file can replace a command that sets only simple options, for all spaces or for one space. It
 // can also replace a command that adds a rule, if the command starts at the first column and each word is
@@ -24,7 +21,7 @@
 bool config_file_exists(void);
 NSString *config_file_display_path(void);
 NSString *config_file_read(void);
-bool config_file_create(const char *text);
+bool config_file_create(void);
 bool config_file_remove_commands(const char *old_text, const char *new_text);
 void config_file_open(void);
 

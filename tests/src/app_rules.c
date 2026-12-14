@@ -103,6 +103,69 @@ TEST_FUNC(file_rules_stay_between_the_rules_for_apps_and_the_rules_of_the_config
     }
 });
 
+//
+// NOTE: Returns true if the window of Mail floats after yabai loads the rule. The flag of the window stops
+// yabai before it puts the window in the layout.
+//
+
+static bool file_rules_test_floats(const char *config_rule, NSString *file_rule)
+{
+    struct application application = { .name = "Mail" };
+    struct window window = { .id = 9, .application = &application, .is_root = true, .role = kAXWindowRole, .subrole = kAXStandardWindowSubrole };
+    uint32_t wid = window.id;
+    window_set_flag(&window, WINDOW_STICKY);
+
+    struct table windows = g_window_manager.window;
+    struct table managed_windows = g_window_manager.managed_window;
+    table_init(&g_window_manager.window, 4, hash_wm, compare_wm);
+    table_init(&g_window_manager.managed_window, 4, hash_wm, compare_wm);
+    table_add(&g_window_manager.window, &wid, &window);
+
+    if (config_rule) test_add_rule(config_rule);
+    file_rules_load(@[ [file_rule componentsSeparatedByString:@"|"] ], true);
+
+    file_rules_load(@[], true);
+    while (rule_remove_by_index(0)) {}
+    table_free(&g_window_manager.window);
+    table_free(&g_window_manager.managed_window);
+    g_window_manager.window = windows;
+    g_window_manager.managed_window = managed_windows;
+    return window_check_flag(&window, WINDOW_FLOAT);
+}
+
+TEST_FUNC(file_rules_do_not_win_over_the_config_file_on_open_windows,
+{
+    @autoreleasepool {
+        TEST_CHECK(file_rules_test_floats(NULL, @"app=^Mail$|manage=off"), true);
+        TEST_CHECK(file_rules_test_floats("app=^Notes$|manage=on", @"app=^Mail$|manage=off"), true);
+        TEST_CHECK(file_rules_test_floats("app=^Mail$|manage=on", @"app=^Mail$|manage=off"), false);
+
+        // A window that does not match the rule of the file does not change.
+        TEST_CHECK(file_rules_test_floats("app=^Mail$|manage=off", @"app=^Notes$|manage=off"), false);
+    }
+});
+
+TEST_FUNC(file_rules_know_the_rules_that_follow_the_number_of_a_space,
+{
+    @autoreleasepool {
+        TEST_CHECK(file_rules_has_place([@"app=^Mail$|space=2" componentsSeparatedByString:@"|"]), true);
+        TEST_CHECK(file_rules_has_place([@"app=^Mail$|space=^12" componentsSeparatedByString:@"|"]), true);
+        TEST_CHECK(file_rules_has_place([@"app=^Mail$|display=1" componentsSeparatedByString:@"|"]), true);
+        TEST_CHECK(file_rules_has_place([@"app=^Mail$|space=recent" componentsSeparatedByString:@"|"]), false);
+        TEST_CHECK(file_rules_has_place([@"app=^Mail$|manage=off" componentsSeparatedByString:@"|"]), false);
+
+        // Yabai adds the rules again, and the place in the list stays.
+        NSArray *rules = [NSArray arrayWithObject:[@"app=^Mail$|manage=off" componentsSeparatedByString:@"|"]];
+        test_add_rule("label=a|app=Notes");
+        file_rules_load(rules, false);
+        TEST_CHECK((int) [file_rules_replace(rules, rules) count], 0);
+        TEST_CHECK(test_rule_order_is("file:1 a"), true);
+
+        file_rules_load([NSArray array], false);
+        while (rule_remove_by_index(0)) {}
+    }
+});
+
 TEST_FUNC(space_settings_gives_a_space_the_settings_of_its_number,
 {
     // The space has no value from the settings file.

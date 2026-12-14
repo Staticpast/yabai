@@ -2,8 +2,10 @@
 #define SETTINGS_H
 
 //
-// NOTE: The settings window has all the config commands. yabai keeps the choices for all spaces in the settings file and applies them at the start, before the config file runs. The config file wins.
-// The window changes the config file only when the user moves commands to the settings file. An option that the config file sets has a lock in the window.
+// NOTE: The settings window has all the config commands. yabai keeps the choices for all spaces in the
+// settings file and applies them at the start, before the config file runs. The config file wins. The
+// window changes the config file only when the user moves commands to the settings file. An option that
+// the config file sets has a lock in the window.
 //
 
 enum setting
@@ -61,13 +63,11 @@ enum setting_type
 
 enum settings_action
 {
-    SETTINGS_ACTION_APPLY_SAVED,
+    SETTINGS_ACTION_START,
     SETTINGS_ACTION_APPLY_FILE,
     SETTINGS_ACTION_MOVED,
     SETTINGS_ACTION_LOAD,
     SETTINGS_ACTION_CHANGE,
-    SETTINGS_ACTION_SET_APP,
-    SETTINGS_ACTION_REVERT_APP,
     SETTINGS_ACTION_SET_SPACE,
     SETTINGS_ACTION_RESET_SPACE
 };

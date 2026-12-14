@@ -48,23 +48,6 @@ TEST_FUNC(config_file_finds_no_value_for_an_option_that_is_not_simple,
     TEST_CHECK(config_file_test_value("#!/usr/bin/python3\nyabai -m config window_gap 10\n", "window_gap", NULL), true);
 });
 
-TEST_FUNC(config_file_new_path_matches_the_search_order,
-{
-    char path[64];
-
-    TEST_CHECK(config_file_new_path("/x", "/home", "yabairc", path, sizeof(path)), true);
-    TEST_CHECK(string_equals(path, "/x/yabai/yabairc"), true);
-
-    TEST_CHECK(config_file_new_path("", "/home", "yabairc", path, sizeof(path)), true);
-    TEST_CHECK(string_equals(path, "/home/.config/yabai/yabairc"), true);
-
-    TEST_CHECK(config_file_new_path("", "/home", "config.toml", path, sizeof(path)), true);
-    TEST_CHECK(string_equals(path, "/home/.config/yabai/config.toml"), true);
-
-    TEST_CHECK(config_file_new_path(NULL, NULL, "yabairc", path, sizeof(path)), false);
-    TEST_CHECK(config_file_new_path(NULL, "/home", "yabairc", path, 8), false);
-});
-
 static enum config_file_option config_file_test_find(const char *text)
 {
     int offset, length;
@@ -168,8 +151,68 @@ TEST_FUNC(config_file_removes_the_commands_that_the_settings_file_can_have,
     TEST_CHECK(config_file_test_move("#!/usr/bin/python3\nyabai -m config window_gap 10\n", NULL, NULL, NULL), true);
     TEST_CHECK(config_file_test_move("# yabai -m config window_gap 10\n", NULL, NULL, NULL), true);
 
+    // A line that depends on other lines stays, also at the first column.
+    TEST_CHECK(config_file_test_move("if true; then\nyabai -m config window_gap 10\nfi\n", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move("if true; then echo; fi\nyabai -m config window_gap 10\n", "if true; then echo; fi\n", "10", NULL), true);
+
     // One command moves and the other stays.
     TEST_CHECK(config_file_test_move("yabai -m config layout $layout\nyabai -m config window_gap 10\n", "yabai -m config layout $layout\n", "10", NULL), true);
+});
+
+static const char *config_file_test_block[] = {
+    "if [ \"$(hostname)\" = work ]; then\nyabai -m config window_gap 10\nfi\n",
+    "for i in 1 2; do\nyabai -m config window_gap 10\ndone\n",
+    "work() {\nyabai -m config window_gap 10\n}\n",
+    "case $1 in\na)\nyabai -m config window_gap 10\n;;\nesac\n",
+    "[ -n \"$WORK\" ] &&\n\n# Work\nyabai -m config window_gap 10\n",
+    "cat <<-'EOT'\nyabai -m config window_gap 10\n\tEOT\n",
+    "echo \"\nyabai -m config window_gap 10\n\"\n"
+};
+
+TEST_FUNC(config_file_keeps_the_commands_in_a_block,
+{
+    for (int i = 0; i < array_count(config_file_test_block); ++i) {
+        TEST_CHECK(config_file_test_move(config_file_test_block[i], NULL, NULL, NULL), true);
+        TEST_CHECK(config_file_test_find(config_file_test_block[i]), CONFIG_FILE_OPTION_COMPLEX);
+
+        // The block ends, so the next command can move.
+        char text[256];
+        snprintf(text, sizeof(text), "%syabai -m config layout bsp\n", config_file_test_block[i]);
+        TEST_CHECK(config_file_test_move(text, config_file_test_block[i], NULL, "bsp"), true);
+    }
+});
+
+TEST_FUNC(config_file_copy_has_the_mode_of_the_file,
+{
+    @autoreleasepool {
+        char old_config_file[sizeof(g_config_file)];
+        snprintf(old_config_file, sizeof(old_config_file), "%s", g_config_file);
+
+        char root[] = "/tmp/yabai-test-XXXXXX";
+        TEST_CHECK(mkdtemp(root) != NULL, true);
+        snprintf(g_config_file, sizeof(g_config_file), "%s/yabairc", root);
+        TEST_CHECK(user_file_write(g_config_file, "old"), true);
+        TEST_CHECK(chmod(g_config_file, 0700), 0);
+
+        TEST_CHECK(config_file_remove_commands("old", "new"), true);
+
+        struct stat info;
+        NSString *copy = [@(g_config_file) stringByAppendingString:@".bak"];
+        TEST_CHECK(stat([copy UTF8String], &info) == 0 && (info.st_mode & 07777) == 0700, true);
+        TEST_CHECK([[NSString stringWithContentsOfFile:copy encoding:NSUTF8StringEncoding error:nil] isEqualToString:@"old"], true);
+        TEST_CHECK([config_file_read() isEqualToString:@"new"], true);
+
+        [[NSFileManager defaultManager] removeItemAtPath:@(root) error:nil];
+        snprintf(g_config_file, sizeof(g_config_file), "%s", old_config_file);
+    }
+});
+
+TEST_FUNC(config_file_new_text_has_no_config_commands,
+{
+    @autoreleasepool {
+        TEST_CHECK([config_file_new_text() hasPrefix:@"#!/usr/bin/env sh\n"], true);
+        TEST_CHECK([config_file_new_text() containsString:@"yabai -m config"], false);
+    }
 });
 
 TEST_FUNC(config_file_removes_the_commands_for_one_space,
@@ -260,5 +303,56 @@ TEST_FUNC(config_file_finds_the_rules_that_the_settings_file_can_have,
         }
 
         TEST_CHECK((int) [config_file_plain_rules("yabai -m rule --add app=Mail manage=off", NULL) count], 1);
+
+        // The comment of a command does not continue on the next line.
+        rules = config_file_plain_rules("yabai -m rule --add app=Mail manage=off # off \\\nyabai -m config layout bsp\n", &new_text);
+        TEST_CHECK((int) [rules count], 1);
+        TEST_CHECK(string_equals(new_text, "yabai -m config layout bsp\n"), true);
+        free(new_text);
+        TEST_CHECK(config_file_plain_rules("# old \\\nyabai -m rule --add app=$X\nyabai -m rule --add app=Mail manage=off\n", NULL) == nil, true);
+
+        // The last rule with a label wins in the config file, so the first one does not move.
+        TEST_CHECK(config_file_plain_rules("yabai -m rule --add label=a app=One\nyabai -m rule --add label=\"a\" app=Two\n", NULL) == nil, true);
+        TEST_CHECK((int) [config_file_plain_rules("yabai -m rule --add label=a app=One\nyabai -m rule --add label=ab app=Two\n", NULL) count], 2);
+        TEST_CHECK(config_file_plain_rules("yabai -m rule --add label=app:Mail app=Mail\n", NULL) == nil, true);
+        TEST_CHECK(config_file_plain_rules("yabai -m rule --add label=file:1 app=Mail\n", NULL) == nil, true);
+    }
+});
+
+static bool config_file_test_rule_moves(const char *before, const char *after)
+{
+    NSString *text = [NSString stringWithFormat:@"%s\nyabai -m rule --add app=Mail manage=off\n%s\n", before, after];
+    return config_file_plain_rules([text UTF8String], NULL) != nil;
+}
+
+TEST_FUNC(config_file_keeps_a_rule_that_depends_on_other_lines,
+{
+    @autoreleasepool {
+        TEST_CHECK(config_file_test_rule_moves("if true; then", "fi"), false);
+        TEST_CHECK(config_file_test_rule_moves("if true\nthen\necho done fi", "fi"), false);
+        TEST_CHECK(config_file_test_rule_moves("for x in a b; do", "done"), false);
+        TEST_CHECK(config_file_test_rule_moves("while read -r x\ndo", "done < file"), false);
+        TEST_CHECK(config_file_test_rule_moves("case $x in\na|b)", ";;\nesac"), false);
+        TEST_CHECK(config_file_test_rule_moves("rules() {", "}"), false);
+        TEST_CHECK(config_file_test_rule_moves("function rules\n{", "}"), false);
+        TEST_CHECK(config_file_test_rule_moves("(cd /tmp", ")"), false);
+        TEST_CHECK(config_file_test_rule_moves("x=$(", ")"), false);
+        TEST_CHECK(config_file_test_rule_moves("cat <<EOF", "EOF"), false);
+        TEST_CHECK(config_file_test_rule_moves("cat <<-'EOF' > file", "\tEOF"), false);
+        TEST_CHECK(config_file_test_rule_moves("echo \"text", "\""), false);
+        TEST_CHECK(config_file_test_rule_moves("awk '", "'"), false);
+        TEST_CHECK(config_file_test_rule_moves("true &&", ""), false);
+        TEST_CHECK(config_file_test_rule_moves("false ||\n# comment\n", ""), false);
+
+        // The block ends before the rule.
+        TEST_CHECK(config_file_test_rule_moves("if true; then echo; fi", ""), true);
+        TEST_CHECK(config_file_test_rule_moves("for x in a; do\n  if true; then\n    echo $x\n  fi\ndone", ""), true);
+        TEST_CHECK(config_file_test_rule_moves("case $x in\n  a) echo ;;\n  *) echo ;;\nesac", ""), true);
+        TEST_CHECK(config_file_test_rule_moves("rules() { echo; }\nother(){\n  echo\n}", ""), true);
+        TEST_CHECK(config_file_test_rule_moves("x=$(yabai -m query --spaces | jq '.[0].index')", ""), true);
+        TEST_CHECK(config_file_test_rule_moves("cat <<-EOF\n  if\n\tEOF", ""), true);
+        TEST_CHECK(config_file_test_rule_moves("# don't stop if (a)", ""), true);
+        TEST_CHECK(config_file_test_rule_moves("echo if; echo \"it's\" ${HOME} >&2", ""), true);
+        TEST_CHECK(config_file_test_rule_moves("yabai -m signal --add event=window_focused action=\"echo '{' \\\" if\" &", ""), true);
     }
 });

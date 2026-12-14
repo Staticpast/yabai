@@ -22,7 +22,11 @@ typedef TEST_SIG(function);
 #include "menu_bar.c"
 #include "app_rules.c"
 #include "toml.c"
+#include "user_file.c"
+#include "shell.c"
 #include "config_file.c"
+#include "settings_document.c"
+#include "saved.c"
 #include "settings_file.c"
 #include "settings.c"
 #include "settings_window.c"
@@ -65,7 +69,12 @@ typedef TEST_SIG(function);
     TEST_ENTRY(service_job_name_tells_the_service_from_the_app) \
     TEST_ENTRY(menu_bar_kind_uses_fullscreen_before_the_layout) \
     TEST_ENTRY(menu_bar_space_falls_back_to_the_active_display) \
-    TEST_ENTRY(config_file_new_path_matches_the_search_order) \
+    TEST_ENTRY(user_file_new_path_matches_the_search_order) \
+    TEST_ENTRY(user_file_write_makes_the_directory_and_keeps_the_link_and_the_mode) \
+    TEST_ENTRY(shell_reads_the_words_of_a_line) \
+    TEST_ENTRY(shell_finds_the_end_of_a_block) \
+    TEST_ENTRY(shell_ends_only_the_inner_block) \
+    TEST_ENTRY(shell_line_with_quotes_can_be_independent) \
     TEST_ENTRY(app_rules_pattern_matches_only_the_name) \
     TEST_ENTRY(settings_finds_the_settings_that_a_message_changes) \
     TEST_ENTRY(settings_config_message_changes_its_setting) \
@@ -76,8 +85,12 @@ typedef TEST_SIG(function);
     TEST_ENTRY(settings_locks_the_options_of_the_config_file) \
     TEST_ENTRY(settings_window_shows_the_values_of_the_selected_space) \
     TEST_ENTRY(config_file_removes_the_commands_that_the_settings_file_can_have) \
+    TEST_ENTRY(config_file_keeps_the_commands_in_a_block) \
+    TEST_ENTRY(config_file_copy_has_the_mode_of_the_file) \
+    TEST_ENTRY(config_file_new_text_has_no_config_commands) \
     TEST_ENTRY(config_file_removes_the_commands_for_one_space) \
     TEST_ENTRY(config_file_finds_the_rules_that_the_settings_file_can_have) \
+    TEST_ENTRY(config_file_keeps_a_rule_that_depends_on_other_lines) \
     TEST_ENTRY(toml_reads_the_values_of_the_root_table) \
     TEST_ENTRY(toml_keeps_the_tables_apart) \
     TEST_ENTRY(toml_gives_the_line_of_an_error) \
@@ -87,19 +100,19 @@ typedef TEST_SIG(function);
     TEST_ENTRY(toml_finds_a_table_by_its_name) \
     TEST_ENTRY(toml_changes_the_keys_of_a_table) \
     TEST_ENTRY(toml_adds_and_removes_a_table) \
-    TEST_ENTRY(settings_file_writes_each_setting_with_its_type) \
-    TEST_ENTRY(settings_file_reads_the_values_for_the_config_commands) \
-    TEST_ENTRY(settings_file_reads_the_values_that_it_writes) \
-    TEST_ENTRY(settings_file_takes_the_settings_of_an_older_version) \
-    TEST_ENTRY(settings_file_applies_only_the_values_that_changed) \
+    TEST_ENTRY(settings_document_writes_each_setting_with_its_type) \
+    TEST_ENTRY(settings_document_reads_the_values_for_the_config_commands) \
+    TEST_ENTRY(settings_document_reads_the_values_that_it_writes) \
+    TEST_ENTRY(saved_gives_the_settings_of_an_older_version) \
+    TEST_ENTRY(settings_document_applies_only_the_values_that_changed) \
     TEST_ENTRY(settings_file_takes_the_plain_commands_of_the_config_file) \
-    TEST_ENTRY(settings_file_example_has_each_setting) \
-    TEST_ENTRY(settings_file_reads_the_spaces_the_apps_the_rules_and_the_shortcuts) \
-    TEST_ENTRY(settings_file_changes_the_settings_of_one_space) \
-    TEST_ENTRY(settings_file_changes_an_app) \
-    TEST_ENTRY(settings_file_changes_the_shortcuts) \
-    TEST_ENTRY(settings_file_takes_the_spaces_the_apps_and_the_shortcuts_of_an_older_version) \
-    TEST_ENTRY(settings_file_finds_the_parts_that_changed) \
+    TEST_ENTRY(settings_document_example_has_each_setting) \
+    TEST_ENTRY(settings_document_reads_the_spaces_the_apps_the_rules_and_the_shortcuts) \
+    TEST_ENTRY(settings_document_changes_the_settings_of_one_space) \
+    TEST_ENTRY(settings_document_changes_an_app) \
+    TEST_ENTRY(settings_document_changes_the_shortcuts) \
+    TEST_ENTRY(saved_gives_the_spaces_the_apps_and_the_shortcuts_of_an_older_version) \
+    TEST_ENTRY(settings_document_finds_the_parts_that_changed) \
     TEST_ENTRY(settings_file_takes_the_rules_of_the_config_file) \
     TEST_ENTRY(settings_window_turns_the_shortcuts_on_when_the_user_leaves) \
     TEST_ENTRY(settings_converts_numbers_and_values) \
@@ -152,6 +165,8 @@ typedef TEST_SIG(function);
     TEST_ENTRY(rules_keep_their_order_when_one_is_removed) \
     TEST_ENTRY(app_rules_stay_before_the_rules_of_the_config_file) \
     TEST_ENTRY(file_rules_stay_between_the_rules_for_apps_and_the_rules_of_the_config_file) \
+    TEST_ENTRY(file_rules_do_not_win_over_the_config_file_on_open_windows) \
+    TEST_ENTRY(file_rules_know_the_rules_that_follow_the_number_of_a_space) \
     TEST_ENTRY(space_settings_gives_a_space_the_settings_of_its_number) \
     TEST_ENTRY(drop_action_depends_on_the_part_of_the_window)
 
