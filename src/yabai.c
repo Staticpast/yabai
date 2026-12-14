@@ -287,6 +287,11 @@ int main(int argc, char **argv)
         error("yabai: could not acquire lock-file! abort..\n");
     }
 
+    // NOTE: macOS deletes old files in /tmp. Then the lock-file is new, and the lock does not find the other instance.
+    if (message_loop_is_active(g_socket_file)) {
+        error("yabai: another instance is already running! abort..\n");
+    }
+
     if (!event_loop_begin(&g_event_loop)) {
         error("yabai: could not start event loop! abort..\n");
     }
