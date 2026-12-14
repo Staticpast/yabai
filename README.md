@@ -28,6 +28,7 @@ The `staticpast` branch starts from the upstream `master` branch and adds its ow
 - `yabai -m config window_native_tabs on` keeps the native macOS tabs of a window in one tile. It is off by default.
 - `scripts/install-local.sh` builds, signs and installs yabai from a checkout.
 - `mise.toml` has tasks to build, test, install and release yabai. Only a release needs mise. Run `mise tasks` to list them.
+- It has its own identifier, `com.staticpast.yabai`, for the binary and the launchd service.
 - It has its own version numbers, from v8.0.0. `yabai --version` prints `yabai-v8.0.0 (staticpast)`.
 
 Each [release](https://github.com/Staticpast/yabai/releases) has a signed binary.
@@ -41,7 +42,7 @@ The scripting addition has no support for macOS 27. Its space functions do not w
 
 ## Install
 
-1. Remove the upstream version, if it is installed: `brew uninstall yabai`.
+1. Remove the upstream version, if it is installed: run `yabai --stop-service`, `yabai --uninstall-service` and `brew uninstall yabai`, in that order. Without the first two commands, the upstream service can start this build too.
 2. Install the latest release with [Homebrew](https://brew.sh) and start it:
 
    ```bash
@@ -111,10 +112,8 @@ Each upstream release changes `scripts/install.sh`, which this build does not ha
 
 ## Documentation
 
-The upstream documentation applies to this build:
-
-- [Commands and configuration](https://github.com/asmvik/yabai/blob/master/doc/yabai.asciidoc)
-- [Wiki](https://github.com/asmvik/yabai/wiki)
+- [Commands and configuration](doc/yabai.asciidoc)
+- [Upstream wiki](https://github.com/asmvik/yabai/wiki)
 - [Example configuration](examples)
 
 Use [skhd](https://github.com/asmvik/skhd) or a similar tool for keyboard shortcuts.
