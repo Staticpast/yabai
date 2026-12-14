@@ -2272,7 +2272,8 @@ void window_manager_wait_for_native_fullscreen_transition(struct window *window)
         workspace_is_macos_sequoia() ||
         workspace_is_macos_tahoe() ||
         workspace_is_macos_goldengate()) {
-        while (!space_is_user(space_manager_active_space())) {
+        int attempts = 30;
+        while (!space_is_user(space_manager_active_space()) && attempts-- > 0) {
 
             //
             // NOTE(asmvik): Window has exited native-fullscreen mode.
@@ -2280,6 +2281,9 @@ void window_manager_wait_for_native_fullscreen_transition(struct window *window)
             // because we are not actually able to interact with the window.
             //
             // The display_manager API does not work on macOS Monterey.
+            //
+            // NOTE: Stop after 3 seconds. The active space can stay a fullscreen space,
+            // e.g. when another fullscreen window is active, and this blocks the event loop.
             //
 
             usleep(100000);

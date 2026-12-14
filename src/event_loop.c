@@ -801,8 +801,14 @@ static EVENT_HANDLER(WINDOW_RESIZED)
     } else if (was_fullscreen && !is_fullscreen) {
         window_manager_wait_for_native_fullscreen_transition(window);
 
-        if (window_manager_should_manage_window(window) && !window_manager_find_managed_window(&g_window_manager, window)) {
-            struct view *view = space_manager_tile_window_on_space(&g_space_manager, window, window_space(window->id));
+        //
+        // NOTE: The wait can time out while the window is still on its fullscreen space.
+        // Do not tile it there. The space is validated again when it becomes active.
+        //
+
+        uint64_t sid = window_space(window->id);
+        if (space_is_user(sid) && window_manager_should_manage_window(window) && !window_manager_find_managed_window(&g_window_manager, window)) {
+            struct view *view = space_manager_tile_window_on_space(&g_space_manager, window, sid);
             window_manager_add_managed_window(&g_window_manager, window, view);
         }
     } else if (!was_fullscreen == !is_fullscreen) {
