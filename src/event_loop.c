@@ -1321,7 +1321,8 @@ out:
 
 static EVENT_HANDLER(MOUSE_UP)
 {
-    if (mission_control_is_active()) goto out;
+    // NOTE: A window can be dropped on a space in mission-control. The drag ends here also.
+    if (mission_control_is_active()) goto err;
     if (!g_mouse_state.window)       goto res;
 
     if (!__sync_bool_compare_and_swap(&g_mouse_state.window->id_ptr, &g_mouse_state.window->id, &g_mouse_state.window->id)) {
@@ -1396,7 +1397,6 @@ err:
     g_mouse_state.window = NULL;
 res:
     g_mouse_state.current_action = MOUSE_MODE_NONE;
-out:
     CFRelease(context);
 }
 
