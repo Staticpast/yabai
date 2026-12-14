@@ -92,6 +92,10 @@ Open an app on the same space each time, or keep it out of the layout.
 
 The icon shows the layout of the space. The menu changes the layout, centers or balances the windows, and floats the window that you use. It also tells you when there is a new version.
 
+### Space overview
+
+Hold a key, for example `⌃⌥`, to see the spaces of all displays in a grid with their windows. Use the arrow keys, press the number of a space or click a space to go to it. Drag a window to another space to move it, also to another display. Choose the key in **Settings > Advanced**. It is off until you choose one, and it does not need the Screen Recording permission.
+
 ### Shortcuts
 
 The settings window has shortcuts for the most common commands. There are none until you choose them. If you use [skhd](https://github.com/asmvik/skhd), Yabai leaves the shortcuts to it.
@@ -118,6 +122,7 @@ Most actions are also commands, so you can use them in a script or a shortcut:
 | `yabai -m window --swap west` | Swap with the window on the left |
 | `yabai -m window --toggle float` | Float or tile the window |
 | `yabai -m window --space next` | Send the window to the next space |
+| `yabai -m space --focus south` | Go to the space below in the grid |
 | `yabai -m space --balance` | Make the windows the same size |
 | `yabai -m space --toggle centered` | Center the windows of this space |
 

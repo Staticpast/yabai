@@ -668,6 +668,43 @@ out:
     return n_sid != sid ? n_sid : 0;
 }
 
+//
+// NOTE: The spaces of a display fill the rows of a grid from left to right. The last row can be incomplete.
+// The result wraps inside the row or the column, so it is the same index if there is no other space there.
+//
+
+static int space_grid_index_in_direction(int count, int columns, int index, int direction)
+{
+    int column    = index % columns;
+    int row_start = index - column;
+    int row_count = min(columns, count - row_start);
+    int last      = column + ((count - 1 - column) / columns) * columns;
+
+    switch (direction) {
+    case DIR_EAST:  return row_start + (column + 1) % row_count;
+    case DIR_WEST:  return row_start + (column + row_count - 1) % row_count;
+    case DIR_SOUTH: return index == last ? column : index + columns;
+    case DIR_NORTH: return index == column ? last : index - columns;
+    default:        return index;
+    }
+}
+
+uint64_t space_manager_find_space_in_direction(struct space_manager *sm, uint64_t sid, int direction)
+{
+    int count;
+    uint64_t *space_list = display_space_list(space_display_id(sid), &count);
+    if (!space_list) return 0;
+
+    for (int i = 0; i < count; ++i) {
+        if (space_list[i] != sid) continue;
+
+        int index = space_grid_index_in_direction(count, sm->space_grid_columns, i, direction);
+        return index != i ? space_list[index] : 0;
+    }
+
+    return 0;
+}
+
 uint64_t space_manager_first_space(void)
 {
     uint64_t sid = 0;
@@ -826,9 +863,7 @@ bool space_manager_focus_space_using_gesture(uint32_t new_did, uint64_t new_sid)
         return true;
     }
 
-    if (!__sync_bool_compare_and_swap(&__pending_synthesized_gesture, false, true)) {
-        return false;
-    }
+    if (space_gesture_is_active()) return false;
 
     CGPoint point = display_center(new_did);
     uint32_t cur_did = display_manager_cursor_display_id();
@@ -847,23 +882,8 @@ bool space_manager_focus_space_using_gesture(uint32_t new_did, uint64_t new_sid)
     // Technique first observed in practice, and reverse-engineered from, BetterTouchTool.
     //
 
-    CGEventRef event_dock_control = CGEventCreate(NULL);
-    if (!event_dock_control) return false;
-
-    float sign = (new_index - cur_index) > 0 ? 1.0 : -1.0;
-    CGEventSetIntegerValueField(event_dock_control, /* kCGSEventTypeField            */  55, /* kCGSEventDockControl       */ 30);
-    CGEventSetIntegerValueField(event_dock_control, /* kCGEventGestureHIDType        */ 110, /* kIOHIDEventTypeDockSwipe   */ 23);
-    CGEventSetIntegerValueField(event_dock_control, /* kCGEventGestureSwipeMotion    */ 123, /* kCGGestureMotionHorizontal */  1);
-    CGEventSetDoubleValueField(event_dock_control,  /* kCGEventGestureSwipeProgress  */ 124, sign);
-    CGEventSetDoubleValueField(event_dock_control,  /* kCGEventGestureSwipeVelocityX */ 129, sign * 9999.0);
-
-    for (int i = 0; i < count; ++i) {
-        CGEventSetIntegerValueField(event_dock_control, /* kCGEventGesturePhase */ 132, /* kCGSGesturePhaseBegan */ 1);
-        CGEventPost(kCGSessionEventTap, event_dock_control);
-        CGEventSetIntegerValueField(event_dock_control, /* kCGEventGesturePhase */ 132, /* kCGSGesturePhaseEnded */ 4);
-        CGEventPost(kCGSessionEventTap, event_dock_control);
-    }
-    CFRelease(event_dock_control);
+    debug("%s: %d -> %d on display %d, pointer on display %d\n", __FUNCTION__, cur_index, new_index, new_did, cur_did);
+    if (!space_gesture_start(new_sid, count, new_index > cur_index)) return false;
 
     if (focus_display) {
         display_manager_set_active_display_id(new_did);
@@ -1051,6 +1071,7 @@ void space_manager_begin(struct space_manager *sm)
     sm->centered_layout = false;
     sm->centered_column_width = 1400;
     sm->centered_height = 0.85f;
+    sm->space_grid_columns = 3;
     table_init(&sm->view, 23, hash_view, compare_view);
 
     int display_count;

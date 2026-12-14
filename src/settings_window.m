@@ -430,7 +430,13 @@ static Settings *g_settings;
         [self row:@"Debug log" detail:@"Writes more details to the log in /tmp" view:[self toggle:SETTING_DEBUG_OUTPUT] setting:SETTING_DEBUG_OUTPUT]
     ]];
 
-    return [self vertical:@[edges, system] spacing:20];
+    NSArray *keys = @[@[@"Off", @"off"], @[@"⌃ Control", @"ctrl"], @[@"⌥ Option", @"alt"], @[@"⌘ Command", @"cmd"], @[@"⌃⌥", @"ctrl-alt"], @[@"⌃⌘", @"ctrl-cmd"], @[@"⌥⌘", @"alt-cmd"], @[@"⌃⌥⌘", @"ctrl-alt-cmd"]];
+    NSView *overview = [self section:@"Space Overview" rows:@[
+        [self row:@"Hold to show all spaces" detail:@"Then use the arrow or number keys, click a space or drag a window" view:[self popup:SETTING_OVERVIEW choices:keys] setting:SETTING_OVERVIEW],
+        [self row:@"Spaces in one row" detail:nil view:[self slider:SETTING_GRID_COLUMNS min:1 max:SPACE_GRID_COLUMNS_MAX] setting:SETTING_GRID_COLUMNS]
+    ]];
+
+    return [self vertical:@[overview, edges, system] spacing:20];
 }
 
 - (void)createWindow

@@ -17,6 +17,8 @@ The `staticpast` branch starts from the `master` branch of [asmvik/yabai](https:
 - A window that you create with a drag, for example from a Chrome tab, is tiled when you release the mouse button (upstream issues 2599 and 2717).
 - A window with a fullscreen zoom keeps its size when a third window opens (upstream issue 2572).
 - A window that leaves native fullscreen goes back to its place in the layout (upstream issue 2716). yabai tiles it when macOS shows it, not during the animation (upstream issue 2477).
+- `yabai -m space --focus` works on macOS 27 with System Integrity Protection enabled. The fix comes from [InstantSpaceSwitcher](https://github.com/jurplel/InstantSpaceSwitcher).
+- The spaces of a display are in a grid, so a `SPACE_SEL` can be `north`, `east`, `south` or `west`. `space_grid_columns` sets the number of spaces in one row.
 - yabai detects Mission Control and App Expose on macOS 27.2.1 (upstream issue 2851). It does not detect Show Desktop.
 - yabai does not start when another instance is running, also after macOS deletes the lock file in `/tmp` (upstream issue 2808).
 - The other rules keep their order when a rule is removed. The last rule that matches a window wins, so the order is important.

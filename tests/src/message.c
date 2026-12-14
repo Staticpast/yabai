@@ -74,9 +74,74 @@ TEST_FUNC(message_label_is_not_a_number_or_a_selector,
     TEST_CHECK(message_test_label("1", LABEL_SPACE), false);
     TEST_CHECK(message_test_label("recent", LABEL_SPACE), false);
 
-    // A direction selects a display and not a space.
+    // A label wins over the direction of a space, but not over the direction of a display.
     TEST_CHECK(message_test_label("north", LABEL_DISPLAY), false);
     TEST_CHECK(message_test_label("north", LABEL_SPACE), true);
+});
+
+static char *message_test_config(char *message)
+{
+    static char reply[256];
+    memset(reply, 0, sizeof(reply));
+
+    FILE *rsp = fmemopen(reply, sizeof(reply), "w");
+    handle_domain_config(rsp, (struct token) { .text = "config", .length = 6 }, message);
+    fclose(rsp);
+
+    return reply;
+}
+
+TEST_FUNC(message_grid_columns_have_limits,
+{
+    g_space_manager.space_grid_columns = 3;
+
+    char low[]  = "space_grid_columns\0""0\0";
+    char high[] = "space_grid_columns\0""17\0";
+    char last[] = "space_grid_columns\0""16\0";
+    char get[]  = "space_grid_columns\0";
+
+    TEST_CHECK(strstr(message_test_config(low), "unknown value '0'") != NULL, true);
+    TEST_CHECK(strstr(message_test_config(high), "unknown value '17'") != NULL, true);
+    TEST_CHECK(g_space_manager.space_grid_columns, 3);
+    TEST_CHECK((int) strlen(message_test_config(last)), 0);
+    TEST_CHECK(string_equals(message_test_config(get), "16\n"), true);
+
+    g_space_manager.space_grid_columns = 3;
+});
+
+TEST_FUNC(message_overview_modifier_accepts_only_its_values,
+{
+    char set[]   = "space_overview_modifier\0ctrl-alt\0";
+    char wrong[] = "space_overview_modifier\0shift\0";
+    char get[]   = "space_overview_modifier\0";
+    char off[]   = "space_overview_modifier\0off\0";
+
+    TEST_CHECK((int) strlen(message_test_config(set)), 0);
+    TEST_CHECK(strstr(message_test_config(wrong), "unknown value 'shift'") != NULL, true);
+    TEST_CHECK(string_equals(message_test_config(get), "ctrl-alt\n"), true);
+    TEST_CHECK((int) strlen(message_test_config(off)), 0);
+    TEST_CHECK(string_equals(message_test_config(get), "off\n"), true);
+});
+
+TEST_FUNC(message_label_of_a_space_wins_over_the_direction,
+{
+    char reply[256] = {0};
+    FILE *rsp = fmemopen(reply, sizeof(reply), "w");
+    space_manager_set_label_for_space(&g_space_manager, 42, string_copy("north"));
+
+    char text[] = "north\0";
+    char *message = text;
+    struct selector selector = parse_space_selector(rsp, &message, 0, false);
+    TEST_CHECK(selector.did_parse, true);
+    TEST_CHECK((int) selector.sid, 42);
+
+    // Without the label, the direction needs an active space.
+    space_manager_remove_label_for_space(&g_space_manager, 42);
+    message = text;
+    selector = parse_space_selector(rsp, &message, 0, false);
+    fclose(rsp);
+    TEST_CHECK((int) selector.sid, 0);
+    TEST_CHECK(strstr(reply, "could not locate the selected space") != NULL, true);
 });
 
 TEST_FUNC(string_escape_gives_valid_json,

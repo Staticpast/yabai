@@ -10,6 +10,9 @@ struct space_label
 #define CENTERED_COLUMN_WIDTH_MIN 300
 #define CENTERED_COLUMN_WIDTH_MAX 10000
 
+// NOTE: macOS has a limit of 16 spaces for each display.
+#define SPACE_GRID_COLUMNS_MAX 16
+
 struct space_manager
 {
     struct table view;
@@ -33,6 +36,7 @@ struct space_manager
     bool centered_layout;
     int centered_column_width;
     float centered_height;
+    int space_grid_columns;
 };
 
 enum space_op_error
@@ -67,6 +71,7 @@ uint64_t space_manager_mission_control_space(int desktop_id);
 uint64_t space_manager_cursor_space(void);
 uint64_t space_manager_prev_space(uint64_t sid);
 uint64_t space_manager_next_space(uint64_t sid);
+uint64_t space_manager_find_space_in_direction(struct space_manager *sm, uint64_t sid, int direction);
 uint64_t space_manager_first_space(void);
 uint64_t space_manager_last_space(void);
 uint64_t space_manager_active_space(void);

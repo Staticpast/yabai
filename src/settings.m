@@ -31,6 +31,8 @@ static const char *settings_command[SETTING_COUNT] =
     [SETTING_DISPLAY_ORDER]       = "display_arrangement_order",
     [SETTING_MENUBAR_OPACITY]     = "menubar_opacity",
     [SETTING_SKIP_ANIMATION]      = "skip_window_focus_animation",
+    [SETTING_GRID_COLUMNS]        = "space_grid_columns",
+    [SETTING_OVERVIEW]            = "space_overview_modifier",
     [SETTING_FEEDBACK_COLOR]      = "insert_feedback_color",
     [SETTING_DEBUG_OUTPUT]        = "debug_output"
 };

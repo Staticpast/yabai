@@ -127,7 +127,7 @@ WINDOW_SEL\&  := prev | next | first | last | recent | mouse | largest | smalles
 
 DISPLAY_SEL := prev | next | first | last | recent | mouse | DIR_SEL | <arrangement index (1\-based)> | LABEL
 
-SPACE_SEL\&   := prev | next | first | last | recent | mouse | <mission\-control index (1\-based)> | LABEL
+SPACE_SEL\&   := prev | next | first | last | recent | mouse | DIR_SEL | <mission\-control index (1\-based)> | LABEL
 .fam
 .fi
 .if n .RE
@@ -244,6 +244,24 @@ The width of one column of a centered layout. The default is 1400. With a sign, 
 The height of a centered layout as a part of the height of the display, from 0.3 to 1.0. The default is 0.85.
 .br
 A layout that is as wide as the display uses the full height.
+.RE
+.sp
+\fBspace_grid_columns\fP [\fI<integer number>\fP]
+.RS 4
+The number of spaces in one row of the space grid, from 1 to 16. The default is 3.
+.br
+The spaces of each display fill the rows from left to right, in the order of Mission Control. A \fIDIR_SEL\fP in a \fISPACE_SEL\fP selects a space in this grid and wraps at the edges.
+.br
+If a space has a label with the name of a direction, that name selects the space with the label.
+.RE
+.sp
+\fBspace_overview_modifier\fP [\fIoff|ctrl|alt|cmd|ctrl\-alt|ctrl\-cmd|alt\-cmd|ctrl\-alt\-cmd\fP]
+.RS 4
+Hold these keys to show the space overview, with the space grid of each display. Off by default.
+.br
+Each space shows its windows with the icons of the apps. Use the arrow keys or click a space to focus it. The keys 1 to 9 focus the space with that number, and 0 focuses space 10. The arrow keys stay on the active display. Drag a window to another space to move it there. Release the keys to close the overview.
+.br
+The overview does not open if you press another key or a mouse button first.
 .RE
 .sp
 \fBmenu_bar_icon\fP [\fI<BOOL_SEL>\fP]

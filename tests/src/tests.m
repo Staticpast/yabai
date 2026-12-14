@@ -28,6 +28,9 @@ typedef TEST_SIG(function);
 #include "centered.c"
 #include "shortcuts.c"
 #include "unsupported.c"
+#include "space_grid.c"
+#include "overview.c"
+#include "space_gesture.c"
 
 #define TEST_ENTRY(name) { #name, test_##name },
 #define TEST_LIST                                              \
@@ -83,6 +86,21 @@ typedef TEST_SIG(function);
     TEST_ENTRY(shortcuts_have_one_command) \
     TEST_ENTRY(shortcuts_need_a_modifier) \
     TEST_ENTRY(shortcuts_suggestions_are_valid_and_different) \
+    TEST_ENTRY(overview_opens_only_for_the_selected_keys) \
+    TEST_ENTRY(space_gesture_waits_only_for_a_limited_time) \
+    TEST_ENTRY(message_grid_columns_have_limits) \
+    TEST_ENTRY(message_overview_modifier_accepts_only_its_values) \
+    TEST_ENTRY(message_label_of_a_space_wins_over_the_direction) \
+    TEST_ENTRY(overview_grid_fits_on_the_display) \
+    TEST_ENTRY(overview_has_a_grid_for_each_display) \
+    TEST_ENTRY(overview_finds_the_front_window_at_a_point) \
+    TEST_ENTRY(overview_moves_a_window_only_to_another_user_space) \
+    TEST_ENTRY(overview_window_keeps_its_place_on_the_display) \
+    TEST_ENTRY(space_gesture_has_a_velocity_only_in_the_last_phase) \
+    TEST_ENTRY(space_gesture_event_accepts_the_raw_data) \
+    TEST_ENTRY(space_grid_moves_to_the_next_space) \
+    TEST_ENTRY(space_grid_wraps_inside_the_row_and_the_column) \
+    TEST_ENTRY(space_grid_stays_when_there_is_no_other_space) \
     TEST_ENTRY(hashtable_keeps_its_entries_when_it_grows) \
     TEST_ENTRY(view_leafs_are_in_the_same_order_in_both_directions) \
     TEST_ENTRY(view_rotate_turns_the_layout) \

@@ -6,6 +6,8 @@
 // selects them, because many users have skhd. All functions run on the main thread.
 //
 
+#define SHORTCUTS_MOD_MASK (NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift | NSEventModifierFlagCommand)
+
 struct shortcut
 {
     uint16_t key;
@@ -23,6 +25,8 @@ struct shortcut_command
 
 void shortcuts_begin(void);
 void shortcuts_pause(bool is_paused);
+bool shortcuts_is_paused(void);
+uint32_t shortcuts_carbon_modifiers(uint32_t modifiers);
 
 bool shortcuts_is_skhd_running(void);
 NSString *shortcuts_skhd_file(void);
