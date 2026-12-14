@@ -28,9 +28,13 @@ The other files in `src` come from upstream. Keep the changes to them small, so 
 | `space_settings.m` | The settings of one space |
 | `app_rules.m` | The rules for apps from the window and the menu |
 | `space_list.m` | The spaces and their stable identifiers |
-| `config_file.m` | Finds and changes an option in the config file |
+| `config_file.m` | Finds and changes an option in the config file, and removes the commands that move to the settings file |
+| `settings_file.m` | Reads, writes and watches the settings file `config.toml` |
+| `shell.h` | Reads the lines of a shell script and finds the plain commands |
+| `user_file.h` | Finds and writes the files in `~/.config/yabai` |
+| `toml.h` | Reads a part of TOML and changes one value in the text |
 | `command.c` | Runs a `yabai -m` command from inside yabai |
-| `saved.h` | The format of the saved settings |
+| `saved.h` | The format of the saved spaces, apps and shortcuts |
 | `shortcuts.m`, `shortcut_button.m` | The keyboard shortcuts |
 | `overview.m` | The space overview, and its keys and drags |
 | `space_gesture.c` | The swipes that switch to another space |

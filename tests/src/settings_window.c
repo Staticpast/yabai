@@ -20,7 +20,7 @@ static NSDictionary *settings_window_test_values(void)
     return values;
 }
 
-TEST_FUNC(settings_window_puts_the_values_for_all_spaces_in_a_new_file,
+TEST_FUNC(settings_window_shows_the_values_of_the_selected_space,
 {
     @autoreleasepool {
         Settings *settings = settings_window_test_make();
@@ -35,9 +35,7 @@ TEST_FUNC(settings_window_puts_the_values_for_all_spaces_in_a_new_file,
         [settings loadValues:settings_window_test_values() setAtStart:0 apps:[NSDictionary dictionary] spaces:[NSArray arrayWithObject:space]];
 
         TEST_CHECK([settings->control[SETTING_GAP] intValue], 40);
-        NSString *text = [settings newConfigFileText];
-        TEST_CHECK([text containsString:@"window_gap 10"], true);
-        TEST_CHECK([text containsString:@"window_gap 40"], false);
+        TEST_CHECK([settings->values[@(SETTING_GAP)] intValue], 10);
     }
 });
 

@@ -44,20 +44,6 @@ TEST_FUNC(config_file_does_not_change_complex_options,
     TEST_CHECK(config_file_test_edit("#!/usr/bin/python3\nyabai -m config window_gap 10\n", "window_gap", "8", NULL), true);
 });
 
-TEST_FUNC(config_file_new_path_matches_the_search_order,
-{
-    char path[64];
-
-    TEST_CHECK(config_file_new_path("/x", "/home", path, sizeof(path)), true);
-    TEST_CHECK(string_equals(path, "/x/yabai/yabairc"), true);
-
-    TEST_CHECK(config_file_new_path("", "/home", path, sizeof(path)), true);
-    TEST_CHECK(string_equals(path, "/home/.config/yabai/yabairc"), true);
-
-    TEST_CHECK(config_file_new_path(NULL, NULL, path, sizeof(path)), false);
-    TEST_CHECK(config_file_new_path(NULL, "/home", path, 8), false);
-});
-
 static enum config_file_option config_file_test_find(const char *text)
 {
     int offset, length;
@@ -108,4 +94,110 @@ TEST_FUNC(config_file_finds_the_options_of_one_space,
     const char *both = "yabai -m config --space 3 window_gap 20; yabai -m config window_gap 10\n";
     TEST_CHECK(config_file_test_find_for_space(both, "3"), CONFIG_FILE_OPTION_COMPLEX);
     TEST_CHECK(config_file_test_find_for_space(both, NULL), CONFIG_FILE_OPTION_COMPLEX);
+});
+
+static bool config_file_test_move(const char *text, const char *expected, const char *gap, const char *layout)
+{
+    static const char *options[] = { "window_gap", "layout" };
+    int offsets[2];
+    int lengths[2];
+    const char *values[] = { gap, layout };
+
+    char *moved = config_file_text_without_simple_commands(text, options, 2, offsets, lengths);
+    bool result = expected ? moved && string_equals(moved, expected) : moved == NULL;
+    if (!result) printf("got: %s\n", moved ? moved : "(null)");
+
+    for (int i = 0; moved && i < 2; ++i) {
+        bool is_same = values[i] ? (int) strlen(values[i]) == lengths[i] && strncmp(text + offsets[i], values[i], lengths[i]) == 0 : lengths[i] == 0;
+        if (!is_same) result = false;
+    }
+
+    free(moved);
+    return result;
+}
+
+TEST_FUNC(config_file_removes_the_commands_that_the_settings_file_can_have,
+{
+    TEST_CHECK(config_file_test_move("yabai -m config window_gap 10\n", "", "10", NULL), true);
+    TEST_CHECK(config_file_test_move("yabai -m config window_gap 10", "", "10", NULL), true);
+
+    // The other lines stay, and a comment at the end of a command goes with it.
+    TEST_CHECK(config_file_test_move("#!/bin/bash\n\n# Basics\nyabai -m config layout stack # all\n\nyabai -m config window_gap     10\nyabai -m rule --add app=\"^Mail$\" manage=off\n",
+                                     "#!/bin/bash\n\n# Basics\n\nyabai -m rule --add app=\"^Mail$\" manage=off\n", "10", "stack"), true);
+
+    // One command with more options and more lines.
+    TEST_CHECK(config_file_test_move("yabai -m config \\\n  layout bsp \\\n  window_gap 06\necho done\n", "echo done\n", "06", "bsp"), true);
+
+    // A command stays if one of its options stays.
+    TEST_CHECK(config_file_test_move("yabai -m config layout bsp window_gap $gap\n", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move("yabai -m config layout bsp window_shadow on\n", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move("yabai -m config layout bsp window_gap 10\nyabai -m config window_gap 12\n", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move("yabai -m config layout bsp window_gap 10\nyabai -m config --space 2 window_gap 12\n", "yabai -m config --space 2 window_gap 12\n", "10", "bsp"), true);
+
+    // Only a plain command for all spaces moves.
+    TEST_CHECK(config_file_test_move("yabai -m config --space 2 layout float\n", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move("if true; then\n    yabai -m config window_gap 10\nfi\n", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move("yabai -m config window_gap 10 && echo done\n", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move("yabai -m config window_gap\n", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move("#!/usr/bin/python3\nyabai -m config window_gap 10\n", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move("# yabai -m config window_gap 10\n", NULL, NULL, NULL), true);
+
+    // One command moves and the other stays.
+    TEST_CHECK(config_file_test_move("yabai -m config layout $layout\nyabai -m config window_gap 10\n", "yabai -m config layout $layout\n", "10", NULL), true);
+});
+
+static const char *config_file_test_block[] = {
+    "if [ \"$(hostname)\" = work ]; then\nyabai -m config window_gap 10\nfi\n",
+    "for i in 1 2; do\nyabai -m config window_gap 10\ndone\n",
+    "work() {\nyabai -m config window_gap 10\n}\n",
+    "case $1 in\na)\nyabai -m config window_gap 10\n;;\nesac\n",
+    "[ -n \"$WORK\" ] &&\n\n# Work\nyabai -m config window_gap 10\n",
+    "cat <<-'EOT'\nyabai -m config window_gap 10\n\tEOT\n",
+    "echo \"\nyabai -m config window_gap 10\n\"\n"
+};
+
+TEST_FUNC(config_file_keeps_the_commands_in_a_block,
+{
+    for (int i = 0; i < array_count(config_file_test_block); ++i) {
+        TEST_CHECK(config_file_test_move(config_file_test_block[i], NULL, NULL, NULL), true);
+        TEST_CHECK(config_file_test_find(config_file_test_block[i]), CONFIG_FILE_OPTION_COMPLEX);
+
+        // The block ends, so the next command can move.
+        char text[256];
+        snprintf(text, sizeof(text), "%syabai -m config layout bsp\n", config_file_test_block[i]);
+        TEST_CHECK(config_file_test_move(text, config_file_test_block[i], NULL, "bsp"), true);
+    }
+});
+
+TEST_FUNC(config_file_copy_has_the_mode_of_the_file,
+{
+    @autoreleasepool {
+        char old_config_file[sizeof(g_config_file)];
+        snprintf(old_config_file, sizeof(old_config_file), "%s", g_config_file);
+
+        char root[] = "/tmp/yabai-test-XXXXXX";
+        TEST_CHECK(mkdtemp(root) != NULL, true);
+        snprintf(g_config_file, sizeof(g_config_file), "%s/yabairc", root);
+        TEST_CHECK(user_file_write(g_config_file, "old"), true);
+        TEST_CHECK(chmod(g_config_file, 0700), 0);
+
+        TEST_CHECK(config_file_remove_commands("old", "new"), true);
+
+        struct stat info;
+        NSString *copy = [@(g_config_file) stringByAppendingString:@".bak"];
+        TEST_CHECK(stat([copy UTF8String], &info) == 0 && (info.st_mode & 07777) == 0700, true);
+        TEST_CHECK([[NSString stringWithContentsOfFile:copy encoding:NSUTF8StringEncoding error:nil] isEqualToString:@"old"], true);
+        TEST_CHECK([config_file_read() isEqualToString:@"new"], true);
+
+        [[NSFileManager defaultManager] removeItemAtPath:@(root) error:nil];
+        snprintf(g_config_file, sizeof(g_config_file), "%s", old_config_file);
+    }
+});
+
+TEST_FUNC(config_file_new_text_has_no_config_commands,
+{
+    @autoreleasepool {
+        TEST_CHECK([config_file_new_text() hasPrefix:@"#!/usr/bin/env sh\n"], true);
+        TEST_CHECK([config_file_new_text() containsString:@"yabai -m config"], false);
+    }
 });

@@ -21,7 +21,11 @@ typedef TEST_SIG(function);
 #include "service.c"
 #include "menu_bar.c"
 #include "app_rules.c"
+#include "toml.c"
+#include "user_file.c"
+#include "shell.c"
 #include "config_file.c"
+#include "settings_file.c"
 #include "settings.c"
 #include "settings_window.c"
 #include "updates.c"
@@ -63,7 +67,12 @@ typedef TEST_SIG(function);
     TEST_ENTRY(service_job_name_tells_the_service_from_the_app) \
     TEST_ENTRY(menu_bar_kind_uses_fullscreen_before_the_layout) \
     TEST_ENTRY(menu_bar_space_falls_back_to_the_active_display) \
-    TEST_ENTRY(config_file_new_path_matches_the_search_order) \
+    TEST_ENTRY(user_file_new_path_matches_the_search_order) \
+    TEST_ENTRY(user_file_write_makes_the_directory_and_keeps_the_link_and_the_mode) \
+    TEST_ENTRY(shell_reads_the_words_of_a_line) \
+    TEST_ENTRY(shell_finds_the_end_of_a_block) \
+    TEST_ENTRY(shell_ends_only_the_inner_block) \
+    TEST_ENTRY(shell_line_with_quotes_can_be_independent) \
     TEST_ENTRY(app_rules_pattern_matches_only_the_name) \
     TEST_ENTRY(settings_finds_the_settings_that_a_message_changes) \
     TEST_ENTRY(settings_config_message_changes_its_setting) \
@@ -72,9 +81,27 @@ typedef TEST_SIG(function);
     TEST_ENTRY(config_file_finds_options_that_the_window_cannot_change) \
     TEST_ENTRY(config_file_finds_the_options_of_one_space) \
     TEST_ENTRY(settings_control_uses_the_file_and_the_start) \
-    TEST_ENTRY(settings_window_puts_the_values_for_all_spaces_in_a_new_file) \
+    TEST_ENTRY(settings_window_shows_the_values_of_the_selected_space) \
+    TEST_ENTRY(config_file_removes_the_commands_that_the_settings_file_can_have) \
+    TEST_ENTRY(config_file_keeps_the_commands_in_a_block) \
+    TEST_ENTRY(config_file_copy_has_the_mode_of_the_file) \
+    TEST_ENTRY(config_file_new_text_has_no_config_commands) \
+    TEST_ENTRY(toml_reads_the_values_of_the_root_table) \
+    TEST_ENTRY(toml_keeps_the_tables_apart) \
+    TEST_ENTRY(toml_gives_the_line_of_an_error) \
+    TEST_ENTRY(toml_changes_a_value_and_keeps_the_other_text) \
+    TEST_ENTRY(toml_adds_a_new_key_to_the_root_table) \
+    TEST_ENTRY(toml_writes_a_string_that_it_can_read) \
+    TEST_ENTRY(settings_file_writes_each_setting_with_its_type) \
+    TEST_ENTRY(settings_file_reads_the_values_for_the_config_commands) \
+    TEST_ENTRY(settings_file_reads_the_values_that_it_writes) \
+    TEST_ENTRY(settings_file_takes_the_settings_of_an_older_version) \
+    TEST_ENTRY(settings_file_applies_only_the_values_that_changed) \
+    TEST_ENTRY(settings_file_takes_the_plain_commands_of_the_config_file) \
+    TEST_ENTRY(settings_file_example_has_each_setting) \
     TEST_ENTRY(settings_window_turns_the_shortcuts_on_when_the_user_leaves) \
     TEST_ENTRY(settings_converts_numbers_and_values) \
+    TEST_ENTRY(settings_applies_the_values_of_the_settings_file) \
     TEST_ENTRY(updates_compares_versions_as_numbers) \
     TEST_ENTRY(centered_width_grows_with_the_columns) \
     TEST_ENTRY(centered_layout_counts_the_columns_side_by_side) \

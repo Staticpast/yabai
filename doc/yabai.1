@@ -144,6 +144,23 @@ yabai \-m config [\-\-space \fI<SPACE_SEL>\fP] <space setting>
 .RS 4
 Get or set the value of <space setting>.
 .RE
+.SS "Settings File"
+.sp
+yabai applies the file \fI$XDG_CONFIG_HOME/yabai/config.toml\fP or \fI$HOME/.config/yabai/config.toml\fP at the start, before the config file runs.
+.br
+A key is the name of a setting for all spaces. A value is text in quotes or a number. Use \fItrue\fP and \fIfalse\fP for a \fI<BOOL_SEL>\fP.
+.br
+yabai applies a change to the file at once. The settings window writes its changes to the file.
+.sp
+.if n .RS 4
+.nf
+.fam C
+layout = "bsp"
+window_gap = 10
+centered_layout = true
+.fam
+.fi
+.if n .RE
 .SS "Global Settings"
 .sp
 \fBdebug_output\fP [\fI<BOOL_SEL>\fP]

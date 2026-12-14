@@ -2,12 +2,16 @@
 #define SAVED_H
 
 //
-// NOTE: yabai keeps the choices of the user in its own preferences. Each key has a dictionary:
+// NOTE: yabai keeps these choices of the user in its own preferences. Each key has a dictionary:
 //
-//          Settings:  { <config command>: <value> }
 //          Spaces:    { <identifier of the space>: { <config command>: <value> } }
 //          Apps:      { <name of the app>: { never_tile: <bool>, space: <identifier of the space> } }
 //          Shortcuts: { <name of the command>: { key: <code>, modifiers: <flags> } }
+//
+// The settings for all spaces are in the settings file. Older versions kept them in the preferences. The
+// settings file takes them at the first start:
+//
+//          Settings:  { <config command>: <value> }
 //
 
 #define SAVED_SETTINGS  @"Settings"
