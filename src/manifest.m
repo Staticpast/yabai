@@ -80,6 +80,7 @@
 #include "space_settings.h"
 #include "app_rules.h"
 #include "shortcuts.h"
+#include "overview.h"
 
 #include "mission_control.c"
 #include "command.c"
@@ -88,6 +89,7 @@
 #include "about.m"
 #include "menu_bar.m"
 #include "shortcuts.m"
+#include "overview.m"
 #include "shortcut_button.m"
 #include "settings.m"
 #include "settings_window.m"

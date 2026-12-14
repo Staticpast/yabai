@@ -34,6 +34,7 @@ extern bool g_verbose;
 #define COMMAND_CONFIG_CENTERED_COLUMN_WIDTH "centered_column_width"
 #define COMMAND_CONFIG_CENTERED_HEIGHT       "centered_height"
 #define COMMAND_CONFIG_SPACE_GRID_COLUMNS    "space_grid_columns"
+#define COMMAND_CONFIG_SPACE_OVERVIEW        "space_overview_modifier"
 #define COMMAND_CONFIG_MENUBAR_OPACITY       "menubar_opacity"
 #define COMMAND_CONFIG_INSERT_FEEDBACK_COLOR "insert_feedback_color"
 #define COMMAND_CONFIG_TOP_PADDING           "top_padding"
@@ -1325,6 +1326,13 @@ static void handle_domain_config(FILE *rsp, struct token domain, char *message)
                 g_space_manager.space_grid_columns = value.int_value;
             } else {
                 daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.token.length, value.token.text, command.length, command.text, domain.length, domain.text);
+            }
+        } else if (token_equals(command, COMMAND_CONFIG_SPACE_OVERVIEW)) {
+            struct token value = get_token(&message);
+            if (!token_is_valid(value)) {
+                fprintf(rsp, "%s\n", overview_modifier());
+            } else if (!overview_set_modifier(value.text)) {
+                daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.length, value.text, command.length, command.text, domain.length, domain.text);
             }
         } else if (token_equals(command, COMMAND_CONFIG_MENU_BAR_ICON)) {
             struct token value = get_token(&message);

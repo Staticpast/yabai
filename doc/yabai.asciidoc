@@ -182,6 +182,11 @@ Global Settings
     The spaces of each display fill the rows from left to right, in the order of Mission Control. A 'DIR_SEL' in a 'SPACE_SEL' selects a space in this grid and wraps at the edges. +
     If a space has a label with the name of a direction, that name selects the space with the label.
 
+*space_overview_modifier* ['off|ctrl|alt|cmd|ctrl-alt|ctrl-cmd|alt-cmd|ctrl-alt-cmd']::
+    Hold these keys to show the space grid of the active display. Off by default. +
+    Each space shows its windows with the icons of the apps. Use the arrow keys or click a space to focus it. Drag a window to another space to move it there. Release the keys to close the grid. +
+    The grid does not open if you press another key or a mouse button first.
+
 *menu_bar_icon* ['<BOOL_SEL>']::
     Show a menu bar item with the layout of the active space. Enabled by default. +
     The item is always visible while yabai waits for a permission or a system setting.

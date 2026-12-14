@@ -1695,6 +1695,7 @@ static void *event_loop_run(void *context)
             app_rules_event_handled(type);
             space_settings_event_handled(type);
             menu_bar_event_handled(type);
+            overview_event_handled(type);
 
             ts_reset();
 

@@ -23,6 +23,7 @@ struct shortcut_command
 
 void shortcuts_begin(void);
 void shortcuts_pause(bool is_paused);
+bool shortcuts_is_paused(void);
 
 bool shortcuts_is_skhd_running(void);
 NSString *shortcuts_skhd_file(void);

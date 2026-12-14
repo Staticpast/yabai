@@ -29,6 +29,7 @@ typedef TEST_SIG(function);
 #include "shortcuts.c"
 #include "unsupported.c"
 #include "space_grid.c"
+#include "overview.c"
 #include "space_gesture.c"
 
 #define TEST_ENTRY(name) { #name, test_##name },
@@ -85,6 +86,11 @@ typedef TEST_SIG(function);
     TEST_ENTRY(shortcuts_have_one_command) \
     TEST_ENTRY(shortcuts_need_a_modifier) \
     TEST_ENTRY(shortcuts_suggestions_are_valid_and_different) \
+    TEST_ENTRY(overview_opens_only_for_the_selected_keys) \
+    TEST_ENTRY(overview_grid_fits_on_the_display) \
+    TEST_ENTRY(overview_finds_the_front_window_at_a_point) \
+    TEST_ENTRY(overview_moves_a_window_only_to_another_user_space) \
+    TEST_ENTRY(overview_window_keeps_its_place_on_the_display) \
     TEST_ENTRY(space_gesture_has_a_velocity_only_in_the_last_phase) \
     TEST_ENTRY(space_gesture_event_accepts_the_raw_data) \
     TEST_ENTRY(space_grid_moves_to_the_next_space) \

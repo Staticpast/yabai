@@ -426,12 +426,17 @@ static Settings *g_settings;
         [self row:@"Order of displays" detail:nil view:[self popup:SETTING_DISPLAY_ORDER choices:@[@[@"Same as macOS", @"default"], @[@"Left to right", @"horizontal"], @[@"Top to bottom", @"vertical"]]] setting:SETTING_DISPLAY_ORDER],
         [self row:@"macOS menu bar opacity" detail:nil view:[self slider:SETTING_MENUBAR_OPACITY min:10 max:100] setting:SETTING_MENUBAR_OPACITY],
         [self row:@"Skip the space animation" detail:@"When you focus a window on another space" view:[self toggle:SETTING_SKIP_ANIMATION] setting:SETTING_SKIP_ANIMATION],
-        [self row:@"Spaces in one row" detail:@"For the shortcuts that go to the space above or below" view:[self slider:SETTING_GRID_COLUMNS min:1 max:SPACE_GRID_COLUMNS_MAX] setting:SETTING_GRID_COLUMNS],
         [self row:@"Drop preview color" detail:nil view:color setting:SETTING_FEEDBACK_COLOR],
         [self row:@"Debug log" detail:@"Writes more details to the log in /tmp" view:[self toggle:SETTING_DEBUG_OUTPUT] setting:SETTING_DEBUG_OUTPUT]
     ]];
 
-    return [self vertical:@[edges, system] spacing:20];
+    NSArray *keys = @[@[@"Off", @"off"], @[@"⌃ Control", @"ctrl"], @[@"⌥ Option", @"alt"], @[@"⌘ Command", @"cmd"], @[@"⌃⌥", @"ctrl-alt"], @[@"⌃⌘", @"ctrl-cmd"], @[@"⌥⌘", @"alt-cmd"], @[@"⌃⌥⌘", @"ctrl-alt-cmd"]];
+    NSView *grid = [self section:@"Space Grid" rows:@[
+        [self row:@"Hold to show all spaces" detail:@"Then use the arrow keys, click a space or drag a window" view:[self popup:SETTING_OVERVIEW choices:keys] setting:SETTING_OVERVIEW],
+        [self row:@"Spaces in one row" detail:nil view:[self slider:SETTING_GRID_COLUMNS min:1 max:SPACE_GRID_COLUMNS_MAX] setting:SETTING_GRID_COLUMNS]
+    ]];
+
+    return [self vertical:@[grid, edges, system] spacing:20];
 }
 
 - (void)createWindow

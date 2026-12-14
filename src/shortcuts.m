@@ -167,6 +167,9 @@ static OSStatus shortcuts_handler(EventHandlerCallRef handler, EventRef event, v
     if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof(hot_key), NULL, &hot_key) != noErr) return eventNotHandledErr;
     if (hot_key.signature != 'yaba' || hot_key.id >= array_count(shortcut_commands)) return eventNotHandledErr;
 
+    struct shortcut shortcut;
+    if (shortcuts_get(hot_key.id, &shortcut) && overview_key_pressed(shortcut.key, shortcut.modifiers)) return noErr;
+
     command_post(shortcut_commands[hot_key.id].arguments);
     return noErr;
 }
@@ -186,6 +189,11 @@ void shortcuts_pause(bool is_paused)
 {
     g_shortcuts_paused = is_paused;
     shortcuts_register();
+}
+
+bool shortcuts_is_paused(void)
+{
+    return g_shortcuts_paused;
 }
 
 int shortcuts_count(void)
