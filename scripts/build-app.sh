@@ -17,7 +17,7 @@ app="bin/yabai.app"
 contents="$app/Contents"
 mkdir -p "$contents/MacOS" "$contents/Resources"
 cp bin/yabai "$contents/MacOS/yabai"
-cp doc/yabai.1 LICENSE.txt examples/yabairc "$contents/Resources/"
+cp doc/yabai.1 LICENSE.txt "$contents/Resources/"
 
 iconset="bin/yabai.iconset"
 mkdir -p "$iconset"

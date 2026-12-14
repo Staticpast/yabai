@@ -338,6 +338,7 @@ int main(int argc, char **argv)
         error("yabai: could not start message loop! abort..\n");
     }
 
+    settings_begin();
     exec_config_file(g_config_file, sizeof(g_config_file));
     menu_bar_begin(is_service);
 

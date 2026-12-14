@@ -21,6 +21,7 @@ typedef TEST_SIG(function);
 #include "mission_control.c"
 #include "service.c"
 #include "menu_bar.c"
+#include "settings.c"
 
 #define TEST_ENTRY(name) { #name, test_##name },
 #define TEST_LIST                                              \
@@ -51,7 +52,11 @@ typedef TEST_SIG(function);
     TEST_ENTRY(menu_bar_kind_uses_fullscreen_before_the_layout) \
     TEST_ENTRY(menu_bar_space_falls_back_to_the_active_display) \
     TEST_ENTRY(menu_bar_new_config_path_matches_the_search_order) \
-    TEST_ENTRY(menu_bar_app_pattern_matches_only_the_name)
+    TEST_ENTRY(menu_bar_app_pattern_matches_only_the_name) \
+    TEST_ENTRY(settings_finds_the_settings_that_a_message_changes) \
+    TEST_ENTRY(settings_config_message_changes_its_setting) \
+    TEST_ENTRY(settings_edits_plain_values_in_the_config_file) \
+    TEST_ENTRY(settings_does_not_edit_values_that_are_not_plain)
 
 static struct {
     char *name;
