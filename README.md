@@ -2,13 +2,11 @@
 
 # Yabai by Staticpast
 
-A build of yabai that closes the layout gaps that hidden windows leave on macOS 27, with a script to build, sign and install it.
+A tiling window manager for macOS 27, with a menu bar item and a settings window. It is an unofficial build of [yabai](https://github.com/asmvik/yabai) with fixes for macOS 27.
 
 <img align="right" width="40%" src="assets/screenshot.png" alt="Upstream screenshot: two editor windows tiled side by side, with a floating terminal window on top">
 
-yabai is a tiling window manager for macOS. It arranges windows with binary space partitioning, and it controls windows, spaces and displays from the command line.
-
-This is the Staticpast build of [yabai](https://github.com/asmvik/yabai). Staticpast maintains it for its own Macs. It is an unofficial build. The yabai developers do not make or support it.
+yabai arranges windows with binary space partitioning, and it controls windows, spaces and displays from the command line. Staticpast maintains this build for its own Macs. The yabai developers do not make or support it.
 
 **Status:** based on upstream `b96339d` (3 December 2026). Tested on macOS 27.2.1, Apple Silicon, with System Integrity Protection enabled.
 
@@ -29,12 +27,7 @@ The `staticpast` branch starts from the upstream `master` branch and adds its ow
 - It has stability fixes from [Christian-SC26/yabai](https://github.com/Christian-SC26/yabai), for example for an application that is busy when yabai starts.
 - `yabai -m config window_native_tabs on` keeps the native macOS tabs of a window in one tile. It is off by default.
 - It is an app, `yabai.app`. macOS keeps the Accessibility permission when you upgrade it. yabai waits for the permission at the first start.
-- It has a menu bar item. The item shows the layout of the space, and has a menu to change the layout, float a window, keep an app out of the layout, and report a problem. To hide it, run `yabai -m config menu_bar_icon off`. The settings window can also show yabai in the Dock.
-- `yabai -m config centered_layout on` keeps windows in the center of a large display. `centered_column_width` sets the width of one column, and the same value is correct for all displays. It has no effect on a display that is not much wider than one column, for example a laptop. To change one space, for example with a shortcut, run `yabai -m space --toggle centered`. To change the width, run `yabai -m config centered_column_width +100`. `centered_height 0.85` sets the height as a part of the display.
-- It has a settings window for the `config` options that work on macOS 27, so yabai can tile windows without a config file. yabai applies the settings before the config file runs, and the config file wins. If the config file sets an option with a plain `yabai -m config` command, the window changes the value in the file. If the file uses a variable, a condition or the same option two times, the window shows a lock.
-- The settings window can also open an app on a space, keep an app out of the layout, and give one space its own layout and spacing. These are in the preferences of yabai, and a command in the config file for the same space wins.
-- It has keyboard shortcuts for the most common commands. There are none until you select them in the settings window. If skhd runs, the window shows its file and not the shortcuts of yabai.
-- It asks GitHub for the latest release one time each day, and the menu shows a new version. It does not install the version. To turn this off, use the settings window.
+- It has a [menu bar item](#menu-bar), a [settings window](#settings) and a [centered layout](#centered-layout) for large displays.
 - `scripts/install-local.sh` builds, signs and installs yabai from a checkout.
 - `mise.toml` has tasks to build, test, install and release yabai. Only a release needs mise. Run `mise tasks` to list them.
 - It has its own identifier, `com.staticpast.yabai`, for the binary and the launchd service.
@@ -80,6 +73,48 @@ yabai --start-service
 ```
 
 If you open `yabai.app`, it starts the service. If the service runs, it shows the settings window.
+
+## Menu bar
+
+The icon shows the layout of the active space. The menu can:
+
+- Change the layout, center the windows and balance their sizes.
+- Float the focused window, or keep its app out of the layout.
+- Open the settings, check for updates and report a problem.
+
+A warning icon shows that yabai needs the Accessibility permission, or that "Displays have separate Spaces" is off.
+
+To hide the icon, run `yabai -m config menu_bar_icon off`. The settings window can also show yabai in the Dock.
+
+yabai asks GitHub for the latest release one time each day. It tells you about a new version, but does not install it. The settings window can turn this off.
+
+## Settings
+
+The settings window has the `config` options that work on macOS 27. You do not need a config file to tile windows.
+
+- yabai applies the settings before the config file runs. The config file wins.
+- If the config file sets an option with a plain `yabai -m config` command, the window changes the value in the file.
+- If the file uses a variable, a condition or the same option two times, the window shows a lock.
+- `Apps` opens the new windows of an app on a space, or keeps the app out of the layout.
+- `Layout` can give one space its own layout and spacing.
+- `Shortcuts` has no shortcuts until you select them. If skhd runs, the window shows the skhd file.
+
+Rules for window titles and signals are only in the config file.
+
+## Centered layout
+
+A centered layout keeps windows in the middle of a large display. One column width is correct for all displays.
+
+```bash
+yabai -m config centered_layout on
+yabai -m config centered_column_width 1400 # or a change: +100, -100
+yabai -m config centered_height 0.85       # a part of the display height
+yabai -m space --toggle centered           # only this space
+```
+
+- The layout is as wide as its columns, up to the width of the display.
+- The columns get the same width when a window opens or closes.
+- The setting has no effect on a display that is less than 1.4 times as wide as one column, for example a laptop. The command for one space always has an effect.
 
 ## Build from source
 
