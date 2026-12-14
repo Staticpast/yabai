@@ -1,7 +1,7 @@
 #!/bin/bash
 #
-# Build and sign yabai, and publish it as a GitHub release.
-# Does nothing when the current commit already has a release.
+# Test, build and sign yabai, and publish it as a GitHub release.
+# A commit gets one release. After each run, bin/yabai is the released binary of the current commit.
 
 set -euo pipefail
 
@@ -21,9 +21,13 @@ commit="$(git rev-parse HEAD)"
 tag="$(git tag --points-at HEAD --list 'v*-staticpast.*')"
 if [ -n "$tag" ]; then
     echo "This commit already has release $tag."
+    mkdir -p bin
+    gh release download "$tag" --repo "$repo" --pattern "$archive" --dir bin --clobber
+    tar -xzf "bin/$archive" -C bin yabai
     exit 0
 fi
 
+make -C tests
 ./scripts/build-signed.sh
 
 version="$(./bin/yabai --version | sed 's/^yabai-//')"

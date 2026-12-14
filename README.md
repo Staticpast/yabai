@@ -21,7 +21,7 @@ The `staticpast` branch is the upstream `master` branch with a small set of patc
 - A busy app does not hold or drop mouse clicks. The mouse event tap runs on its own thread (upstream issue 2829).
 - A window that an app restores on an inactive space at launch is tiled when you open that space (upstream issue 2833).
 - `scripts/install-local.sh` builds, signs and installs yabai from a checkout.
-- `mise.toml` has tasks to build, test and install yabai. mise is optional. Run `mise tasks` to list them.
+- `mise.toml` has tasks to build, test, install and release yabai. Only a release needs mise. Run `mise tasks` to list them.
 - `yabai --version` stays the upstream release number.
 
 Each [release](https://github.com/Staticpast/yabai/releases) has a signed binary.
@@ -65,7 +65,11 @@ The script signs with the Developer ID Application certificate in the keychain a
 mise run ship
 ```
 
-It pulls `staticpast`, publishes a signed release and installs it on this Mac. `mise run release` publishes without the install. The tag is the upstream version and a build number, for example `v7.1.25-staticpast.1`.
+It pulls `staticpast`, runs the tests, publishes a signed release and installs that binary on this Mac. `mise run release` publishes without the pull and the install.
+
+A release needs [mise](https://mise.jdx.dev), the [GitHub CLI](https://cli.github.com) with a login that can write to this repository, and the Developer ID Application certificate in the keychain.
+
+A commit gets one release. The tag is the upstream version and a build number, for example `v7.1.25-staticpast.1`.
 
 ## Follow upstream
 

@@ -1,6 +1,9 @@
 #!/bin/bash
 #
-# Build, sign and install yabai from this checkout, then restart the service.
+# Install yabai on this Mac, then restart the service.
+# Without an argument, build and sign this checkout first.
+#
+# Usage: install-local.sh [path of a signed binary]
 #
 #   YABAI_SIGN_IDENTITY   see build-signed.sh
 #   YABAI_INSTALL_PATH    path of the installed binary
@@ -8,6 +11,7 @@
 set -euo pipefail
 
 target="${YABAI_INSTALL_PATH:-/opt/homebrew/bin/yabai}"
+binary="${1:+$(realpath "$1")}"
 
 cd "$(dirname "$0")/.."
 
@@ -16,12 +20,17 @@ if [ -L "$target" ]; then
     exit 1
 fi
 
-./scripts/build-signed.sh
+if [ -z "$binary" ]; then
+    ./scripts/build-signed.sh
+    binary="bin/yabai"
+fi
+
+codesign --verify --strict "$binary"
 
 # Replace the file with a rename. macOS can kill a process if its signed binary changes in place.
 staged="$(mktemp "$target.XXXXXX")"
 trap 'rm -f "$staged"' EXIT
-cp bin/yabai "$staged"
+cp "$binary" "$staged"
 chmod 755 "$staged"
 mv -f "$staged" "$target"
 
