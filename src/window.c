@@ -1132,6 +1132,7 @@ struct window *window_create(struct application *application, AXUIElementRef win
 void window_clear_slot(struct window *window)
 {
     buf_free(window->slot.siblings);
+    buf_free(window->slot.others);
     memset(&window->slot, 0, sizeof(struct window_slot));
 }
 

@@ -36,6 +36,7 @@ typedef TEST_SIG(function);
     TEST_ENTRY(parent_zoom_moves_to_the_new_parent_when_a_deeper_node_splits) \
     TEST_ENTRY(window_slot_restores_the_layout_for_each_window) \
     TEST_ENTRY(window_slot_restores_the_place_after_the_neighbours_change) \
+    TEST_ENTRY(window_slot_keeps_the_other_windows_when_a_neighbour_moves_away) \
     TEST_ENTRY(window_slot_is_not_used_when_the_neighbours_are_gone_or_the_view_differs) \
     TEST_ENTRY(window_slot_restores_a_stack) \
     TEST_ENTRY(window_slot_keeps_the_zoom_of_the_other_windows)

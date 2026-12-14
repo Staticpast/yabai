@@ -94,6 +94,22 @@ TEST_FUNC(window_slot_restores_the_place_after_the_neighbours_change,
     TEST_CHECK(is_equal, true);
 });
 
+TEST_FUNC(window_slot_keeps_the_other_windows_when_a_neighbour_moves_away,
+{
+    struct view expected = window_slot_test_view();
+    struct view view = window_slot_test_view();
+    struct window window = window_slot_test_window(20);
+    struct window moved  = window_slot_test_window(40);
+
+    window_slot_test_leave(&view, &window);
+    view_remove_window_node(&view, &moved);
+    view_add_window_node_with_insertion_point(&view, &moved, 10);
+    view_add_window_node(&view, &window);
+
+    bool is_equal = window_slot_test_area_is_equal(&view, &expected, 20);
+    TEST_CHECK(is_equal, true);
+});
+
 TEST_FUNC(window_slot_is_not_used_when_the_neighbours_are_gone_or_the_view_differs,
 {
     struct view view = window_slot_test_view();

@@ -86,13 +86,15 @@ static char *window_property_str[] =
 
 //
 // NOTE: The place of a window in the layout, kept while the window is in native fullscreen.
-// It names the windows next to it, because a node can be freed in the meantime.
+// The siblings are the windows next to it, and the others are the rest of the layout. These are
+// window ids, because a node can be freed in the meantime.
 //
 
 struct window_slot
 {
     uint64_t sid;
     uint32_t *siblings;
+    uint32_t *others;
     bool is_stacked;
     enum window_node_split split;
     enum window_node_child child;

@@ -824,16 +824,18 @@ void view_stack_window_node(struct window_node *node, struct window *window)
     insert_feedback_rekey(node);
 }
 
-static void window_node_push_siblings(struct window_node *node, struct window *window)
+static void window_node_push_windows(struct window_node *node, struct window_node *skip, uint32_t **window_list)
 {
+    if (node == skip) return;
+
     if (!window_node_is_leaf(node)) {
-        window_node_push_siblings(node->left, window);
-        window_node_push_siblings(node->right, window);
+        window_node_push_windows(node->left, skip, window_list);
+        window_node_push_windows(node->right, skip, window_list);
         return;
     }
 
     for (int i = 0; i < node->window_count; ++i) {
-        if (node->window_list[i] != window->id) buf_push(window->slot.siblings, node->window_list[i]);
+        buf_push(*window_list, node->window_list[i]);
     }
 }
 
@@ -860,7 +862,9 @@ void view_save_window_slot(struct view *view, struct window *window)
     if (node->window_count > 1) {
         window->slot.sid = view->sid;
         window->slot.is_stacked = true;
-        window_node_push_siblings(node, window);
+        for (int i = 0; i < node->window_count; ++i) {
+            if (node->window_list[i] != window->id) buf_push(window->slot.siblings, node->window_list[i]);
+        }
     } else if (node->parent) {
         struct window_node *parent  = node->parent;
         struct window_node *sibling = window_node_is_left_child(node) ? parent->right : parent->left;
@@ -871,26 +875,43 @@ void view_save_window_slot(struct view *view, struct window *window)
         window->slot.ratio         = parent->ratio;
         window->slot.sibling_split = sibling->split;
         window->slot.sibling_ratio = sibling->ratio;
-        window_node_push_siblings(sibling, window);
+        window_node_push_windows(sibling, NULL, &window->slot.siblings);
+        window_node_push_windows(view->root, parent, &window->slot.others);
     }
+}
+
+static bool window_node_contains_any_window(struct view *view, struct window_node *node, uint32_t *window_list)
+{
+    for (int i = 0; i < buf_len(window_list); ++i) {
+        if (window_node_contains_node(node, view_find_window_node(view, window_list[i]))) return true;
+    }
+
+    return false;
 }
 
 static struct window_node *view_restore_window_node(struct view *view, struct window *window)
 {
     if (window->slot.sid != view->sid || view->layout != VIEW_BSP) return NULL;
 
-    // NOTE: Find the smallest part of the layout that has all windows that were next to this window.
     struct window_node *node = NULL;
-    for (int i = 0; i < buf_len(window->slot.siblings); ++i) {
-        struct window_node *leaf = view_find_window_node(view, window->slot.siblings[i]);
-        if (!leaf) continue;
-
-        if (!node) node = leaf;
-        while (!window_node_contains_node(node, leaf)) node = node->parent;
+    for (int i = 0; !node && i < buf_len(window->slot.siblings); ++i) {
+        node = view_find_window_node(view, window->slot.siblings[i]);
     }
 
     if (!node) return NULL;
-    if (window->slot.is_stacked && (!window_node_is_leaf(node) || node->window_count+1 >= NODE_MAX_WINDOW_COUNT)) return NULL;
+
+    //
+    // NOTE: The window was next to the part of the layout that has its siblings. Take the largest part
+    // without one of the other windows. A sibling can be in another part now, so do not look for all of them.
+    //
+
+    if (!window->slot.is_stacked) {
+        while (node->parent && !window_node_contains_any_window(view, node->parent, window->slot.others)) {
+            node = node->parent;
+        }
+    }
+
+    if (window->slot.is_stacked && node->window_count+1 >= NODE_MAX_WINDOW_COUNT) return NULL;
 
     node->insert_dir = 0;
     insert_feedback_destroy(node);
