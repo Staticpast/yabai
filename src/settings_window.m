@@ -980,24 +980,39 @@ static Settings *g_settings;
 
 - (void)save:(NSString *)value for:(enum setting)setting
 {
-    NSDictionary *space = [self isForSelectedSpace:setting] ? space_list_find(spaces, selected_space) : nil;
-    bool is_in_file = file.in_file & (1u << setting);
+    [self save:@{ @(setting): value }];
+}
 
-    if (is_in_file && !config_file_set_option([[space[@"index"] stringValue] UTF8String], settings_command[setting], [value UTF8String])) {
-        event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
-        return;
-    }
+- (void)save:(NSDictionary *)new_values
+{
+    NSMutableDictionary *for_all = [NSMutableDictionary dictionary];
+    NSMutableDictionary *for_settings_file = [NSMutableDictionary dictionary];
+    bool success = true;
 
-    if (space) {
-        settings_post_object(SETTINGS_ACTION_SET_SPACE, @{ @"space": selected_space, @"setting": @(setting), @"value": value, @"save": @(!is_in_file) });
-    } else {
-        if (!is_in_file && !settings_file_set(setting, value)) {
-            event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
-            return;
+    for (NSNumber *key in new_values) {
+        enum setting setting = [key intValue];
+        NSString *value = new_values[key];
+        NSDictionary *space = [self isForSelectedSpace:setting] ? space_list_find(spaces, selected_space) : nil;
+        bool is_in_file = file.in_file & (1u << setting);
+
+        if (is_in_file && !config_file_set_option([[space[@"index"] stringValue] UTF8String], settings_command[setting], [value UTF8String])) {
+            success = false;
+        } else if (space) {
+            settings_post_object(SETTINGS_ACTION_SET_SPACE, @{ @"space": selected_space, @"setting": key, @"value": value, @"save": @(!is_in_file) });
+        } else {
+            for_all[key] = value;
+            if (!is_in_file) for_settings_file[key] = value;
         }
-
-        settings_post_object(SETTINGS_ACTION_CHANGE, @{ @"setting": @(setting), @"value": value });
     }
+
+    // NOTE: One write for all values.
+    if ([for_settings_file count] && !settings_file_set(for_settings_file)) {
+        [for_all removeObjectsForKeys:[for_settings_file allKeys]];
+        success = false;
+    }
+
+    for (NSNumber *key in for_all) settings_post_object(SETTINGS_ACTION_CHANGE, @{ @"setting": key, @"value": for_all[key] });
+    if (!success) event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
 }
 
 - (void)layoutChanged:(LayoutTile *)sender
@@ -1040,7 +1055,7 @@ static Settings *g_settings;
     if ([[NSApp currentEvent] type] == NSEventTypeLeftMouseDragged || [[NSApp currentEvent] type] == NSEventTypeLeftMouseDown) return;
 
     if ([sender tag] == SETTING_ALL_EDGES) {
-        for (int i = SETTING_TOP_PADDING; i <= SETTING_RIGHT_PADDING; ++i) [self save:@(value) for:i];
+        [self save:@{ @(SETTING_TOP_PADDING): @(value), @(SETTING_BOTTOM_PADDING): @(value), @(SETTING_LEFT_PADDING): @(value), @(SETTING_RIGHT_PADDING): @(value) }];
     } else {
         [self save:@(value) for:(enum setting) [sender tag]];
     }

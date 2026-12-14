@@ -324,7 +324,7 @@ static void settings_file_sync(void)
     else                 event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
 }
 
-static bool settings_file_write_values(NSDictionary *values)
+bool settings_file_set(NSDictionary *values)
 {
     // NOTE: Read the file again, because the user can have it open in an editor.
     settings_file_sync();
@@ -355,13 +355,8 @@ static bool settings_file_write_values(NSDictionary *values)
 
 void settings_file_open(void)
 {
-    if (!settings_file_exists() && !settings_file_write_values(@{})) return;
+    if (!settings_file_exists() && !settings_file_set(@{})) return;
     app_open_in_editor(g_settings_file);
-}
-
-bool settings_file_set(enum setting setting, NSString *value)
-{
-    return settings_file_write_values(@{ @(setting): value });
 }
 
 //
@@ -375,7 +370,7 @@ static NSDictionary *settings_file_import_saved(void)
     if (![saved count]) return nil;
 
     NSDictionary *values = settings_file_values_from_saved(saved, g_settings_file_values);
-    if ([values count] && (g_settings_file_error || !settings_file_write_values(values))) return values;
+    if ([values count] && (g_settings_file_error || !settings_file_set(values))) return values;
 
     [[NSUserDefaults standardUserDefaults] removeObjectForKey:SAVED_SETTINGS];
     return nil;
@@ -412,9 +407,9 @@ bool settings_file_move_from_config_file(void)
     if (!values) return false;
 
     // NOTE: The settings file is first. If the change to the config file fails, the two files have the same values.
-    bool success = settings_file_write_values(values) && config_file_remove_commands([text UTF8String], new_text);
+    bool success = settings_file_set(values) && config_file_remove_commands([text UTF8String], new_text);
     free(new_text);
 
-    if (success) settings_post_object(SETTINGS_ACTION_MOVED, @(settings_file_mask(values)));
+    if (success) settings_post_object(SETTINGS_ACTION_MOVED, values);
     return success;
 }

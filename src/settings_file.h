@@ -23,7 +23,7 @@ NSDictionary *settings_file_begin(void);
 bool settings_file_exists(void);
 NSString *settings_file_display_path(void);
 NSString *settings_file_error(void);
-bool settings_file_set(enum setting setting, NSString *value);
+bool settings_file_set(NSDictionary *values);
 void settings_file_open(void);
 
 //
