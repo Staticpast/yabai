@@ -184,7 +184,7 @@ Global Settings
 
 *space_overview_modifier* ['off|ctrl|alt|cmd|ctrl-alt|ctrl-cmd|alt-cmd|ctrl-alt-cmd']::
     Hold these keys to show the space grid of the active display. Off by default. +
-    Each space shows its windows with the icons of the apps. Use the arrow keys or click a space to focus it. Drag a window to another space to move it there. Release the keys to close the grid. +
+    Each space shows its windows with the icons of the apps. Use the arrow keys or click a space to focus it. The keys 1 to 9 focus the space with that number, and 0 focuses space 10. Drag a window to another space to move it there. Release the keys to close the grid. +
     The grid does not open if you press another key or a mouse button first.
 
 *menu_bar_icon* ['<BOOL_SEL>']::

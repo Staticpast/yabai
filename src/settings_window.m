@@ -432,7 +432,7 @@ static Settings *g_settings;
 
     NSArray *keys = @[@[@"Off", @"off"], @[@"⌃ Control", @"ctrl"], @[@"⌥ Option", @"alt"], @[@"⌘ Command", @"cmd"], @[@"⌃⌥", @"ctrl-alt"], @[@"⌃⌘", @"ctrl-cmd"], @[@"⌥⌘", @"alt-cmd"], @[@"⌃⌥⌘", @"ctrl-alt-cmd"]];
     NSView *grid = [self section:@"Space Grid" rows:@[
-        [self row:@"Hold to show all spaces" detail:@"Then use the arrow keys, click a space or drag a window" view:[self popup:SETTING_OVERVIEW choices:keys] setting:SETTING_OVERVIEW],
+        [self row:@"Hold to show all spaces" detail:@"Then use the arrow or number keys, click a space or drag a window" view:[self popup:SETTING_OVERVIEW choices:keys] setting:SETTING_OVERVIEW],
         [self row:@"Spaces in one row" detail:nil view:[self slider:SETTING_GRID_COLUMNS min:1 max:SPACE_GRID_COLUMNS_MAX] setting:SETTING_GRID_COLUMNS]
     ]];
 

@@ -403,18 +403,29 @@ static NSPanel *g_overview_panel;
 static OverviewView *g_overview_view;
 static NSTimer *g_overview_timer;
 static id g_overview_monitor[2];
-static EventHotKeyRef g_overview_hot_key[4];
 
 static const struct { uint16_t key; const char *arguments[4]; } overview_keys[] =
 {
     { kVK_LeftArrow,  { "space", "--focus", "west" } },
     { kVK_RightArrow, { "space", "--focus", "east" } },
     { kVK_UpArrow,    { "space", "--focus", "north" } },
-    { kVK_DownArrow,  { "space", "--focus", "south" } }
+    { kVK_DownArrow,  { "space", "--focus", "south" } },
+    { kVK_ANSI_1,     { "space", "--focus", "1" } },
+    { kVK_ANSI_2,     { "space", "--focus", "2" } },
+    { kVK_ANSI_3,     { "space", "--focus", "3" } },
+    { kVK_ANSI_4,     { "space", "--focus", "4" } },
+    { kVK_ANSI_5,     { "space", "--focus", "5" } },
+    { kVK_ANSI_6,     { "space", "--focus", "6" } },
+    { kVK_ANSI_7,     { "space", "--focus", "7" } },
+    { kVK_ANSI_8,     { "space", "--focus", "8" } },
+    { kVK_ANSI_9,     { "space", "--focus", "9" } },
+    { kVK_ANSI_0,     { "space", "--focus", "10" } }
 };
 
+static EventHotKeyRef g_overview_hot_key[array_count(overview_keys)];
+
 //
-// NOTE: A shortcut can have the same keys. While the overview is open, the arrow keys select a space.
+// NOTE: A shortcut can have the same keys. While the overview is open, the arrow keys and the number keys select a space.
 //
 
 bool overview_key_pressed(uint16_t key, uint32_t modifiers)
