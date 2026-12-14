@@ -676,10 +676,8 @@ static struct menu_bar_window menu_bar_focused_window(void)
 
     struct window *window = window_manager_find_window(&g_window_manager, g_window_manager.focused_window_id);
 
-    // NOTE: yabai does not know the focused window until the first focus event after some changes of the front app.
-    if (!window) window = window_manager_focused_window(&g_window_manager);
-
-    // NOTE: The front app can have no window that yabai knows, for example the settings window. Use the window before it.
+    // NOTE: The front app can have no window that yabai knows, for example the settings window. Use the window
+    // before it. Do not ask the front app, because this runs after many events and a busy app answers late.
     static uint32_t last_wid;
     if (!window) {
         window = window_manager_find_window(&g_window_manager, last_wid);

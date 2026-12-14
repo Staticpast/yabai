@@ -1,6 +1,9 @@
 #define SETTINGS_SAVED_KEY @"Settings"
 #define SETTINGS_SHOWN_KEY @"SettingsShown"
 
+// NOTE: A mask has one bit for each setting.
+_Static_assert(SETTING_COUNT <= 32, "the settings do not fit in a mask");
+
 static const char *settings_command[SETTING_COUNT] =
 {
     [SETTING_LAYOUT]              = "layout",
@@ -312,6 +315,7 @@ static const struct { const char *title; const char *symbol; } settings_pane[] =
     id owner;
 }
 - (void)showShortcut;
+- (void)setRecording:(bool)recording;
 @end
 
 @implementation ShortcutButton
@@ -1127,6 +1131,17 @@ static Settings *g_settings;
     [window makeFirstResponder:nil];
 }
 
+//
+// NOTE: The shortcuts are off while the user records one. Stop the recording when the user leaves the
+// window or closes it, or the shortcuts stay off.
+//
+
+- (void)windowDidResignKey:(NSNotification *)notification
+{
+    (void) notification;
+    for (int i = 0; i < array_count(shortcut_commands); ++i) [shortcut_button[i] setRecording:false];
+}
+
 - (void)windowDidBecomeKey:(NSNotification *)notification
 {
     (void) notification;
@@ -1144,21 +1159,22 @@ static Settings *g_settings;
 
     if (window) [self loadSpacePopup];
 
-    // NOTE: One space can have its own values.
+    [values release];
+    values = [new_values retain];
+
+    // NOTE: One space can have its own values. The window shows them, but a new config file has the values for all spaces.
+    NSDictionary *shown_values = values;
     for (NSDictionary *space in selected_space ? spaces : nil) {
         if (![space[@"uuid"] isEqual:selected_space]) continue;
 
-        NSMutableDictionary *space_values = [[new_values mutableCopy] autorelease];
+        NSMutableDictionary *space_values = [[values mutableCopy] autorelease];
         [space_values addEntriesFromDictionary:space[@"values"]];
-        new_values = space_values;
+        shown_values = space_values;
 
         for (int i = 0; i < SETTING_COUNT; ++i) {
             if (settings_is_for_space(i)) locked = (locked & ~(1u << i)) | (locked_for_spaces & (1u << i));
         }
     }
-
-    [values release];
-    values = [new_values retain];
 
     if (!window) return;
 
@@ -1172,7 +1188,7 @@ static Settings *g_settings;
     locked &= ~in_config_file;
 
     for (int i = 0; i < SETTING_COUNT; ++i) {
-        NSString *value = values[@(i)];
+        NSString *value = shown_values[@(i)];
         bool is_locked = locked & (1u << i);
 
         if (i == SETTING_EXTERNAL_BAR) {
@@ -1197,11 +1213,11 @@ static Settings *g_settings;
     uint32_t edges_mask = (1u << SETTING_TOP_PADDING) | (1u << SETTING_BOTTOM_PADDING) | (1u << SETTING_LEFT_PADDING) | (1u << SETTING_RIGHT_PADDING);
     bool is_same_edge = true;
     for (int i = SETTING_BOTTOM_PADDING; i <= SETTING_RIGHT_PADDING; ++i) {
-        if (![values[@(i)] isEqualToString:values[@(SETTING_TOP_PADDING)]]) is_same_edge = false;
+        if (![shown_values[@(i)] isEqualToString:shown_values[@(SETTING_TOP_PADDING)]]) is_same_edge = false;
     }
 
-    [control[SETTING_ALL_EDGES] setIntValue:[values[@(SETTING_TOP_PADDING)] intValue]];
-    [number[SETTING_ALL_EDGES] setStringValue:is_same_edge ? values[@(SETTING_TOP_PADDING)] : @"Mixed"];
+    [control[SETTING_ALL_EDGES] setIntValue:[shown_values[@(SETTING_TOP_PADDING)] intValue]];
+    [number[SETTING_ALL_EDGES] setStringValue:is_same_edge ? shown_values[@(SETTING_TOP_PADDING)] : @"Mixed"];
     [control[SETTING_ALL_EDGES] setEnabled:!(locked & edges_mask)];
     [lock[SETTING_ALL_EDGES] setHidden:!(locked & edges_mask)];
 
@@ -1209,7 +1225,7 @@ static Settings *g_settings;
     [[lock[SETTING_LAYOUT] superview] setHidden:!(locked & (1u << SETTING_LAYOUT))];
 
     for (int i = 0; i < 3; ++i) {
-        [tile[i] setState:[tile[i]->layout isEqualToString:values[@(SETTING_LAYOUT)]] ? NSControlStateValueOn : NSControlStateValueOff];
+        [tile[i] setState:[tile[i]->layout isEqualToString:shown_values[@(SETTING_LAYOUT)]] ? NSControlStateValueOn : NSControlStateValueOff];
         [tile[i] setEnabled:!(locked & (1u << SETTING_LAYOUT))];
     }
     [self updateTiles];

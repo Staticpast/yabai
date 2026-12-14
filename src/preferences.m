@@ -21,7 +21,7 @@ static bool preferences_app_pattern(const char *app, char *buffer, int size)
 
 static bool preferences_app_label(const char *app, char *buffer, int size)
 {
-    int length = snprintf(buffer, size, "menu-bar:%s", app);
+    int length = snprintf(buffer, size, "app:%s", app);
     return length > 0 && length < size;
 }
 
