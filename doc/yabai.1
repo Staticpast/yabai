@@ -148,9 +148,9 @@ Get or set the value of <space setting>.
 .sp
 yabai applies the file \fI$XDG_CONFIG_HOME/yabai/config.toml\fP or \fI$HOME/.config/yabai/config.toml\fP at the start, before the config file runs.
 .br
-A key is the name of a setting for all spaces. A value is text in quotes or a number. Use \fItrue\fP and \fIfalse\fP for a \fI<BOOL_SEL>\fP.
+A value is text in quotes or a number. Use \fItrue\fP and \fIfalse\fP for a \fI<BOOL_SEL>\fP.
 .br
-yabai applies a change to the file at once. The settings window writes its changes to the file.
+yabai applies a change to the file at once. The settings window and the menu write their changes to the file.
 .sp
 .if n .RS 4
 .nf
@@ -161,6 +161,86 @@ centered_layout = true
 .fam
 .fi
 .if n .RE
+.sp
+.if n .RS 4
+.nf
+.fam C
+[space.2]
+layout = "float"
+.fam
+.fi
+.if n .RE
+.sp
+.if n .RS 4
+.nf
+.fam C
+[[app]]
+name = "Calculator"
+tile = false
+space = 2
+.fam
+.fi
+.if n .RE
+.sp
+.if n .RS 4
+.nf
+.fam C
+[[rule]]
+app = "^(Bitwarden|NordVPN)$"
+manage = false
+.fam
+.fi
+.if n .RE
+.sp
+.if n .RS 4
+.nf
+.fam C
+[shortcuts]
+focus_left = "ctrl\-alt\-left"
+.fam
+.fi
+.if n .RE
+.sp
+\fBA key before the first table\fP
+.RS 4
+The name of a setting for all spaces. If the key goes out of the file, the setting keeps its value until the next start.
+.RE
+.sp
+\fB[space.<mission\-control index>]\fP
+.RS 4
+The settings of one space: \fIlayout\fP, \fIwindow_gap\fP, \fItop_padding\fP, \fIbottom_padding\fP, \fIleft_padding\fP, \fIright_padding\fP and \fIcentered_layout\fP.
+.br
+The settings stay with the index if the order of the spaces changes. If a key goes out of the file, the space uses the setting for all spaces again.
+.br
+A setting that the config file gives to the space wins.
+.RE
+.sp
+\fB\fP
+.RS 4
+An app of the settings window. \fIname\fP is the full name of the app.
+.br
+\fItile = false\fP keeps the windows of the app out of the layout. \fIspace\fP is the mission\-control index of the space for the new windows of the app.
+.RE
+.sp
+\fB\fP
+.RS 4
+A rule. Each key is a key of \fBrule \-\-add\fP, and \fIlabel\fP is optional. For an exclusion, write the key in quotes: \fI"app!" = "^Finder$"\fP.
+.br
+A label cannot start with \fIapp:\fP or \fIfile:\fP, and it cannot be the label of another rule.
+.br
+yabai applies a new rule also to the windows that are open. The effect of a rule that goes out of the file stays on the windows that are open.
+.br
+The rules of the config file win over these rules, and these rules win over the apps.
+.RE
+.sp
+\fB[shortcuts]\fP
+.RS 4
+The keyboard shortcuts. A key is one of \fIfocus_left\fP, \fIfocus_right\fP, \fIfocus_up\fP, \fIfocus_down\fP, \fIfocus_stack\fP, \fIswap_left\fP, \fIswap_right\fP, \fIswap_up\fP, \fIswap_down\fP, \fIspace_previous\fP, \fIspace_next\fP, \fIspace_left\fP, \fIspace_right\fP, \fIspace_up\fP, \fIspace_down\fP, \fItoggle_float\fP, \fItoggle_zoom\fP, \fIbalance\fP, \fIrotate\fP, \fItoggle_centered\fP, \fIwider\fP and \fInarrower\fP.
+.br
+A value has the modifiers \fIctrl\fP, \fIalt\fP, \fIshift\fP and \fIcmd\fP, and then the key, with a \fI\-\fP between them. The key is a letter, a digit, \fIf1\fP to \fIf20\fP, or one of \fIleft\fP, \fIright\fP, \fIup\fP, \fIdown\fP, \fIreturn\fP, \fItab\fP, \fIspace\fP, \fIdelete\fP, \fIforward_delete\fP, \fIescape\fP, \fIhome\fP, \fIend\fP, \fIpage_up\fP, \fIpage_down\fP, \fIminus\fP, \fIequal\fP, \fIleft_bracket\fP, \fIright_bracket\fP, \fIsemicolon\fP, \fIquote\fP, \fIcomma\fP, \fIperiod\fP, \fIslash\fP, \fIbackslash\fP and \fIgrave\fP.
+.br
+The name of a key is for its place on a US keyboard. Another key is its code, for example \fI0x0a\fP.
+.RE
 .SS "Global Settings"
 .sp
 \fBdebug_output\fP [\fI<BOOL_SEL>\fP]

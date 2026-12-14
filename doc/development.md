@@ -25,14 +25,15 @@ The other files in `src` come from upstream. Keep the changes to them small, so 
 | `menu_bar.m` | The menu bar item, its menu and the warning icon |
 | `settings_window.m` | The settings window. It shows values and sends changes |
 | `settings.m` | The options of the window, and who controls each one |
-| `space_settings.m` | The settings of one space |
-| `app_rules.m` | The rules for apps from the window and the menu |
-| `space_list.m` | The spaces and their stable identifiers |
+| `space_settings.m` | The settings of one space from the settings file |
+| `app_rules.m` | The rules for apps from the window, the menu and the settings file |
+| `file_rules.m` | The rules of the settings file |
+| `space_list.m` | The spaces, their numbers and their stable identifiers |
 | `config_file.m` | Finds and changes an option in the config file, and removes the commands that move to the settings file |
 | `settings_file.m` | Reads, writes and watches the settings file `config.toml` |
-| `toml.h` | Reads a part of TOML and changes one value in the text |
+| `toml.h` | Reads a part of TOML and changes a value or a table in the text |
 | `command.c` | Runs a `yabai -m` command from inside yabai |
-| `saved.h` | The format of the saved spaces, apps and shortcuts |
+| `saved.h` | The preferences of older versions, which the settings file takes |
 | `shortcuts.m`, `shortcut_button.m` | The keyboard shortcuts |
 | `overview.m` | The space overview, and its keys and drags |
 | `space_gesture.c` | The swipes that switch to another space |

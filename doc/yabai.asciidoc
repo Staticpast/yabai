@@ -121,12 +121,50 @@ Settings File
 ^^^^^^^^^^^^^
 
 yabai applies the file '$XDG_CONFIG_HOME/yabai/config.toml' or '$HOME/.config/yabai/config.toml' at the start, before the config file runs. +
-A key is the name of a setting for all spaces. A value is text in quotes or a number. Use 'true' and 'false' for a '<BOOL_SEL>'. +
-yabai applies a change to the file at once. The settings window writes its changes to the file.
+A value is text in quotes or a number. Use 'true' and 'false' for a '<BOOL_SEL>'. +
+yabai applies a change to the file at once. The settings window and the menu write their changes to the file.
 
     layout = "bsp"
     window_gap = 10
     centered_layout = true
+
+    [space.2]
+    layout = "float"
+
+    [[app]]
+    name = "Calculator"
+    tile = false
+    space = 2
+
+    [[rule]]
+    app = "^(Bitwarden|NordVPN)$"
+    manage = false
+
+    [shortcuts]
+    focus_left = "ctrl-alt-left"
+
+*A key before the first table*::
+    The name of a setting for all spaces. If the key goes out of the file, the setting keeps its value until the next start.
+
+*[space.<mission-control index>]*::
+    The settings of one space: 'layout', 'window_gap', 'top_padding', 'bottom_padding', 'left_padding', 'right_padding' and 'centered_layout'. +
+    The settings stay with the index if the order of the spaces changes. If a key goes out of the file, the space uses the setting for all spaces again. +
+    A setting that the config file gives to the space wins.
+
+*[[app]]*::
+    An app of the settings window. 'name' is the full name of the app. +
+    'tile = false' keeps the windows of the app out of the layout. 'space' is the mission-control index of the space for the new windows of the app.
+
+*[[rule]]*::
+    A rule. Each key is a key of *rule --add*, and 'label' is optional. For an exclusion, write the key in quotes: '"app!" = "^Finder$"'. +
+    A label cannot start with 'app:' or 'file:', and it cannot be the label of another rule. +
+    yabai applies a new rule also to the windows that are open. The effect of a rule that goes out of the file stays on the windows that are open. +
+    The rules of the config file win over these rules, and these rules win over the apps.
+
+*[shortcuts]*::
+    The keyboard shortcuts. A key is one of 'focus_left', 'focus_right', 'focus_up', 'focus_down', 'focus_stack', 'swap_left', 'swap_right', 'swap_up', 'swap_down', 'space_previous', 'space_next', 'space_left', 'space_right', 'space_up', 'space_down', 'toggle_float', 'toggle_zoom', 'balance', 'rotate', 'toggle_centered', 'wider' and 'narrower'. +
+    A value has the modifiers 'ctrl', 'alt', 'shift' and 'cmd', and then the key, with a '-' between them. The key is a letter, a digit, 'f1' to 'f20', or one of 'left', 'right', 'up', 'down', 'return', 'tab', 'space', 'delete', 'forward_delete', 'escape', 'home', 'end', 'page_up', 'page_down', 'minus', 'equal', 'left_bracket', 'right_bracket', 'semicolon', 'quote', 'comma', 'period', 'slash', 'backslash' and 'grave'. +
+    The name of a key is for its place on a US keyboard. Another key is its code, for example '0x0a'.
 
 Global Settings
 ^^^^^^^^^^^^^^^

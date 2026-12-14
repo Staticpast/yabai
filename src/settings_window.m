@@ -640,19 +640,19 @@ static Settings *g_settings;
 
         NSPopUpButton *space_choice = [self appPopup:name action:@selector(appSpaceChanged:) label:@"Space for %@"];
         [space_choice addItemWithTitle:@"Any space"];
-        NSString *space_uuid = entry[APP_RULE_SPACE];
+        NSNumber *space_number = entry[APP_RULE_SPACE];
         bool found = false;
         for (NSDictionary *space in spaces) {
             [space_choice addItemWithTitle:[self titleForSpace:space]];
-            [[space_choice lastItem] setRepresentedObject:space[@"uuid"]];
-            if ([space[@"uuid"] isEqual:space_uuid]) {
+            [[space_choice lastItem] setRepresentedObject:space[@"index"]];
+            if ([space[@"index"] isEqual:space_number]) {
                 [space_choice selectItem:[space_choice lastItem]];
                 found = true;
             }
         }
-        if (space_uuid && !found) {
-            [space_choice addItemWithTitle:@"Space not connected"];
-            [[space_choice lastItem] setRepresentedObject:space_uuid];
+        if (space_number && !found) {
+            [space_choice addItemWithTitle:[NSString stringWithFormat:@"Space %@, not connected", space_number]];
+            [[space_choice lastItem] setRepresentedObject:space_number];
             [space_choice selectItem:[space_choice lastItem]];
         }
 
@@ -759,10 +759,13 @@ static Settings *g_settings;
     [self showShortcuts];
 }
 
+- (bool)hasOwnSettings:(NSDictionary *)space
+{
+    return space && settings_file_space_has_values([space[@"index"] intValue]);
+}
+
 - (void)loadSpacePopup
 {
-    NSDictionary *own = saved_dictionary(SAVED_SPACES);
-
     [space_popup removeAllItems];
     [space_popup addItemWithTitle:@"All spaces"];
     [[space_popup menu] addItem:[NSMenuItem separatorItem]];
@@ -770,7 +773,7 @@ static Settings *g_settings;
     NSMenuItem *selected = nil;
     for (NSDictionary *space in spaces) {
         NSString *title = [self titleForSpace:space];
-        if (own[space[@"uuid"]]) title = [title stringByAppendingString:@" (own settings)"];
+        if ([self hasOwnSettings:space]) title = [title stringByAppendingString:@" (own settings)"];
 
         NSMenuItem *menu_item = [[[NSMenuItem alloc] initWithTitle:title action:NULL keyEquivalent:@""] autorelease];
         [menu_item setRepresentedObject:space[@"uuid"]];
@@ -786,7 +789,7 @@ static Settings *g_settings;
         [space_popup selectItemAtIndex:0];
     }
 
-    [space_reset setHidden:!selected_space || !own[selected_space]];
+    [space_reset setHidden:![self hasOwnSettings:space_list_find(spaces, selected_space)]];
 }
 
 - (void)spaceSelected:(NSPopUpButton *)sender
@@ -799,7 +802,15 @@ static Settings *g_settings;
 - (void)resetSpace:(id)sender
 {
     (void) sender;
-    if (selected_space) settings_post_object(SETTINGS_ACTION_RESET_SPACE, selected_space);
+    NSDictionary *space = space_list_find(spaces, selected_space);
+    if (!space) return;
+
+    if (!settings_file_reset_space([space[@"index"] intValue])) {
+        event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
+        return;
+    }
+
+    settings_post_object(SETTINGS_ACTION_RESET_SPACE, @{ @"space": selected_space, @"index": space[@"index"] });
 }
 
 - (void)show
@@ -975,7 +986,7 @@ static Settings *g_settings;
 }
 
 //
-// NOTE: A value goes into the config file, the settings file or the saved spaces, and then to the event loop thread.
+// NOTE: A value goes into the config file or the settings file, and then to the event loop thread.
 //
 
 - (void)save:(NSString *)value for:(enum setting)setting
@@ -989,7 +1000,12 @@ static Settings *g_settings;
     }
 
     if (space) {
-        settings_post_object(SETTINGS_ACTION_SET_SPACE, @{ @"space": selected_space, @"setting": @(setting), @"value": value, @"save": @(!is_in_file) });
+        if (!is_in_file && !settings_file_set_space([space[@"index"] intValue], setting, value)) {
+            event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
+            return;
+        }
+
+        settings_post_object(SETTINGS_ACTION_SET_SPACE, @{ @"space": selected_space, @"index": space[@"index"], @"setting": @(setting), @"value": value, @"save": @(!is_in_file) });
     } else {
         if (!is_in_file && !settings_file_set(setting, value)) {
             event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);

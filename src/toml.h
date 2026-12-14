@@ -211,6 +211,31 @@ static struct toml_item *toml_find(const char *text, struct toml_document *docum
 }
 
 //
+// NOTE: Writes the name of a table without blanks and quotes. The header can be [ space."2" ], for example.
+//
+
+static bool toml_table_name(const char *text, struct toml_table *table, char *buffer, int size)
+{
+    int used = 0;
+
+    for (int i = 0; i < table->name_length; ++i) {
+        char c = text[table->name_offset + i];
+        if (c == ' ' || c == '\t' || c == '"' || c == '\'') continue;
+        if (used + 1 >= size) return false;
+        buffer[used++] = c;
+    }
+
+    buffer[used] = '\0';
+    return true;
+}
+
+static bool toml_table_name_equals(const char *text, struct toml_table *table, const char *name)
+{
+    char buffer[128];
+    return toml_table_name(text, table, buffer, sizeof(buffer)) && string_equals(buffer, name);
+}
+
+//
 // NOTE: Returns false and sets the error if the text is not correct. Call toml_free in both cases.
 //
 
@@ -247,6 +272,14 @@ static bool toml_parse(const char *text, struct toml_document *document)
 
             entry.name_offset = name - text;
             entry.name_length = name_end - name;
+
+            // NOTE: A change to the text goes to one table, so a table that is not in an array has one place.
+            char table_name[128];
+            if (!toml_table_name(text, &entry, table_name, sizeof(table_name))) return toml_fail(document, line, "the table name is too long");
+            for (int i = 0; !entry.is_array && i < buf_len(document->tables); ++i) {
+                if (!document->tables[i].is_array && toml_table_name_equals(text, &document->tables[i], table_name)) return toml_fail(document, line, "the table is in the file two times");
+            }
+
             buf_push(document->tables, entry);
             table = buf_len(document->tables) - 1;
         } else if (*c && *c != '\n' && *c != '\r' && *c != '#') {
@@ -381,60 +414,137 @@ static bool toml_quote(const char *string, char *buffer, int size)
 }
 
 //
-// NOTE: Returns a new text where the key of the root table has the value. The value is TOML, for example
-// 10 or "bsp". A new key goes after the last key of the root table, because a key after the header of a
-// table is in that table. Returns NULL if the text is not correct. Free the result.
+// NOTE: Functions that change the text. Each one returns a new text and keeps all other text. Free the
+// result. The document is the result of toml_parse for the text.
 //
 
-static char *toml_text_with_value(const char *text, const char *key, const char *value)
+#define TOML_NONE (-2)
+
+static int toml_line_start(const char *text, int offset)
 {
-    struct toml_document document;
+    while (offset > 0 && text[offset - 1] != '\n') --offset;
+    return offset;
+}
+
+static int toml_line_end(const char *text, int offset)
+{
+    offset += strcspn(text + offset, "\n");
+    return text[offset] == '\n' ? offset + 1 : offset;
+}
+
+//
+// NOTE: The comment lines directly before a line are a part of it, for example the comment of a table.
+//
+
+static int toml_comment_start(const char *text, int offset)
+{
+    while (offset > 0) {
+        int previous = toml_line_start(text, offset - 1);
+        if (*toml_skip_blanks(text + previous) != '#') break;
+        offset = previous;
+    }
+    return offset;
+}
+
+static char *toml_replace(const char *text, int offset, int length, const char *replacement)
+{
     char *result = NULL;
-    int length = strlen(text);
+    if (asprintf(&result, "%.*s%s%s", offset, text, replacement, text + offset + length) < 0) return NULL;
+    return result;
+}
+
+//
+// NOTE: Returns the first table with this name from an index, or TOML_NONE.
+//
+
+static int toml_find_table(const char *text, struct toml_document *document, const char *name, bool is_array, int from)
+{
+    for (int i = from; i < buf_len(document->tables); ++i) {
+        if (document->tables[i].is_array == is_array && toml_table_name_equals(text, &document->tables[i], name)) return i;
+    }
+    return TOML_NONE;
+}
+
+//
+// NOTE: The value is TOML, for example 10 or "bsp". A new key goes after the last key of its table. In the
+// root table that is before the first header, because a key after a header is in that table.
+//
+
+static char *toml_set(const char *text, struct toml_document *document, int table, const char *key, const char *value)
+{
+    char *result = NULL;
+    char *line = NULL;
 
     for (const char *c = key; *c; ++c) {
         if (!toml_is_bare_key_char(*c)) return NULL;
     }
 
-    if (!toml_parse(text, &document)) {
-        toml_free(&document);
-        return NULL;
-    }
-
-    struct toml_item *item = toml_find(text, &document, TOML_ROOT, key);
-    if (item) {
-        if (asprintf(&result, "%.*s%s%s", item->value_offset, text, value, text + item->value_offset + item->value_length) < 0) result = NULL;
-        toml_free(&document);
-        return result;
-    }
-
-    int offset = length;
-    const char *after = "";
+    struct toml_item *item = toml_find(text, document, table, key);
+    if (item) return toml_replace(text, item->value_offset, item->value_length, value);
 
     struct toml_item *last = NULL;
-    for (int i = 0; i < buf_len(document.items); ++i) {
-        if (document.items[i].table == TOML_ROOT) last = &document.items[i];
+    for (int i = 0; i < buf_len(document->items); ++i) {
+        if (document->items[i].table == table) last = &document->items[i];
     }
 
+    int offset = strlen(text);
+    const char *after = "";
+
     if (last) {
-        offset = last->value_offset + last->value_length;
-        offset += strcspn(text + offset, "\n");
-        if (text[offset] == '\n') ++offset;
-    } else if (buf_len(document.tables)) {
-        // NOTE: The comment lines directly before the header are a part of the table.
-        offset = document.tables[0].offset;
-        while (offset > 0) {
-            int previous = offset - 1;
-            while (previous > 0 && text[previous - 1] != '\n') --previous;
-            if (*toml_skip_blanks(text + previous) != '#') break;
-            offset = previous;
-        }
+        offset = toml_line_end(text, last->value_offset + last->value_length);
+    } else if (table != TOML_ROOT) {
+        offset = toml_line_end(text, document->tables[table].offset);
+    } else if (buf_len(document->tables)) {
+        offset = toml_comment_start(text, document->tables[0].offset);
         after = "\n";
     }
 
     const char *before = (offset > 0 && text[offset - 1] != '\n') ? "\n" : "";
-    if (asprintf(&result, "%.*s%s%s = %s\n%s%s", offset, text, before, key, value, after, text + offset) < 0) result = NULL;
-    toml_free(&document);
+    if (asprintf(&line, "%s%s = %s\n%s", before, key, value, after) < 0) return NULL;
+    result = toml_replace(text, offset, 0, line);
+    free(line);
+    return result;
+}
+
+static char *toml_remove_key(const char *text, struct toml_document *document, int table, const char *key)
+{
+    struct toml_item *item = toml_find(text, document, table, key);
+    if (!item) return strdup(text);
+
+    int start = toml_line_start(text, item->key_offset);
+    int end = toml_line_end(text, item->value_offset + item->value_length);
+    return toml_replace(text, start, end - start, "");
+}
+
+//
+// NOTE: Removes the header, the keys and the comment of a table. The comment of the next table stays.
+//
+
+static char *toml_remove_table(const char *text, struct toml_document *document, int table)
+{
+    int length = strlen(text);
+    int start = toml_comment_start(text, toml_line_start(text, document->tables[table].offset));
+    int end = table + 1 < buf_len(document->tables) ? toml_comment_start(text, document->tables[table + 1].offset) : length;
+
+    // NOTE: Do not keep empty lines at the end of the text.
+    while (end == length && start > 1 && text[start - 1] == '\n' && text[start - 2] == '\n') --start;
+    return toml_replace(text, start, end - start, "");
+}
+
+//
+// NOTE: Adds the header of a table at the end of the text, after an empty line.
+//
+
+static char *toml_append_table(const char *text, const char *name, bool is_array)
+{
+    char *result = NULL;
+    int length = strlen(text);
+
+    const char *before = "\n\n";
+    if (length == 0 || (length > 1 && text[length - 1] == '\n' && text[length - 2] == '\n')) before = "";
+    else if (text[length - 1] == '\n')                                                      before = "\n";
+
+    if (asprintf(&result, "%s%s%s%s%s\n", text, before, is_array ? "[[" : "[", name, is_array ? "]]" : "]") < 0) return NULL;
     return result;
 }
 

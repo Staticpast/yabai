@@ -2,16 +2,16 @@
 #define SAVED_H
 
 //
-// NOTE: yabai keeps these choices of the user in its own preferences. Each key has a dictionary:
+// NOTE: Older versions kept the choices of the user in the preferences of yabai. Now they are in the settings
+// file. The settings file takes them at the start and removes them here. Each key has a dictionary:
 //
+//          Settings:  { <config command>: <value> }
 //          Spaces:    { <identifier of the space>: { <config command>: <value> } }
 //          Apps:      { <name of the app>: { never_tile: <bool>, space: <identifier of the space> } }
 //          Shortcuts: { <name of the command>: { key: <code>, modifiers: <flags> } }
 //
-// The settings for all spaces are in the settings file. Older versions kept them in the preferences. The
-// settings file takes them at the first start:
-//
-//          Settings:  { <config command>: <value> }
+// The settings file has the number of a space, and not its identifier. The settings and the apps of a space
+// that is not connected stay here until a start with that space.
 //
 
 #define SAVED_SETTINGS  @"Settings"
@@ -23,17 +23,6 @@ static inline NSDictionary *saved_dictionary(NSString *key)
 {
     NSDictionary *result = [[NSUserDefaults standardUserDefaults] dictionaryForKey:key];
     return result ? result : @{};
-}
-
-//
-// NOTE: Removes the entry if the value is nil.
-//
-
-static inline void saved_set(NSString *key, NSString *name, id value)
-{
-    NSMutableDictionary *entries = [[saved_dictionary(key) mutableCopy] autorelease];
-    entries[name] = value;
-    [[NSUserDefaults standardUserDefaults] setObject:entries forKey:key];
 }
 
 #endif

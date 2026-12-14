@@ -82,6 +82,9 @@ typedef TEST_SIG(function);
     TEST_ENTRY(toml_changes_a_value_and_keeps_the_other_text) \
     TEST_ENTRY(toml_adds_a_new_key_to_the_root_table) \
     TEST_ENTRY(toml_writes_a_string_that_it_can_read) \
+    TEST_ENTRY(toml_finds_a_table_by_its_name) \
+    TEST_ENTRY(toml_changes_the_keys_of_a_table) \
+    TEST_ENTRY(toml_adds_and_removes_a_table) \
     TEST_ENTRY(settings_file_writes_each_setting_with_its_type) \
     TEST_ENTRY(settings_file_reads_the_values_for_the_config_commands) \
     TEST_ENTRY(settings_file_reads_the_values_that_it_writes) \
@@ -89,6 +92,12 @@ typedef TEST_SIG(function);
     TEST_ENTRY(settings_file_applies_only_the_values_that_changed) \
     TEST_ENTRY(settings_file_takes_the_plain_commands_of_the_config_file) \
     TEST_ENTRY(settings_file_example_has_each_setting) \
+    TEST_ENTRY(settings_file_reads_the_spaces_the_apps_the_rules_and_the_shortcuts) \
+    TEST_ENTRY(settings_file_changes_the_settings_of_one_space) \
+    TEST_ENTRY(settings_file_changes_an_app) \
+    TEST_ENTRY(settings_file_changes_the_shortcuts) \
+    TEST_ENTRY(settings_file_takes_the_spaces_the_apps_and_the_shortcuts_of_an_older_version) \
+    TEST_ENTRY(settings_file_finds_the_parts_that_changed) \
     TEST_ENTRY(settings_window_turns_the_shortcuts_on_when_the_user_leaves) \
     TEST_ENTRY(settings_converts_numbers_and_values) \
     TEST_ENTRY(settings_applies_the_values_of_the_settings_file) \
@@ -103,6 +112,7 @@ typedef TEST_SIG(function);
     TEST_ENTRY(shortcuts_have_one_command) \
     TEST_ENTRY(shortcuts_need_a_modifier) \
     TEST_ENTRY(shortcuts_suggestions_are_valid_and_different) \
+    TEST_ENTRY(shortcuts_have_a_text_for_the_settings_file) \
     TEST_ENTRY(overview_opens_only_for_the_selected_keys) \
     TEST_ENTRY(space_gesture_waits_only_for_a_limited_time) \
     TEST_ENTRY(message_grid_columns_have_limits) \
@@ -137,6 +147,8 @@ typedef TEST_SIG(function);
     TEST_ENTRY(rule_effects_of_a_later_rule_win) \
     TEST_ENTRY(rules_keep_their_order_when_one_is_removed) \
     TEST_ENTRY(app_rules_stay_before_the_rules_of_the_config_file) \
+    TEST_ENTRY(file_rules_stay_between_the_rules_for_apps_and_the_rules_of_the_config_file) \
+    TEST_ENTRY(space_settings_gives_a_space_the_settings_of_its_number) \
     TEST_ENTRY(drop_action_depends_on_the_part_of_the_window)
 
 static struct {

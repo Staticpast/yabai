@@ -108,21 +108,40 @@ Use the settings window, the settings file, or both. The settings file is `~/.co
 layout = "bsp"
 window_gap = 10
 centered_layout = true
+
+[space.2]
+layout = "float"
+
+[[app]]
+name = "Calculator"
+tile = false
+space = 2
+
+[[rule]]
+app = "^(Bitwarden|NordVPN)$"
+manage = false
+
+[shortcuts]
+focus_left = "ctrl-alt-left"
 ```
 
-- A key is the name of a [config command](doc/yabai.asciidoc#config). The file has the settings for all spaces.
+- A key before the first table is the name of a [config command](doc/yabai.asciidoc#config). It is a setting for all spaces.
 - A value is text in quotes or a number. Use `true` and `false` for `on` and `off`.
-- The settings window writes its changes to the file. It keeps your comments and the order of the keys.
-- Yabai applies a change to the file at once. If you remove a key, the setting keeps its value until the next start.
+- `[space.2]` has the settings of one space. The number is the place of the space in Mission Control.
+- `[[app]]` is an app of the Apps tab. `name` is the full name of the app. `tile = false` keeps the app out of the layout. `space` is the space for its new windows.
+- `[[rule]]` is a [rule](doc/yabai.asciidoc#rule). Each key is a key of the rule command. For `app!=`, write the key in quotes: `"app!" = "^Finder$"`.
+- `[shortcuts]` has the keyboard shortcuts. A key is the name of a command, for example `focus_left`, `swap_right`, `space_next`, `toggle_float` or `wider`. A value has the modifiers `ctrl`, `alt`, `shift` and `cmd`, and then the key.
+- The settings window and the menu write their changes to the file. They keep your comments and the order of the keys.
+- Yabai applies a change to the file at once. If you remove a setting for all spaces, the setting keeps its value until the next start.
 - Yabai reads only this part of TOML. For other syntax, for example an array, it shows the line of the error and applies nothing from the file.
 
-For rules, signals and conditions, add a config file. It is a shell script at `~/.config/yabai/yabairc`. It runs at the start, after Yabai applies the settings file:
+For signals, conditions and other commands, add a config file. It is a shell script at `~/.config/yabai/yabairc`. It runs at the start, after Yabai applies the settings file:
 
 ```bash
 yabai -m rule --add app="^Calculator$" manage=off
 ```
 
-The config file wins over the settings file. If the config file sets an option with a plain line, a change in the window updates that line. A lock shows an option that only the config file can change.
+The config file wins over the settings file. A rule of the config file wins over a rule of the settings file. If the config file sets an option with a plain line, a change in the window updates that line. A lock shows an option that only the config file can change.
 
 The window offers to move the plain `yabai -m config` lines from the config file to the settings file. Yabai keeps a copy of the old config file as `yabairc.bak`.
 

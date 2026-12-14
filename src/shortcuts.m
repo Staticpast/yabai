@@ -28,8 +28,41 @@ static const struct shortcut_command shortcut_commands[] =
     { "narrower",        "Layout", "Narrower columns",         { "config", "centered_column_width", "-100" },     { kVK_ANSI_Minus,       SHORTCUTS_CO } }
 };
 
+//
+// NOTE: The names of the keys in the settings file. A name is for the place of a key on a US keyboard, as
+// a key code is. A key without a name is its code, for example 0x0a.
+//
+
+static const struct { const char *name; uint16_t key; } shortcut_keys[] =
+{
+    { "a", kVK_ANSI_A }, { "b", kVK_ANSI_B }, { "c", kVK_ANSI_C }, { "d", kVK_ANSI_D }, { "e", kVK_ANSI_E }, { "f", kVK_ANSI_F }, { "g", kVK_ANSI_G },
+    { "h", kVK_ANSI_H }, { "i", kVK_ANSI_I }, { "j", kVK_ANSI_J }, { "k", kVK_ANSI_K }, { "l", kVK_ANSI_L }, { "m", kVK_ANSI_M }, { "n", kVK_ANSI_N },
+    { "o", kVK_ANSI_O }, { "p", kVK_ANSI_P }, { "q", kVK_ANSI_Q }, { "r", kVK_ANSI_R }, { "s", kVK_ANSI_S }, { "t", kVK_ANSI_T }, { "u", kVK_ANSI_U },
+    { "v", kVK_ANSI_V }, { "w", kVK_ANSI_W }, { "x", kVK_ANSI_X }, { "y", kVK_ANSI_Y }, { "z", kVK_ANSI_Z },
+    { "0", kVK_ANSI_0 }, { "1", kVK_ANSI_1 }, { "2", kVK_ANSI_2 }, { "3", kVK_ANSI_3 }, { "4", kVK_ANSI_4 },
+    { "5", kVK_ANSI_5 }, { "6", kVK_ANSI_6 }, { "7", kVK_ANSI_7 }, { "8", kVK_ANSI_8 }, { "9", kVK_ANSI_9 },
+    { "left", kVK_LeftArrow }, { "right", kVK_RightArrow }, { "up", kVK_UpArrow }, { "down", kVK_DownArrow },
+    { "return", kVK_Return }, { "tab", kVK_Tab }, { "space", kVK_Space }, { "delete", kVK_Delete }, { "forward_delete", kVK_ForwardDelete },
+    { "escape", kVK_Escape }, { "home", kVK_Home }, { "end", kVK_End }, { "page_up", kVK_PageUp }, { "page_down", kVK_PageDown },
+    { "minus", kVK_ANSI_Minus }, { "equal", kVK_ANSI_Equal }, { "left_bracket", kVK_ANSI_LeftBracket }, { "right_bracket", kVK_ANSI_RightBracket },
+    { "semicolon", kVK_ANSI_Semicolon }, { "quote", kVK_ANSI_Quote }, { "comma", kVK_ANSI_Comma }, { "period", kVK_ANSI_Period },
+    { "slash", kVK_ANSI_Slash }, { "backslash", kVK_ANSI_Backslash }, { "grave", kVK_ANSI_Grave },
+    { "f1", kVK_F1 }, { "f2", kVK_F2 }, { "f3", kVK_F3 }, { "f4", kVK_F4 }, { "f5", kVK_F5 }, { "f6", kVK_F6 }, { "f7", kVK_F7 },
+    { "f8", kVK_F8 }, { "f9", kVK_F9 }, { "f10", kVK_F10 }, { "f11", kVK_F11 }, { "f12", kVK_F12 }, { "f13", kVK_F13 }, { "f14", kVK_F14 },
+    { "f15", kVK_F15 }, { "f16", kVK_F16 }, { "f17", kVK_F17 }, { "f18", kVK_F18 }, { "f19", kVK_F19 }, { "f20", kVK_F20 }
+};
+
+static const struct { const char *name; uint32_t modifier; } shortcut_modifiers[] =
+{
+    { "ctrl", NSEventModifierFlagControl }, { "alt", NSEventModifierFlagOption }, { "shift", NSEventModifierFlagShift }, { "cmd", NSEventModifierFlagCommand }
+};
+
+// NOTE: The shortcuts of the settings file: { <name of the command>: { key: <code>, modifiers: <flags> } }
+static NSDictionary *g_shortcuts_saved;
+
 static EventHotKeyRef g_shortcut_refs[array_count(shortcut_commands)];
 static bool g_shortcuts_paused;
+static bool g_shortcuts_begun;
 
 uint32_t shortcuts_carbon_modifiers(uint32_t modifiers)
 {
@@ -59,6 +92,67 @@ static bool shortcuts_is_valid(struct shortcut *shortcut)
 {
     if (shortcuts_is_function_key(shortcut->key)) return true;
     return shortcut->modifiers & (NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagCommand);
+}
+
+//
+// NOTE: The text of a shortcut in the settings file has the modifiers and then the key, for example "ctrl-alt-left".
+//
+
+static bool shortcuts_to_text(struct shortcut *shortcut, char *buffer, int size)
+{
+    int length = 0;
+    buffer[0] = '\0';
+
+    for (int i = 0; i < array_count(shortcut_modifiers); ++i) {
+        if (shortcut->modifiers & shortcut_modifiers[i].modifier) length += snprintf(buffer + length, size - length, "%s-", shortcut_modifiers[i].name);
+        if (length >= size) return false;
+    }
+
+    const char *name = NULL;
+    for (int i = 0; i < array_count(shortcut_keys); ++i) {
+        if (shortcut_keys[i].key == shortcut->key) name = shortcut_keys[i].name;
+    }
+
+    if (name) length += snprintf(buffer + length, size - length, "%s", name);
+    else      length += snprintf(buffer + length, size - length, "0x%02x", shortcut->key);
+    return length < size;
+}
+
+static bool shortcuts_from_text(const char *text, struct shortcut *shortcut)
+{
+    shortcut->key = 0;
+    shortcut->modifiers = 0;
+
+    for (;;) {
+        int length = strcspn(text, "-");
+        bool is_last = text[length] == '\0';
+        bool is_known = false;
+
+        for (int i = 0; !is_last && i < array_count(shortcut_modifiers); ++i) {
+            if ((int) strlen(shortcut_modifiers[i].name) == length && strncmp(text, shortcut_modifiers[i].name, length) == 0) {
+                shortcut->modifiers |= shortcut_modifiers[i].modifier;
+                is_known = true;
+            }
+        }
+
+        for (int i = 0; is_last && i < array_count(shortcut_keys); ++i) {
+            if (string_equals(text, shortcut_keys[i].name)) {
+                shortcut->key = shortcut_keys[i].key;
+                is_known = true;
+            }
+        }
+
+        if (is_last && !is_known && text[0] == '0' && text[1] == 'x' && text[2]) {
+            char *end = NULL;
+            unsigned long code = strtoul(text + 2, &end, 16);
+            is_known = *end == '\0' && code <= 0xffff;
+            shortcut->key = code;
+        }
+
+        if (!is_known) return false;
+        if (is_last)   return shortcuts_is_valid(shortcut);
+        text += length + 1;
+    }
 }
 
 static NSString *shortcuts_key_name(uint16_t key)
@@ -140,9 +234,39 @@ static NSDictionary *shortcuts_list_with(NSDictionary *saved, int index, struct 
     return result;
 }
 
+//
+// NOTE: The settings file has a text for each shortcut: { <name of the command>: <text> }
+//
+
+static NSDictionary *shortcuts_texts(NSDictionary *saved)
+{
+    NSMutableDictionary *result = [NSMutableDictionary dictionary];
+
+    for (int i = 0; i < array_count(shortcut_commands); ++i) {
+        struct shortcut shortcut;
+        char text[64];
+        if (shortcuts_read(saved, i, &shortcut) && shortcuts_to_text(&shortcut, text, sizeof(text))) result[@(shortcut_commands[i].name)] = @(text);
+    }
+
+    return result;
+}
+
+static NSDictionary *shortcuts_from_texts(NSDictionary *texts)
+{
+    NSMutableDictionary *result = [NSMutableDictionary dictionary];
+
+    for (int i = 0; i < array_count(shortcut_commands); ++i) {
+        struct shortcut shortcut;
+        NSString *text = texts[@(shortcut_commands[i].name)];
+        if (text && shortcuts_from_text([text UTF8String], &shortcut)) result[@(shortcut_commands[i].name)] = @{ @"key": @(shortcut.key), @"modifiers": @(shortcut.modifiers) };
+    }
+
+    return result;
+}
+
 static void shortcuts_register(void)
 {
-    NSDictionary *saved = saved_dictionary(SAVED_SHORTCUTS);
+    NSDictionary *saved = g_shortcuts_saved;
 
     for (int i = 0; i < array_count(shortcut_commands); ++i) {
         if (g_shortcut_refs[i]) UnregisterEventHotKey(g_shortcut_refs[i]);
@@ -177,7 +301,28 @@ void shortcuts_begin(void)
 {
     EventTypeSpec type = { .eventClass = kEventClassKeyboard, .eventKind = kEventHotKeyPressed };
     InstallEventHandler(GetEventDispatcherTarget(), shortcuts_handler, 1, &type, NULL, NULL);
+    g_shortcuts_begun = true;
     shortcuts_register();
+}
+
+void shortcuts_load(NSDictionary *texts)
+{
+    [g_shortcuts_saved release];
+    g_shortcuts_saved = [shortcuts_from_texts(texts) copy];
+    if (g_shortcuts_begun) shortcuts_register();
+}
+
+//
+// NOTE: The shortcuts do not change if yabai cannot write the settings file.
+//
+
+static void shortcuts_save(NSDictionary *saved)
+{
+    if (!settings_file_set_shortcuts(shortcuts_texts(saved))) return;
+
+    [g_shortcuts_saved release];
+    g_shortcuts_saved = [saved copy];
+    if (g_shortcuts_begun) shortcuts_register();
 }
 
 //
@@ -197,7 +342,7 @@ bool shortcuts_is_paused(void)
 
 int shortcuts_count(void)
 {
-    NSDictionary *saved = saved_dictionary(SAVED_SHORTCUTS);
+    NSDictionary *saved = g_shortcuts_saved;
     int result = 0;
 
     for (int i = 0; i < array_count(shortcut_commands); ++i) {
@@ -245,13 +390,14 @@ NSString *shortcuts_skhd_file(void)
 
 bool shortcuts_get(int index, struct shortcut *shortcut)
 {
-    return shortcuts_read(saved_dictionary(SAVED_SHORTCUTS), index, shortcut);
+    return shortcuts_read(g_shortcuts_saved, index, shortcut);
 }
 
 void shortcuts_set(int index, struct shortcut *shortcut)
 {
-    [[NSUserDefaults standardUserDefaults] setObject:shortcuts_list_with(saved_dictionary(SAVED_SHORTCUTS), index, shortcut) forKey:SAVED_SHORTCUTS];
-    shortcuts_register();
+    // NOTE: The new list starts from the shortcuts of the file.
+    settings_file_refresh();
+    shortcuts_save(shortcuts_list_with(g_shortcuts_saved ?: @{}, index, shortcut));
 }
 
 void shortcuts_use_suggestions(void)
@@ -262,12 +408,10 @@ void shortcuts_use_suggestions(void)
         list = shortcuts_list_with(list, i, &shortcut);
     }
 
-    [[NSUserDefaults standardUserDefaults] setObject:list forKey:SAVED_SHORTCUTS];
-    shortcuts_register();
+    shortcuts_save(list);
 }
 
 void shortcuts_clear(void)
 {
-    [[NSUserDefaults standardUserDefaults] removeObjectForKey:SAVED_SHORTCUTS];
-    shortcuts_register();
+    shortcuts_save(@{});
 }

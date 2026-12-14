@@ -36,7 +36,19 @@ NSDictionary *space_list_find(NSArray *spaces, NSString *uuid)
     return nil;
 }
 
+NSDictionary *space_list_at(NSArray *spaces, int index)
+{
+    for (NSDictionary *space in spaces) {
+        if ([space[@"index"] intValue] == index) return space;
+    }
+    return nil;
+}
+
+//
+// NOTE: The user changes the order of the spaces in Mission Control.
+//
+
 bool space_list_event_can_change(enum event_type type)
 {
-    return type == SLS_SPACE_CREATED || type == SLS_SPACE_DESTROYED || type == DISPLAY_ADDED || type == DISPLAY_REMOVED;
+    return type == SLS_SPACE_CREATED || type == SLS_SPACE_DESTROYED || type == DISPLAY_ADDED || type == DISPLAY_REMOVED || type == MISSION_CONTROL_CHECK;
 }

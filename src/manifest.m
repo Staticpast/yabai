@@ -81,6 +81,7 @@
 #include "space_list.h"
 #include "space_settings.h"
 #include "app_rules.h"
+#include "file_rules.h"
 #include "shortcuts.h"
 #include "overview.h"
 
@@ -99,6 +100,7 @@
 #include "space_list.m"
 #include "space_settings.m"
 #include "app_rules.m"
+#include "file_rules.m"
 #include "updates.m"
 #include "event_loop.c"
 #include "event_signal.c"
