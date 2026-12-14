@@ -12,7 +12,8 @@
 // This is not a full shell parser. If it does not understand a block, the lines after it are not plain, so
 // the caller does not change them. A backslash continues a line. The functions do not use a file.
 //
-// Set "next" to the text and the other fields to zero. shell_next_line frees the words after the last line.
+// Set "next" to the text and the other fields to zero. Read all lines, because shell_next_line frees the
+// memory after the last line.
 //
 
 struct shell_word
@@ -21,19 +22,33 @@ struct shell_word
     int length;
 };
 
+enum shell_block_type
+{
+    SHELL_BLOCK_IF,
+    SHELL_BLOCK_LOOP,
+    SHELL_BLOCK_CASE,
+    SHELL_BLOCK_PARENTHESIS,
+    SHELL_BLOCK_BRACE
+};
+
+struct shell_block
+{
+    enum shell_block_type type;
+    bool is_command;            // The block is a command, and not an argument, for example "$(date)".
+};
+
 struct shell_reader
 {
     const char *next;
 
     // The current line, with its end.
     const char *line;
+    bool is_independent;        // Only the third rule: the shell always runs the line.
     bool is_plain;
     struct shell_word *words;
 
     // The state at the start of the next line.
-    int blocks;
-    int parentheses;
-    int braces;
+    struct shell_block *blocks; // The open blocks. The last one is the inner block.
     char quote;
     bool is_joined;             // The line before ends with "&&", "||" or "|".
     const char *document_end;   // The word that ends a here-document, or NULL.
@@ -65,24 +80,103 @@ static struct shell_word shell_read_word(const char *c)
     return word;
 }
 
+static bool shell_is_in_block(struct shell_reader *reader, enum shell_block_type type)
+{
+    return buf_len(reader->blocks) && buf_last(reader->blocks).type == type;
+}
+
+static void shell_begin_block(struct shell_reader *reader, enum shell_block_type type, bool is_command)
+{
+    struct shell_block block = { .type = type, .is_command = is_command };
+    buf_push(reader->blocks, block);
+}
+
 //
-// NOTE: Counts the blocks. The word is the first word of a command, because "echo done" does not end a loop.
-// Returns true if the next word can also be the first word of a command.
+// NOTE: Only the end of the inner block ends it. If the end does not match, the block stays open, and the
+// lines after it are not plain.
+//
+
+static void shell_end_block(struct shell_reader *reader, enum shell_block_type type)
+{
+    if (shell_is_in_block(reader, type)) buf_del(reader->blocks, buf_len(reader->blocks) - 1);
+}
+
+//
+// NOTE: Starts and ends the blocks. The word is the first word of a command, because "echo done" does not end
+// a loop. Returns true if the next word can also be the first word of a command.
 //
 
 static bool shell_read_keyword(struct shell_reader *reader, struct shell_word word)
 {
-    static const char *const begin[]   = { "if", "while", "until", "for", "select", "case" };
-    static const char *const end[]     = { "fi", "done", "esac" };
-    static const char *const command[] = { "if", "while", "until", "then", "elif", "else", "do" };
+    static const struct { const char *word; enum shell_block_type type; bool is_end; } keyword[] =
+    {
+        { "if",     SHELL_BLOCK_IF,   false },
+        { "fi",     SHELL_BLOCK_IF,   true  },
+        { "for",    SHELL_BLOCK_LOOP, false },
+        { "while",  SHELL_BLOCK_LOOP, false },
+        { "until",  SHELL_BLOCK_LOOP, false },
+        { "select", SHELL_BLOCK_LOOP, false },
+        { "done",   SHELL_BLOCK_LOOP, true  },
+        { "case",   SHELL_BLOCK_CASE, false },
+        { "esac",   SHELL_BLOCK_CASE, true  }
+    };
+
+    // NOTE: "-p" is an option of "time".
+    static const char *const before_command[] = { "if", "while", "until", "then", "elif", "else", "do", "time", "-p" };
 
     // NOTE: For example "done=1" is not a keyword.
     char after = word.text[word.length];
     if (after && !strchr(" \t\r\n;&|()<>\\", after)) return false;
 
-    if (shell_word_is_in(word, begin, array_count(begin))) ++reader->blocks;
-    if (shell_word_is_in(word, end, array_count(end)))     reader->blocks = max(0, reader->blocks - 1);
-    return shell_word_is_in(word, command, array_count(command));
+    for (int i = 0; i < array_count(keyword); ++i) {
+        if (!shell_word_equals(word, keyword[i].word)) continue;
+        if (keyword[i].is_end) shell_end_block(reader, keyword[i].type);
+        else                   shell_begin_block(reader, keyword[i].type, true);
+    }
+
+    return shell_word_is_in(word, before_command, array_count(before_command));
+}
+
+//
+// NOTE: Reads a character that is not in a word or in quotes. Returns true if the next word can be the first
+// word of a command.
+//
+
+static bool shell_read_symbol(struct shell_reader *reader, const char *c, bool is_command_start)
+{
+    switch (*c) {
+    case ';':
+    case '&':
+    case '|':
+    case '!':
+        return true;
+    case '(':
+        // NOTE: "()" is the start of a function.
+        shell_begin_block(reader, SHELL_BLOCK_PARENTHESIS, is_command_start || c[1] == ')');
+        return true;
+    case ')': {
+        // NOTE: The pattern of a "case" can have a bracket that closes and no bracket that opens.
+        bool is_command = shell_is_in_block(reader, SHELL_BLOCK_PARENTHESIS) && buf_last(reader->blocks).is_command;
+        shell_end_block(reader, SHELL_BLOCK_PARENTHESIS);
+        return is_command || shell_is_in_block(reader, SHELL_BLOCK_CASE);
+    }
+    case '{':
+        // NOTE: "${x}" and "{a,b}" are not blocks.
+        if (c > reader->line && c[-1] == '$')     return false;
+        if (c[1] && !strchr(" \t\r\n\\(", c[1])) return false;
+        shell_begin_block(reader, SHELL_BLOCK_BRACE, true);
+        return true;
+    case '}':
+        if (!is_command_start) return false;
+        shell_end_block(reader, SHELL_BLOCK_BRACE);
+        return true;
+    case '"':
+    case '\'':
+        reader->quote = *c;
+        return false;
+    default:
+        return false;
+    }
 }
 
 //
@@ -137,7 +231,13 @@ static bool shell_next_line(struct shell_reader *reader)
     reader->words = NULL;
     reader->line = reader->next;
     reader->is_plain = false;
-    if (!*reader->line) return false;
+    reader->is_independent = !buf_len(reader->blocks) && !reader->quote && !reader->is_joined && !reader->document_end;
+
+    if (!*reader->line) {
+        buf_free(reader->blocks);
+        reader->blocks = NULL;
+        return false;
+    }
 
     if (reader->document_end) {
         shell_read_document_line(reader);
@@ -148,7 +248,7 @@ static bool shell_next_line(struct shell_reader *reader)
     char last = 0;
     char before_last = 0;
     bool is_command_start = true;
-    bool is_plain = shell_is_word_char(*c) && !reader->blocks && !reader->parentheses && !reader->braces && !reader->quote && !reader->is_joined;
+    bool is_plain = shell_is_word_char(*c) && reader->is_independent;
 
     while (*c && *c != '\n') {
         if (c[0] == '\\' && c[1] == '\n') { c += 2; continue; }
@@ -182,15 +282,7 @@ static bool shell_next_line(struct shell_reader *reader)
         } else if (*c == '<') {
             c = shell_read_document_start(reader, c);
         } else {
-            switch (*c) {
-            case '"':
-            case '\'': reader->quote = *c;                                       break;
-            case '(':  ++reader->parentheses;                                    break;
-            case ')':  reader->parentheses = max(0, reader->parentheses - 1);    break;
-            case '{':  ++reader->braces;                                         break;
-            case '}':  reader->braces = max(0, reader->braces - 1);              break;
-            }
-            is_command_start = strchr(";&|(){!", *c) != NULL;
+            is_command_start = shell_read_symbol(reader, c, is_command_start);
             c += 1;
         }
     }

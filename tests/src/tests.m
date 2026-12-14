@@ -71,6 +71,8 @@ typedef TEST_SIG(function);
     TEST_ENTRY(user_file_write_makes_the_directory_and_keeps_the_link_and_the_mode) \
     TEST_ENTRY(shell_reads_the_words_of_a_line) \
     TEST_ENTRY(shell_finds_the_end_of_a_block) \
+    TEST_ENTRY(shell_ends_only_the_inner_block) \
+    TEST_ENTRY(shell_line_with_quotes_can_be_independent) \
     TEST_ENTRY(app_rules_pattern_matches_only_the_name) \
     TEST_ENTRY(settings_finds_the_settings_that_a_message_changes) \
     TEST_ENTRY(settings_config_message_changes_its_setting) \
