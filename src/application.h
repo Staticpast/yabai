@@ -77,6 +77,7 @@ struct application
     bool is_observing;
     bool is_hidden;
     bool ax_retry;
+    uint64_t untracked_checked_at;
 };
 
 bool application_is_frontmost(struct application *application);

@@ -1548,6 +1548,32 @@ out:
     return window;
 }
 
+void window_manager_post_untracked_application_windows(struct window_manager *wm, struct application *application)
+{
+    CFArrayRef window_list_ref = application_window_list(application);
+    if (!window_list_ref) return;
+
+    int window_count = CFArrayGetCount(window_list_ref);
+    for (int i = 0; i < window_count; ++i) {
+        AXUIElementRef window_ref = CFArrayGetValueAtIndex(window_list_ref, i);
+        uint32_t window_id = ax_window_id(window_ref);
+        if (!window_id || window_manager_find_window(wm, window_id)) continue;
+
+        uint8_t ordered_in = 0;
+        SLSWindowIsOrderedIn(g_connection, window_id, &ordered_in);
+        if (!ordered_in) continue;
+
+        //
+        // NOTE: The created notification for a new window can still be on its way. The event handler
+        // ignores a window that is already tracked, so the second of the two events does nothing.
+        //
+
+        event_loop_post(&g_event_loop, WINDOW_CREATED, (void *) CFRetain(window_ref), 0);
+    }
+
+    CFRelease(window_list_ref);
+}
+
 struct window **window_manager_add_application_windows(struct space_manager *sm, struct window_manager *wm, struct application *application, int *count)
 {
     *count = 0;
@@ -2758,8 +2784,19 @@ void window_manager_begin(struct space_manager *sm, struct window_manager *wm)
                 window_manager_add_application(wm, application);
                 window_manager_add_existing_application_windows(sm, wm, application, -1);
             } else {
+                bool ax_retry = application->ax_retry;
+
                 application_unobserve(application);
                 application_destroy(application);
+
+                //
+                // NOTE: The application is busy. Try again later, or its windows are never tracked.
+                //
+
+                if (ax_retry) {
+                    process->recovering = true;
+                    process_retry_launch(process);
+                }
             }
         } else {
             debug("%s: %s (%d) is not observable, subscribing to activationPolicy changes\n", __FUNCTION__, process->name, process->pid);

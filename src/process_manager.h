@@ -12,6 +12,9 @@ struct process
     void *ns_application;
     int policy;
     bool volatile terminated;
+    bool recovering;
+    bool recovery_stopped;
+    int recovery_attempts;
 };
 
 struct process_manager
@@ -28,6 +31,10 @@ struct process_manager
 };
 
 void process_destroy(struct process *process);
+uint64_t process_recovery_delay(int attempts);
+void process_post_launched(struct process *process, uint64_t delay);
+void process_retry_launch(struct process *process);
+void process_resume_recovery(struct process *process);
 struct process *process_manager_find_process(struct process_manager *pm, ProcessSerialNumber *psn);
 bool process_manager_begin(struct process_manager *pm);
 uint64_t process_manager_active_space_for_psn(int connection);

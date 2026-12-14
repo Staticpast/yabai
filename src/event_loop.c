@@ -36,6 +36,22 @@ static void update_window_notifications(void)
     SLSRequestNotificationsForWindows(g_connection, window_list, window_count);
 }
 
+static void validate_visible_spaces(void)
+{
+    if (mission_control_is_active()) return;
+
+    int display_count;
+    uint32_t *display_list = display_manager_active_display_list(&display_count);
+    if (!display_list) return;
+
+    for (int i = 0; i < display_count; ++i) {
+        uint64_t sid = display_space_id(display_list[i]);
+        if (sid && space_is_user(sid)) {
+            window_manager_validate_and_check_for_windows_on_space(&g_space_manager, &g_window_manager, sid);
+        }
+    }
+}
+
 static void window_did_receive_focus(struct window_manager *wm, struct mouse_state *ms, struct window *window)
 {
     struct window *focused_window = window_manager_find_window(wm, wm->focused_window_id);
@@ -93,12 +109,7 @@ static EVENT_HANDLER(APPLICATION_LAUNCHED)
         if (!__atomic_load_n(&process->ns_application, __ATOMIC_RELAXED)) {
             debug("%s: %s (%d) unable to fetch ns_application..\n", __FUNCTION__, process->name, process->pid);
 
-            __block ProcessSerialNumber psn = process->psn;
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 0.1f * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-                struct process *_process = process_manager_find_process(&g_process_manager, &psn);
-                if (_process) event_loop_post(&g_event_loop, APPLICATION_LAUNCHED, _process, 0);
-            });
-
+            process_post_launched(process, 100 * NSEC_PER_MSEC);
             return;
         }
     }
@@ -156,14 +167,7 @@ static EVENT_HANDLER(APPLICATION_LAUNCHED)
         application_destroy(application);
         debug("%s: could not observe notifications for %s (%d) (%d)\n", __FUNCTION__, process->name, process->pid, ax_retry);
 
-        if (ax_retry) {
-            __block ProcessSerialNumber psn = process->psn;
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 0.1f * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-                struct process *_process = process_manager_find_process(&g_process_manager, &psn);
-                if (_process) event_loop_post(&g_event_loop, APPLICATION_LAUNCHED, _process, 0);
-            });
-        }
-
+        if (ax_retry) process_retry_launch(process);
         return;
     }
 
@@ -174,6 +178,24 @@ static EVENT_HANDLER(APPLICATION_LAUNCHED)
 
     debug("%s: %s (%d)\n", __FUNCTION__, process->name, process->pid);
     window_manager_add_application(&g_window_manager, application);
+
+    //
+    // NOTE: The application was busy when yabai started. It did not launch now, so capture its
+    // windows in the same way as window_manager_begin: no signals, and no one-shot rules.
+    //
+
+    if (process->recovering) {
+        process->recovering = false;
+        window_manager_add_existing_application_windows(&g_space_manager, &g_window_manager, application, -1);
+        validate_visible_spaces();
+
+        if (workspace_is_macos_sequoia() || workspace_is_macos_tahoe() || workspace_is_macos_goldengate()) {
+            update_window_notifications();
+        }
+
+        return;
+    }
+
     event_signal_push(SIGNAL_APPLICATION_LAUNCHED, application);
 
     int window_count;
@@ -367,6 +389,7 @@ static EVENT_HANDLER(APPLICATION_FRONT_SWITCHED)
 
     if (!application) {
         window_manager_add_lost_front_switched_event(&g_window_manager, process->pid);
+        process_resume_recovery(process);
         return;
     }
 
@@ -404,6 +427,18 @@ static EVENT_HANDLER(APPLICATION_FRONT_SWITCHED)
             window_manager_add_existing_application_windows(&g_space_manager, &g_window_manager, application, i);
             break;
         }
+    }
+
+    //
+    // NOTE: A window can appear without a created notification, e.g. a window that was ordered out
+    // when yabai captured the application. The AX API can block while the application is busy, so
+    // check at most once per second.
+    //
+
+    uint64_t check_time = read_os_timer();
+    if (!application->untracked_checked_at || check_time - application->untracked_checked_at >= read_os_freq()) {
+        application->untracked_checked_at = check_time;
+        window_manager_post_untracked_application_windows(&g_window_manager, application);
     }
 
     uint32_t application_focused_window_id = application_focused_window(application);
