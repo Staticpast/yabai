@@ -18,14 +18,51 @@ TEST_FUNC(overview_opens_only_for_the_selected_keys,
 
 TEST_FUNC(overview_grid_fits_on_the_display,
 {
+    static struct overview_grid grid;
     for (int columns = 1; columns <= 16; ++columns) {
-        CGSize tile = overview_tile_size(16, columns, CGSizeMake(1512, 982));
-        CGRect last = overview_tile_rect(15, columns, tile);
-        CGRect edge = overview_tile_rect(columns - 1, columns, tile);
-        TEST_CHECK(tile.width > 0, true);
-        TEST_CHECK(CGRectGetMaxX(edge) + OVERVIEW_MARGIN <= 1512, true);
-        TEST_CHECK(CGRectGetMaxY(last) + OVERVIEW_LABEL_HEIGHT + OVERVIEW_MARGIN <= 982, true);
+        memset(&grid, 0, sizeof(grid));
+        grid.columns = columns;
+        grid.count = 16;
+        grid.display_count = 1;
+        grid.display[0].frame = CGRectMake(0, 0, 1512, 982);
+        grid.display[0].count = 16;
+
+        CGSize size = overview_layout(&grid, CGSizeMake(1512, 982));
+        TEST_CHECK(grid.space[0].tile.size.width > 1, true);
+        TEST_CHECK(size.width <= 1512, true);
+        TEST_CHECK(size.height <= 982, true);
     }
+});
+
+TEST_FUNC(overview_has_a_grid_for_each_display,
+{
+    static struct overview_grid grid;
+    memset(&grid, 0, sizeof(grid));
+    grid.columns = 3;
+    grid.count = 9;
+    grid.display_count = 3;
+    grid.display[0].frame = CGRectMake(0, 0, 1800, 1169);
+    grid.display[0].count = 7;
+    grid.display[1].frame = CGRectMake(-2560, 0, 2560, 1440);
+    grid.display[1].first = 7;
+    grid.display[1].count = 1;
+    grid.display[2].frame = CGRectMake(1800, 0, 1080, 1920);
+    grid.display[2].first = 8;
+    grid.display[2].count = 1;
+
+    CGSize size = overview_layout(&grid, CGSizeMake(1800, 1169));
+    TEST_CHECK(size.width <= 1800, true);
+    TEST_CHECK(size.height <= 1169, true);
+
+    // The grid of a display starts in the first column, below its title and the grid of the last display.
+    TEST_CHECK((int) grid.space[7].tile.origin.x, OVERVIEW_MARGIN);
+    TEST_CHECK(grid.display[1].title_y > CGRectGetMaxY(grid.space[6].tile), true);
+    TEST_CHECK((int)(grid.space[7].tile.origin.y - grid.display[1].title_y), OVERVIEW_TITLE_HEIGHT);
+
+    // A tile has the shape of its display.
+    TEST_CHECK(grid.space[7].tile.size.width > grid.space[7].tile.size.height, true);
+    TEST_CHECK(grid.space[8].tile.size.width < grid.space[8].tile.size.height, true);
+    TEST_CHECK(overview_space_at_point(&grid, CGPointMake(OVERVIEW_MARGIN + 5, grid.space[8].tile.origin.y + 5)), 8);
 });
 
 TEST_FUNC(overview_window_keeps_its_place_on_the_display,
@@ -41,25 +78,25 @@ TEST_FUNC(overview_window_keeps_its_place_on_the_display,
 TEST_FUNC(overview_finds_the_front_window_at_a_point,
 {
     static struct overview_grid grid;
-    CGSize tile = CGSizeMake(200, 100);
     memset(&grid, 0, sizeof(grid));
-    grid.display = CGRectMake(0, 0, 2000, 1000);
+    grid.display[0].frame = CGRectMake(0, 0, 2000, 1000);
     grid.count = 4;
+    grid.space[3].tile = CGRectMake(20, 200, 200, 100);
     grid.space[3].window_count = 2;
     grid.space[3].window[0].frame = CGRectMake(0, 0, 1000, 1000);
     grid.space[3].window[1].frame = CGRectMake(0, 0, 2000, 1000);
 
-    CGRect rect = overview_tile_rect(3, 3, tile);
+    CGRect rect = grid.space[3].tile;
     CGPoint left  = CGPointMake(rect.origin.x + 50,  rect.origin.y + 50);
     CGPoint right = CGPointMake(rect.origin.x + 150, rect.origin.y + 50);
     CGPoint label = CGPointMake(rect.origin.x + 50,  rect.origin.y + 110);
 
-    TEST_CHECK(overview_space_at_point(&grid, 3, tile, left), 3);
-    TEST_CHECK(overview_space_at_point(&grid, 3, tile, label), 3);
-    TEST_CHECK(overview_space_at_point(&grid, 3, tile, CGPointMake(1, 1)), -1);
-    TEST_CHECK(overview_window_at_point(&grid, 3, 3, tile, left), 0);
-    TEST_CHECK(overview_window_at_point(&grid, 3, 3, tile, right), 1);
-    TEST_CHECK(overview_window_at_point(&grid, 3, 3, tile, label), -1);
+    TEST_CHECK(overview_space_at_point(&grid, left), 3);
+    TEST_CHECK(overview_space_at_point(&grid, label), 3);
+    TEST_CHECK(overview_space_at_point(&grid, CGPointMake(1, 1)), -1);
+    TEST_CHECK(overview_window_at_point(&grid, 3, left), 0);
+    TEST_CHECK(overview_window_at_point(&grid, 3, right), 1);
+    TEST_CHECK(overview_window_at_point(&grid, 3, label), -1);
 });
 
 TEST_FUNC(overview_moves_a_window_only_to_another_user_space,

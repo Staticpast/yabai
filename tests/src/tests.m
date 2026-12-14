@@ -88,6 +88,7 @@ typedef TEST_SIG(function);
     TEST_ENTRY(shortcuts_suggestions_are_valid_and_different) \
     TEST_ENTRY(overview_opens_only_for_the_selected_keys) \
     TEST_ENTRY(overview_grid_fits_on_the_display) \
+    TEST_ENTRY(overview_has_a_grid_for_each_display) \
     TEST_ENTRY(overview_finds_the_front_window_at_a_point) \
     TEST_ENTRY(overview_moves_a_window_only_to_another_user_space) \
     TEST_ENTRY(overview_window_keeps_its_place_on_the_display) \

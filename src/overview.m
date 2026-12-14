@@ -8,7 +8,9 @@ extern int g_connection;
 #define OVERVIEW_TILE_WIDTH    210
 #define OVERVIEW_TILE_GAP      14
 #define OVERVIEW_MARGIN        18
+#define OVERVIEW_TILE_RATIO    0.75
 #define OVERVIEW_LABEL_HEIGHT  24
+#define OVERVIEW_TITLE_HEIGHT  24
 #define OVERVIEW_DRAG_DISTANCE 4
 #define OVERVIEW_MOD_MASK      (NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift | NSEventModifierFlagCommand)
 
@@ -47,22 +49,55 @@ static enum overview_state overview_state_for_modifiers(enum overview_state stat
     return modifiers == selected ? state : OVERVIEW_STATE_BLOCKED;
 }
 
-static CGSize overview_tile_size(int count, int columns, CGSize display)
-{
-    int rows = (count + columns - 1) / columns;
-    CGFloat ratio  = display.height / display.width;
-    CGFloat width  = (0.9 * display.width  - 2 * OVERVIEW_MARGIN - (columns - 1) * OVERVIEW_TILE_GAP) / columns;
-    CGFloat height = (0.9 * display.height - 2 * OVERVIEW_MARGIN - (rows - 1) * OVERVIEW_TILE_GAP) / rows - OVERVIEW_LABEL_HEIGHT;
+//
+// NOTE: The displays are below each other, and each one has its own grid. Returns the size of the overview.
+//
 
-    width = fmin(fmin(width, height / ratio), OVERVIEW_TILE_WIDTH);
-    return CGSizeMake(floor(width), floor(width * ratio));
-}
-
-static CGRect overview_tile_rect(int index, int columns, CGSize tile)
+static CGSize overview_layout(struct overview_grid *grid, CGSize screen)
 {
-    return CGRectMake(OVERVIEW_MARGIN + (index % columns) * (tile.width + OVERVIEW_TILE_GAP),
-                      OVERVIEW_MARGIN + (index / columns) * (tile.height + OVERVIEW_LABEL_HEIGHT + OVERVIEW_TILE_GAP),
-                      tile.width, tile.height);
+    int columns = 1;
+    CGFloat tile_ratio[OVERVIEW_MAX_DISPLAYS];
+    CGFloat tile_scale[OVERVIEW_MAX_DISPLAYS];
+    CGFloat title_height = grid->display_count > 1 ? OVERVIEW_TITLE_HEIGHT : 0;
+    CGFloat fixed_height = 2 * OVERVIEW_MARGIN + (grid->display_count - 1) * OVERVIEW_TILE_GAP;
+    CGFloat total_ratio  = 0;
+
+    for (int i = 0; i < grid->display_count; ++i) {
+        struct overview_display *display = &grid->display[i];
+        int rows = (display->count + grid->columns - 1) / grid->columns;
+        columns = max(columns, min(grid->columns, display->count));
+
+        // NOTE: The tiles of a display in portrait mode are narrow, so that they are not much higher than the others.
+        tile_ratio[i] = display->frame.size.height / display->frame.size.width;
+        tile_scale[i] = fmin(1, OVERVIEW_TILE_RATIO / tile_ratio[i]);
+        fixed_height += title_height + rows * OVERVIEW_LABEL_HEIGHT + (rows - 1) * OVERVIEW_TILE_GAP;
+        total_ratio  += rows * tile_ratio[i] * tile_scale[i];
+    }
+
+    CGFloat width = (0.9 * screen.width - 2 * OVERVIEW_MARGIN - (columns - 1) * OVERVIEW_TILE_GAP) / columns;
+    width = fmin(fmin(width, (0.9 * screen.height - fixed_height) / total_ratio), OVERVIEW_TILE_WIDTH);
+
+    CGSize size = CGSizeMake(0, OVERVIEW_MARGIN);
+    for (int i = 0; i < grid->display_count; ++i) {
+        struct overview_display *display = &grid->display[i];
+        CGFloat tile_width  = fmax(floor(width * tile_scale[i]), 1);
+        CGFloat tile_height = fmax(floor(tile_width * tile_ratio[i]), 1);
+
+        if (i > 0) size.height += OVERVIEW_TILE_GAP;
+        display->title_y = size.height;
+        size.height += title_height;
+
+        for (int j = 0; j < display->count; ++j) {
+            CGFloat x = OVERVIEW_MARGIN + (j % grid->columns) * (tile_width + OVERVIEW_TILE_GAP);
+            CGFloat y = size.height + (j / grid->columns) * (tile_height + OVERVIEW_LABEL_HEIGHT + OVERVIEW_TILE_GAP);
+            grid->space[display->first + j].tile = CGRectMake(x, y, tile_width, tile_height);
+            size.width = fmax(size.width, x + tile_width + OVERVIEW_MARGIN);
+        }
+        size.height = CGRectGetMaxY(grid->space[display->first + display->count - 1].tile) + OVERVIEW_LABEL_HEIGHT;
+    }
+
+    size.height += OVERVIEW_MARGIN;
+    return size;
 }
 
 static CGRect overview_window_rect(CGRect window, CGRect display, CGRect tile)
@@ -73,10 +108,10 @@ static CGRect overview_window_rect(CGRect window, CGRect display, CGRect tile)
                       window.size.width * scale, window.size.height * scale);
 }
 
-static int overview_space_at_point(const struct overview_grid *grid, int columns, CGSize tile, CGPoint point)
+static int overview_space_at_point(const struct overview_grid *grid, CGPoint point)
 {
     for (int i = 0; i < grid->count; ++i) {
-        CGRect rect = overview_tile_rect(i, columns, tile);
+        CGRect rect = grid->space[i].tile;
         rect.size.height += OVERVIEW_LABEL_HEIGHT;
         if (CGRectContainsPoint(rect, point)) return i;
     }
@@ -87,13 +122,13 @@ static int overview_space_at_point(const struct overview_grid *grid, int columns
 // NOTE: The front window is the first one. A window can be partly outside of the display.
 //
 
-static int overview_window_at_point(const struct overview_grid *grid, int space, int columns, CGSize tile, CGPoint point)
+static int overview_window_at_point(const struct overview_grid *grid, int index, CGPoint point)
 {
-    CGRect tile_rect = overview_tile_rect(space, columns, tile);
-    if (!CGRectContainsPoint(tile_rect, point)) return -1;
+    const struct overview_space *space = &grid->space[index];
+    if (!CGRectContainsPoint(space->tile, point)) return -1;
 
-    for (int i = 0; i < grid->space[space].window_count; ++i) {
-        if (CGRectContainsPoint(overview_window_rect(grid->space[space].window[i].frame, grid->display, tile_rect), point)) return i;
+    for (int i = 0; i < space->window_count; ++i) {
+        if (CGRectContainsPoint(overview_window_rect(space->window[i].frame, grid->display[space->display].frame, space->tile), point)) return i;
     }
     return -1;
 }
@@ -115,12 +150,13 @@ static bool overview_can_move(const struct overview_grid *grid, int from, int to
 {
 @public
     struct overview_grid grid;
-    CGSize tile;
+    NSArray *titles;
     int hovered;
     NSMutableDictionary *icons;
 
     // NOTE: The window at the mouse down event. The data of the grid can change during the drag.
     struct overview_window pressed_window;
+    CGRect pressed_rect;
     uint64_t pressed_sid;
     CGPoint pressed_point;
     CGPoint drag_point;
@@ -133,6 +169,7 @@ static bool overview_can_move(const struct overview_grid *grid, int from, int to
 - (void)dealloc
 {
     [icons release];
+    [titles release];
     [super dealloc];
 }
 
@@ -156,14 +193,9 @@ static bool overview_can_move(const struct overview_grid *grid, int from, int to
     [self addTrackingArea:[[[NSTrackingArea alloc] initWithRect:NSZeroRect options:options owner:self userInfo:nil] autorelease]];
 }
 
-- (int)columns
-{
-    return min(grid.columns, grid.count);
-}
-
 - (int)indexForEvent:(NSEvent *)event
 {
-    return overview_space_at_point(&grid, [self columns], tile, [self convertPoint:[event locationInWindow] fromView:nil]);
+    return overview_space_at_point(&grid, [self convertPoint:[event locationInWindow] fromView:nil]);
 }
 
 - (int)indexForSid:(uint64_t)sid
@@ -203,8 +235,11 @@ static bool overview_can_move(const struct overview_grid *grid, int from, int to
     pressed_sid = grid.space[space].sid;
     pressed_point = [self convertPoint:[event locationInWindow] fromView:nil];
 
-    int window = overview_window_at_point(&grid, space, [self columns], tile, pressed_point);
-    if (window != -1) pressed_window = grid.space[space].window[window];
+    int window = overview_window_at_point(&grid, space, pressed_point);
+    if (window != -1) {
+        pressed_window = grid.space[space].window[window];
+        pressed_rect = overview_window_rect(pressed_window.frame, grid.display[grid.space[space].display].frame, grid.space[space].tile);
+    }
 }
 
 - (void)mouseDragged:(NSEvent *)event
@@ -318,7 +353,7 @@ static bool overview_can_move(const struct overview_grid *grid, int from, int to
 
 - (void)drawDraggedWindow
 {
-    CGRect rect = overview_window_rect(pressed_window.frame, grid.display, CGRectMake(0, 0, tile.width, tile.height));
+    CGRect rect = pressed_rect;
     CGSize size = CGSizeMake(fmax(rect.size.width / 2, 48), fmax(rect.size.height / 2, 48));
     [self drawWindow:&pressed_window rect:CGRectMake(drag_point.x - size.width / 2, drag_point.y - size.height / 2, size.width, size.height) alpha:0.9];
 }
@@ -326,7 +361,7 @@ static bool overview_can_move(const struct overview_grid *grid, int from, int to
 - (void)drawSpace:(int)index
 {
     struct overview_space *space = &grid.space[index];
-    CGRect rect = overview_tile_rect(index, [self columns], tile);
+    CGRect rect = space->tile;
     bool is_active = index == grid.active;
     bool is_empty  = space->window_count == 0;
 
@@ -356,7 +391,7 @@ static bool overview_can_move(const struct overview_grid *grid, int from, int to
     // NOTE: The front window is the first one.
     for (int i = space->window_count - 1; i >= 0; --i) {
         bool is_dragged = is_dragging && space->window[i].wid == pressed_window.wid;
-        [self drawWindow:&space->window[i] rect:overview_window_rect(space->window[i].frame, grid.display, rect) alpha:is_dragged ? 0.3 : 1];
+        [self drawWindow:&space->window[i] rect:overview_window_rect(space->window[i].frame, grid.display[space->display].frame, rect) alpha:is_dragged ? 0.3 : 1];
     }
     [NSGraphicsContext restoreGraphicsState];
 
@@ -372,7 +407,19 @@ static bool overview_can_move(const struct overview_grid *grid, int from, int to
     [style setLineBreakMode:NSLineBreakByTruncatingTail];
     [[NSString stringWithUTF8String:space->label] drawInRect:NSMakeRect(rect.origin.x, NSMaxY(rect) + 6, rect.size.width, OVERVIEW_LABEL_HEIGHT - 6) withAttributes:@{
         NSFontAttributeName: [NSFont systemFontOfSize:12 weight:is_active ? NSFontWeightSemibold : NSFontWeightRegular],
-        NSForegroundColorAttributeName: is_active ? [NSColor labelColor] : is_empty ? [NSColor tertiaryLabelColor] : [NSColor secondaryLabelColor],
+        NSForegroundColorAttributeName: space->is_visible ? [NSColor labelColor] : is_empty ? [NSColor tertiaryLabelColor] : [NSColor secondaryLabelColor],
+        NSParagraphStyleAttributeName: style
+    }];
+}
+
+- (void)drawTitle:(int)index
+{
+    NSRect rect = NSMakeRect(OVERVIEW_MARGIN, grid.display[index].title_y, [self bounds].size.width - 2 * OVERVIEW_MARGIN, OVERVIEW_TITLE_HEIGHT - 6);
+    NSMutableParagraphStyle *style = [[[NSMutableParagraphStyle alloc] init] autorelease];
+    [style setLineBreakMode:NSLineBreakByTruncatingTail];
+    [[titles objectAtIndex:index] drawInRect:rect withAttributes:@{
+        NSFontAttributeName: [NSFont systemFontOfSize:12 weight:NSFontWeightSemibold],
+        NSForegroundColorAttributeName: [NSColor secondaryLabelColor],
         NSParagraphStyleAttributeName: style
     }];
 }
@@ -380,19 +427,20 @@ static bool overview_can_move(const struct overview_grid *grid, int from, int to
 - (void)drawRect:(NSRect)dirty_rect
 {
     (void) dirty_rect;
+    if (grid.display_count > 1) {
+        for (int i = 0; i < grid.display_count; ++i) [self drawTitle:i];
+    }
     for (int i = 0; i < grid.count; ++i) [self drawSpace:i];
     if (is_dragging) [self drawDraggedWindow];
 }
 
-- (NSSize)setGrid:(const struct overview_grid *)new_grid
+- (NSSize)setGrid:(const struct overview_grid *)new_grid titles:(NSArray *)new_titles screen:(NSSize)screen
 {
     grid = *new_grid;
-    tile = overview_tile_size(grid.count, [self columns], grid.display.size);
+    [titles release];
+    titles = [new_titles copy];
     [self setNeedsDisplay:YES];
-
-    CGRect last_column = overview_tile_rect([self columns] - 1, [self columns], tile);
-    CGRect last_row = overview_tile_rect(grid.count - 1, [self columns], tile);
-    return NSMakeSize(CGRectGetMaxX(last_column) + OVERVIEW_MARGIN, CGRectGetMaxY(last_row) + OVERVIEW_LABEL_HEIGHT + OVERVIEW_MARGIN);
+    return overview_layout(&grid, screen);
 }
 @end
 
@@ -509,12 +557,19 @@ static void overview_show(const struct overview_grid *grid)
     if (!g_overview_panel) overview_create_panel();
 
     NSRect screen_frame = NSZeroRect;
+    NSMutableArray *titles = [NSMutableArray array];
+    for (int i = 0; i < grid->display_count; ++i) [titles addObject:[NSString stringWithFormat:@"Display %d", i + 1]];
+
     for (NSScreen *screen in [NSScreen screens]) {
-        if ([[[screen deviceDescription] objectForKey:@"NSScreenNumber"] unsignedIntValue] == grid->did) screen_frame = [screen frame];
+        uint32_t did = [[[screen deviceDescription] objectForKey:@"NSScreenNumber"] unsignedIntValue];
+        if (did == grid->did) screen_frame = [screen frame];
+        for (int i = 0; i < grid->display_count; ++i) {
+            if (did == grid->display[i].did) [titles replaceObjectAtIndex:i withObject:[screen localizedName]];
+        }
     }
     if (NSIsEmptyRect(screen_frame)) return;
 
-    NSSize size = [g_overview_view setGrid:grid];
+    NSSize size = [g_overview_view setGrid:grid titles:titles screen:screen_frame.size];
     NSRect frame = NSMakeRect(floor(NSMidX(screen_frame) - size.width / 2), floor(NSMidY(screen_frame) - size.height / 2), size.width, size.height);
     [g_overview_panel setFrame:frame display:YES];
     if ([g_overview_panel isVisible]) return;
@@ -669,34 +724,48 @@ static void overview_load_windows(struct overview_space *space)
 
 static void overview_load(void)
 {
-    uint64_t active_sid = space_manager_active_space();
-    uint32_t did = space_display_id(active_sid);
-
-    int count = 0;
-    uint64_t *space_list = display_space_list(did, &count);
-    if (!space_list || !count) return;
-
     struct overview_grid *grid = calloc(1, sizeof(struct overview_grid));
     if (!grid) return;
 
-    grid->did     = did;
-    grid->display = CGDisplayBounds(did);
+    uint64_t active_sid = space_manager_active_space();
+    grid->did     = space_display_id(active_sid);
     grid->columns = g_space_manager.space_grid_columns;
-    grid->count   = min(count, OVERVIEW_MAX_SPACES);
     grid->active  = -1;
-    int first_index = space_manager_mission_control_index(space_list[0]);
 
-    for (int i = 0; i < grid->count; ++i) {
-        struct overview_space *space = &grid->space[i];
-        space->sid = space_list[i];
-        space->is_user = space_is_user(space->sid);
-        if (space->sid == active_sid) grid->active = i;
+    // NOTE: Mission Control has the spaces of a display after each other.
+    while (grid->count < OVERVIEW_MAX_SPACES) {
+        uint64_t sid = space_manager_mission_control_space(grid->count + 1);
+        if (!sid) break;
 
-        struct space_label *label = space_manager_get_label_for_space(&g_space_manager, space->sid);
+        uint32_t did = space_display_id(sid);
+        struct overview_display *display = grid->display_count ? &grid->display[grid->display_count - 1] : NULL;
+        if (!display || display->did != did) {
+            if (grid->display_count == OVERVIEW_MAX_DISPLAYS) break;
+            display = &grid->display[grid->display_count++];
+            display->did   = did;
+            display->frame = CGDisplayBounds(did);
+            display->first = grid->count;
+
+            // NOTE: The display can be gone.
+            if (CGRectIsEmpty(display->frame)) {
+                free(grid);
+                return;
+            }
+        }
+        ++display->count;
+
+        struct overview_space *space = &grid->space[grid->count++];
+        space->sid        = sid;
+        space->display    = grid->display_count - 1;
+        space->is_user    = space_is_user(sid);
+        space->is_visible = space_is_visible(sid);
+        if (sid == active_sid) grid->active = grid->count - 1;
+
+        struct space_label *label = space_manager_get_label_for_space(&g_space_manager, sid);
         if (label && strlen(label->label) + 8 < sizeof(space->label)) {
-            snprintf(space->label, sizeof(space->label), "%d  %s", first_index + i, label->label);
+            snprintf(space->label, sizeof(space->label), "%d  %s", grid->count, label->label);
         } else {
-            snprintf(space->label, sizeof(space->label), "%d", first_index + i);
+            snprintf(space->label, sizeof(space->label), "%d", grid->count);
         }
         overview_load_windows(space);
     }

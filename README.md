@@ -94,7 +94,7 @@ The icon shows the layout of the space. The menu changes the layout, centers or 
 
 ### Space overview
 
-Hold a key, for example `⌃⌥`, to see all spaces of the display in a grid with their windows. Use the arrow keys, press the number of a space or click a space to go to it. Drag a window to another space to move it. Choose the key in **Settings > Advanced**. It is off until you choose one, and it does not need the Screen Recording permission.
+Hold a key, for example `⌃⌥`, to see the spaces of all displays in a grid with their windows. Use the arrow keys, press the number of a space or click a space to go to it. Drag a window to another space to move it, also to another display. Choose the key in **Settings > Advanced**. It is off until you choose one, and it does not need the Screen Recording permission.
 
 ### Shortcuts
 
