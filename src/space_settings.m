@@ -78,7 +78,7 @@ static void space_settings_refresh(uint64_t sid)
 }
 
 // NOTE: The settings of the settings file: { <number of the space>: { <setting>: <value> } }
-static NSMutableDictionary *g_space_settings_saved;
+static NSMutableDictionary *g_space_settings_in_file;
 
 // NOTE: The settings that a space has from the settings file: { <sid>: { <setting>: [<value in the file>, <value of the space>] } }
 static NSMutableDictionary *g_space_settings_applied;
@@ -151,9 +151,9 @@ static enum space_settings_step space_settings_step_for(NSString *value, NSStrin
 // the config file.
 //
 
-static void space_settings_apply_saved(NSDictionary *changes)
+static void space_settings_apply_file(NSDictionary *changes)
 {
-    if (![g_space_settings_saved count] && ![g_space_settings_applied count]) return;
+    if (![g_space_settings_in_file count] && ![g_space_settings_applied count]) return;
 
     NSArray *spaces = space_list();
     NSMutableSet *sids = [NSMutableSet set];
@@ -161,7 +161,7 @@ static void space_settings_apply_saved(NSDictionary *changes)
     for (NSDictionary *space in spaces) {
         uint64_t sid = [space[@"sid"] unsignedLongLongValue];
         int index = [space[@"index"] intValue];
-        NSDictionary *entry = g_space_settings_saved[space[@"index"]];
+        NSDictionary *entry = g_space_settings_in_file[space[@"index"]];
         uint32_t locked = settings_set_at_start_for_space(index);
         bool is_changed = false;
         [sids addObject:space[@"sid"]];
@@ -208,12 +208,12 @@ static void space_settings_apply_saved(NSDictionary *changes)
 
 void space_settings_load(NSDictionary *spaces, NSDictionary *changes)
 {
-    [g_space_settings_saved release];
-    g_space_settings_saved = [[NSMutableDictionary alloc] init];
-    for (NSNumber *space in spaces) g_space_settings_saved[space] = [[spaces[space] mutableCopy] autorelease];
+    [g_space_settings_in_file release];
+    g_space_settings_in_file = [[NSMutableDictionary alloc] init];
+    for (NSNumber *space in spaces) g_space_settings_in_file[space] = [[spaces[space] mutableCopy] autorelease];
 
     [g_space_settings_rejected removeAllObjects];
-    space_settings_apply_saved(changes);
+    space_settings_apply_file(changes);
 }
 
 NSDictionary *space_settings_values(uint64_t sid)
@@ -239,9 +239,9 @@ void space_settings_set(NSString *uuid, int index, enum setting setting, NSStrin
     if (!space_settings_has(setting)) return;
 
     if (save) {
-        if (!g_space_settings_saved)            g_space_settings_saved = [[NSMutableDictionary alloc] init];
-        if (!g_space_settings_saved[@(index)]) g_space_settings_saved[@(index)] = [NSMutableDictionary dictionary];
-        g_space_settings_saved[@(index)][@(setting)] = value;
+        if (!g_space_settings_in_file)            g_space_settings_in_file = [[NSMutableDictionary alloc] init];
+        if (!g_space_settings_in_file[@(index)]) g_space_settings_in_file[@(index)] = [NSMutableDictionary dictionary];
+        g_space_settings_in_file[@(index)][@(setting)] = value;
     }
 
     if (!space) return;
@@ -255,7 +255,7 @@ void space_settings_set(NSString *uuid, int index, enum setting setting, NSStrin
 
 void space_settings_reset(NSString *uuid, int index)
 {
-    [g_space_settings_saved removeObjectForKey:@(index)];
+    [g_space_settings_in_file removeObjectForKey:@(index)];
 
     NSDictionary *space = space_list_find(space_list(), uuid);
     if (!space) return;
@@ -275,5 +275,5 @@ void space_settings_reset(NSString *uuid, int index)
 
 void space_settings_event_handled(enum event_type type)
 {
-    if (space_list_event_can_change(type)) space_settings_apply_saved(nil);
+    if (space_list_event_can_change(type)) space_settings_apply_file(nil);
 }

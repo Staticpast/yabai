@@ -182,7 +182,7 @@ static void settings_post_object(enum settings_action action, id object)
 
 void settings_begin(void)
 {
-    settings_post_object(SETTINGS_ACTION_APPLY_SAVED, settings_file_begin());
+    settings_post_object(SETTINGS_ACTION_START, settings_file_begin());
 }
 
 //
@@ -288,7 +288,7 @@ static EVENT_HANDLER(SETTINGS_ACTION)
     debug("%s: %d\n", __FUNCTION__, param1);
 
     switch (param1) {
-    case SETTINGS_ACTION_APPLY_SAVED: {
+    case SETTINGS_ACTION_START: {
         // NOTE: The document of the settings file. The rules for apps go before the rules of the file.
         NSDictionary *document = [(NSDictionary *) context autorelease];
         g_settings_start_time = read_os_timer();
