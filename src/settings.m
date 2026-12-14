@@ -319,14 +319,6 @@ static EVENT_HANDLER(SETTINGS_ACTION)
         NSDictionary *change = [(NSDictionary *) context autorelease];
         settings_run_config(settings_command[[change[@"setting"] intValue]], [change[@"value"] UTF8String], NULL, 0);
     } break;
-    case SETTINGS_ACTION_SET_APP: {
-        NSDictionary *change = [(NSDictionary *) context autorelease];
-        app_rules_set(change[@"app"], change[@"entry"]);
-    } break;
-    case SETTINGS_ACTION_REVERT_APP: {
-        NSDictionary *change = [(NSDictionary *) context autorelease];
-        app_rules_revert(change[@"app"], change[@"entry"]);
-    } break;
     case SETTINGS_ACTION_SET_SPACE: {
         NSDictionary *change = [(NSDictionary *) context autorelease];
         space_settings_set(change[@"space"], [change[@"index"] intValue], [change[@"setting"] intValue], change[@"value"], [change[@"save"] boolValue]);

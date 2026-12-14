@@ -103,7 +103,7 @@ NSDictionary *app_rules_all(void)
 }
 
 //
-// NOTE: Changes the rule of an app, and not the settings file. Without an entry, the app has no rule.
+// NOTE: Without an entry, the app has no rule.
 //
 
 static void app_rules_change(NSString *app, NSDictionary *entry)
@@ -119,27 +119,6 @@ static void app_rules_change(NSString *app, NSDictionary *entry)
     if (was_never_tiled != is_never_tiled) app_rules_apply_never_tile(app, is_never_tiled);
 }
 
-//
-// NOTE: The main thread writes the settings file. If it cannot, the app gets its old rule back, so that
-// yabai and the file agree.
-//
-
-void app_rules_set(NSString *app, NSDictionary *entry)
-{
-    NSDictionary *old_entry = [[g_app_rules[app] retain] autorelease];
-    app_rules_change(app, entry);
-
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (settings_file_set_app(app, entry)) return;
-        settings_post_object(SETTINGS_ACTION_REVERT_APP, old_entry ? @{ @"app": app, @"entry": old_entry } : @{ @"app": app });
-    });
-}
-
-void app_rules_revert(NSString *app, NSDictionary *entry)
-{
-    app_rules_change(app, entry);
-}
-
 void app_rules_toggle_never_tile(NSString *app)
 {
     NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithDictionary:g_app_rules[app]];
@@ -150,7 +129,9 @@ void app_rules_toggle_never_tile(NSString *app)
         entry[APP_RULE_NEVER_TILE] = @YES;
     }
 
-    app_rules_set(app, [entry count] ? entry : nil);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        settings_file_set_app(app, [entry count] ? entry : nil);
+    });
 }
 
 //

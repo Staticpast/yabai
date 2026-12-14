@@ -53,16 +53,22 @@ NSDictionary *settings_file_begin(void);
 bool settings_file_exists(void);
 NSString *settings_file_display_path(void);
 NSString *settings_file_error(void);
+bool settings_file_space_has_values(int space);
 void settings_file_open(void);
 
 // NOTE: Reads the file again if the user changed it. Call this before a change that starts from the content of the file.
 void settings_file_refresh(void);
 
+//
+// NOTE: Each function writes one change to the file. If it cannot, it returns false, tells the user and loads
+// the old values into the window. The caller gives a new value to the event loop thread. The apps go there
+// without the caller.
+//
+
 bool settings_file_set(enum setting setting, NSString *value);
 bool settings_file_set_space(int space, enum setting setting, NSString *value);
 bool settings_file_reset_space(int space);
-bool settings_file_space_has_values(int space);
-bool settings_file_set_app(NSString *app, NSDictionary *entry);
+void settings_file_set_app(NSString *app, NSDictionary *entry);
 bool settings_file_set_shortcuts(NSDictionary *texts);
 
 //

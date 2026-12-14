@@ -679,28 +679,23 @@ static Settings *g_settings;
     [app_rows addArrangedSubview:[self rowWithLeft:@[hint] right:@[add]]];
 }
 
-- (void)setEntry:(NSDictionary *)entry forApp:(NSString *)app
-{
-    settings_post_object(SETTINGS_ACTION_SET_APP, entry ? @{ @"app": app, @"entry": entry } : @{ @"app": app });
-}
-
 - (void)appSpaceChanged:(NSPopUpButton *)sender
 {
     NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithDictionary:apps[[sender identifier]]];
     entry[APP_RULE_SPACE] = [[sender selectedItem] representedObject];
-    [self setEntry:entry forApp:[sender identifier]];
+    settings_file_set_app([sender identifier], entry);
 }
 
 - (void)appTilingChanged:(NSPopUpButton *)sender
 {
     NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithDictionary:apps[[sender identifier]]];
     entry[APP_RULE_NEVER_TILE] = [sender indexOfSelectedItem] == 1 ? @YES : nil;
-    [self setEntry:entry forApp:[sender identifier]];
+    settings_file_set_app([sender identifier], entry);
 }
 
 - (void)removeApp:(NSButton *)sender
 {
-    [self setEntry:nil forApp:[sender identifier]];
+    settings_file_set_app([sender identifier], nil);
 }
 
 - (void)showShortcuts
@@ -805,11 +800,7 @@ static Settings *g_settings;
     NSDictionary *space = space_list_find(spaces, selected_space);
     if (!space) return;
 
-    if (!settings_file_reset_space([space[@"index"] intValue])) {
-        event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
-        return;
-    }
-
+    if (!settings_file_reset_space([space[@"index"] intValue])) return;
     settings_post_object(SETTINGS_ACTION_RESET_SPACE, @{ @"space": selected_space, @"index": space[@"index"] });
 }
 
@@ -1015,18 +1006,10 @@ static NSString *settings_window_movable_text(int settings, int rules)
     }
 
     if (space) {
-        if (!is_in_file && !settings_file_set_space([space[@"index"] intValue], setting, value)) {
-            event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
-            return;
-        }
-
+        if (!is_in_file && !settings_file_set_space([space[@"index"] intValue], setting, value)) return;
         settings_post_object(SETTINGS_ACTION_SET_SPACE, @{ @"space": selected_space, @"index": space[@"index"], @"setting": @(setting), @"value": value, @"save": @(!is_in_file) });
     } else {
-        if (!is_in_file && !settings_file_set(setting, value)) {
-            event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
-            return;
-        }
-
+        if (!is_in_file && !settings_file_set(setting, value)) return;
         settings_post_object(SETTINGS_ACTION_CHANGE, @{ @"setting": @(setting), @"value": value });
     }
 }
@@ -1147,7 +1130,7 @@ static NSString *settings_window_movable_text(int settings, int rules)
 
 - (void)addApp:(NSMenuItem *)sender
 {
-    [self setEntry:@{} forApp:[sender title]];
+    settings_file_set_app([sender title], @{});
 }
 
 - (void)configFile:(id)sender
