@@ -439,7 +439,7 @@ static Settings *g_settings;
         [self row:@"Debug log" detail:@"Writes more details to the log in /tmp" view:[self toggle:SETTING_DEBUG_OUTPUT] setting:SETTING_DEBUG_OUTPUT]
     ]];
 
-    NSTextField *missing = [self smallLabel:@"Shadow, opacity and animation options are not here, because they do not work on macOS 27." width:SETTINGS_CARD_WIDTH];
+    NSTextField *missing = [self smallLabel:@"Shadow, opacity and animation options are not here, because Yabai does not support them on macOS 27." width:SETTINGS_CARD_WIDTH];
 
     return [self vertical:@[edges, system, missing] spacing:20];
 }
