@@ -36,7 +36,6 @@ void *g_workspace_context;
 
 enum mission_control_mode g_mission_control_mode;
 uint64_t g_mission_control_sid;
-double g_cv_host_clock_frequency;
 int g_layer_normal_window_level;
 int g_layer_below_window_level;
 int g_layer_above_window_level;
@@ -142,7 +141,6 @@ static inline bool configure_settings_and_acquire_lock(void)
     g_event_bytes = malloc(0x100);
     memset(g_event_bytes, 0, 0x100);
     g_connection = SLSMainConnectionID();
-    g_cv_host_clock_frequency   = CVGetHostClockFrequency();
     g_layer_normal_window_level = CGWindowLevelForKey(LAYER_NORMAL);
     g_layer_below_window_level  = CGWindowLevelForKey(LAYER_BELOW);
     g_layer_above_window_level  = CGWindowLevelForKey(LAYER_ABOVE);

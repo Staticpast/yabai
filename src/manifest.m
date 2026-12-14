@@ -1,7 +1,7 @@
 #include <objc/objc-runtime.h>
 #include <Carbon/Carbon.h>
 #include <Cocoa/Cocoa.h>
-#include <CoreVideo/CoreVideo.h>
+#include <QuartzCore/QuartzCore.h>
 #include <mach/mach_time.h>
 #include <mach-o/dyld.h>
 #include <mach-o/swap.h>

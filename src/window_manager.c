@@ -4,7 +4,6 @@ extern struct event_loop g_event_loop;
 extern void *g_workspace_context;
 extern struct process_manager g_process_manager;
 extern struct mouse_state g_mouse_state;
-extern double g_cv_host_clock_frequency;
 
 static TABLE_HASH_FUNC(hash_wm)
 {
@@ -534,17 +533,13 @@ static void *window_manager_build_window_proxy_thread_proc(void *data)
     return NULL;
 }
 
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wunused-parameter"
-static CVReturn window_manager_animate_window_list_thread_proc(CVDisplayLinkRef link, const CVTimeStamp *now, const CVTimeStamp *output_time, CVOptionFlags flags, CVOptionFlags *flags_out, void *data)
+static bool window_manager_animate_window_list_step(struct window_animation_context *context, double now, double output_time)
 {
-    struct window_animation_context *context = data;
     int animation_count = context->animation_count;
 
-    uint64_t current_clock = output_time->hostTime;
-    if (!context->animation_clock) context->animation_clock = now->hostTime;
+    if (!context->animation_clock) context->animation_clock = now;
 
-    double t = (double)(current_clock - context->animation_clock) / (double)(context->animation_duration * g_cv_host_clock_frequency);
+    double t = (output_time - context->animation_clock) / context->animation_duration;
     if (t <= 0.0) t = 0.0f;
     if (t >= 1.0) t = 1.0f;
 
@@ -574,7 +569,13 @@ static CVReturn window_manager_animate_window_list_thread_proc(CVDisplayLinkRef 
     }
     SLSTransactionCommit(transaction, 0);
     CFRelease(transaction);
-    if (t != 1.0f) goto out;
+
+    return t == 1.0;
+}
+
+static void window_manager_animate_window_list_finish(struct window_animation_context *context)
+{
+    int animation_count = context->animation_count;
 
     pthread_mutex_lock(&g_window_manager.window_animations_lock);
     SLSDisableUpdate(context->animation_connection);
@@ -593,14 +594,45 @@ static CVReturn window_manager_animate_window_list_thread_proc(CVDisplayLinkRef 
     SLSReleaseConnection(context->animation_connection);
     free(context->animation_list);
     free(context);
-
-    CVDisplayLinkStop(link);
-    CVDisplayLinkRelease(link);
-
-out:
-    return kCVReturnSuccess;
 }
-#pragma clang diagnostic pop
+
+@interface window_animation_target : NSObject {
+@public
+    struct window_animation_context *context;
+}
+- (void)step:(CADisplayLink *)link;
+@end
+
+@implementation window_animation_target
+- (void)step:(CADisplayLink *)link
+{
+    if (window_manager_animate_window_list_step(context, link.timestamp, link.targetTimestamp)) {
+        CFRunLoopStop(CFRunLoopGetCurrent());
+    }
+}
+@end
+
+static void *window_manager_animate_window_list_thread_proc(void *data)
+{
+    @autoreleasepool {
+        struct window_animation_context *context = data;
+
+        window_animation_target *target = [[window_animation_target alloc] init];
+        target->context = context;
+
+        // The time limit ends the animation if the display link stops, for example because the display is disconnected.
+        // Without a display link, the run loop has no source and returns immediately.
+        CADisplayLink *link = [[NSScreen mainScreen] displayLinkWithTarget:target selector:@selector(step:)];
+        [link addToRunLoop:[NSRunLoop currentRunLoop] forMode:NSDefaultRunLoopMode];
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, context->animation_duration + 1.0, false);
+        [link invalidate];
+        [target release];
+
+        window_manager_animate_window_list_finish(context);
+    }
+
+    return NULL;
+}
 
 void window_manager_animate_window_list_async(struct window_capture *window_list, int window_count)
 {
@@ -697,11 +729,17 @@ void window_manager_animate_window_list_async(struct window_capture *window_list
     }
     });
 
-    CVDisplayLinkRef link;
     SLSReenableUpdate(context->animation_connection);
-    CVDisplayLinkCreateWithActiveCGDisplays(&link);
-    CVDisplayLinkSetOutputCallback(link, window_manager_animate_window_list_thread_proc, context);
-    CVDisplayLinkStart(link);
+
+    pthread_t thread;
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    pthread_attr_set_qos_class_np(&attr, QOS_CLASS_USER_INTERACTIVE, 0);
+    if (pthread_create(&thread, &attr, &window_manager_animate_window_list_thread_proc, context) != 0) {
+        window_manager_animate_window_list_finish(context);
+    }
+    pthread_attr_destroy(&attr);
 }
 
 void window_manager_animate_window_list(struct window_capture *window_list, int window_count)
