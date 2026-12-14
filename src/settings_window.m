@@ -51,6 +51,7 @@ static const struct { const char *title; const char *symbol; } settings_pane[] =
     NSTextField *settings_path;
     NSTextField *config_path;
     NSButton *config_button;
+    NSButton *config_move;
     NSPopUpButton *space_popup;
     NSView *skhd_card;
     NSTextField *skhd_path;
@@ -243,7 +244,7 @@ static Settings *g_settings;
 {
     NSImageView *icon = [NSImageView imageViewWithImage:[NSImage imageWithSystemSymbolName:@"lock.fill" accessibilityDescription:nil]];
     [icon setContentTintColor:[NSColor secondaryLabelColor]];
-    NSTextField *text = [self smallLabel:@"To change a setting with a lock, edit your config file." width:SETTINGS_CARD_WIDTH - 54];
+    NSTextField *text = [self smallLabel:@"To change a setting with a lock, edit your config file and start Yabai again." width:SETTINGS_CARD_WIDTH - 54];
     return [self card:@[[self rowWithLeft:@[icon, text] right:@[]]]];
 }
 
@@ -404,8 +405,10 @@ static Settings *g_settings;
     NSStackView *settings_text = [self vertical:@[[NSTextField labelWithString:@"Settings file"], settings_path] spacing:2];
     [settings_text setEdgeInsets:NSEdgeInsetsMake(8, 0, 8, 0)];
 
-    config_path = [self smallLabel:@"" width:320];
+    config_path = [self smallLabel:@"" width:250];
     config_button = [NSButton buttonWithTitle:@"" target:self action:@selector(configFile:)];
+    config_move = [NSButton buttonWithTitle:@"Move" target:self action:@selector(moveSettings:)];
+    [config_move setToolTip:@"Move the plain settings and rules to config.toml"];
     NSStackView *config_text = [self vertical:@[[NSTextField labelWithString:@"Config file"], config_path] spacing:2];
     [config_text setEdgeInsets:NSEdgeInsetsMake(8, 0, 8, 0)];
 
@@ -428,7 +431,7 @@ static Settings *g_settings;
         [self rowWithLeft:@[[NSTextField labelWithString:@"Show in Dock"]] right:@[dock_toggle]],
         [self rowWithLeft:@[updates_text] right:@[updates_toggle]],
         [self rowWithLeft:@[settings_text] right:@[settings_button]],
-        [self rowWithLeft:@[config_text] right:@[config_button]]
+        [self rowWithLeft:@[config_text] right:@[config_move, config_button]]
     ]];
 }
 
@@ -961,18 +964,23 @@ static NSString *settings_window_movable_text(struct settings_file_movable movab
     return [parts componentsJoinedByString:@" and "];
 }
 
+//
+// NOTE: The user can close the offer. The button next to the config file stays while there is something to move.
+//
+
 - (void)showConfigFile
 {
     bool has_config_file = config_file_exists();
     NSString *error = settings_file_error();
     bool is_closed = [[NSUserDefaults standardUserDefaults] boolForKey:SETTINGS_MOVE_CLOSED_KEY];
-    NSString *config_text = error || is_closed ? nil : config_file_read();
+    NSString *config_text = error ? nil : config_file_read();
     struct settings_file_movable movable = settings_file_count_movable(config_text);
     bool can_move = movable.settings || movable.rules;
 
     [lock_banner setHidden:locked == 0];
     [error_banner setHidden:!error];
-    [move_banner setHidden:!can_move];
+    [move_banner setHidden:!can_move || is_closed];
+    [config_move setHidden:!can_move];
     if (error)    [error_text setStringValue:[NSString stringWithFormat:@"This window cannot save a change, because config.toml has an error. %@.", error]];
     if (can_move) [move_text setStringValue:[NSString stringWithFormat:@"Your config file has %@ that config.toml can have. Yabai keeps a copy of the config file.", settings_window_movable_text(movable)]];
 
