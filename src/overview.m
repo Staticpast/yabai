@@ -3,6 +3,10 @@ extern struct space_manager g_space_manager;
 extern struct window_manager g_window_manager;
 extern int g_connection;
 
+#define OVERVIEW_MAX_DISPLAYS 8
+#define OVERVIEW_MAX_SPACES   64
+#define OVERVIEW_MAX_WINDOWS  24
+
 #define OVERVIEW_DELAY_SECONDS 0.4
 #define OVERVIEW_FADE_SECONDS  0.12
 #define OVERVIEW_TILE_WIDTH    210
@@ -12,7 +16,60 @@ extern int g_connection;
 #define OVERVIEW_LABEL_HEIGHT  24
 #define OVERVIEW_TITLE_HEIGHT  24
 #define OVERVIEW_DRAG_DISTANCE 4
-#define OVERVIEW_MOD_MASK      (NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift | NSEventModifierFlagCommand)
+
+struct overview_window
+{
+    uint32_t wid;
+    CGRect frame;
+    pid_t pid;
+};
+
+struct overview_space
+{
+    uint64_t sid;
+    int display;
+    CGRect tile;
+    bool is_user;
+    bool is_visible;
+    int window_count;
+    struct overview_window window[OVERVIEW_MAX_WINDOWS];
+    char label[64];
+};
+
+struct overview_display
+{
+    uint32_t did;
+    CGRect frame;
+    CGFloat title_y;
+    int first;
+    int count;
+};
+
+struct overview_grid
+{
+    // NOTE: The display that shows the overview.
+    uint32_t did;
+    int columns;
+    int active;
+    int count;
+    struct overview_space space[OVERVIEW_MAX_SPACES];
+    int display_count;
+    struct overview_display display[OVERVIEW_MAX_DISPLAYS];
+};
+
+struct overview_move
+{
+    uint32_t wid;
+    uint64_t sid;
+};
+
+enum overview_action
+{
+    OVERVIEW_ACTION_LOAD,
+    OVERVIEW_ACTION_FOCUS,
+    OVERVIEW_ACTION_MOVE,
+    OVERVIEW_ACTION_CLOSE
+};
 
 static const struct { const char *value; uint32_t modifiers; } overview_modifiers[] =
 {
@@ -586,7 +643,7 @@ static void overview_set_state(enum overview_state state);
 
 static void overview_modifiers_changed(NSEventModifierFlags flags)
 {
-    overview_set_state(overview_state_for_modifiers(g_overview_state, flags & OVERVIEW_MOD_MASK, g_overview_modifiers));
+    overview_set_state(overview_state_for_modifiers(g_overview_state, flags & SHORTCUTS_MOD_MASK, g_overview_modifiers));
 }
 
 static void overview_set_state(enum overview_state state)
@@ -703,7 +760,7 @@ static void overview_load_windows(struct overview_space *space)
     if (!window_list) return;
 
     // NOTE: yabai moves the windows of a space when the space is visible. Until then, only the layout has the new place.
-    struct view *view = space_is_visible(space->sid) ? NULL : space_manager_query_view(&g_space_manager, space->sid);
+    struct view *view = space->is_visible ? NULL : space_manager_query_view(&g_space_manager, space->sid);
 
     for (int i = 0; i < count && space->window_count < OVERVIEW_MAX_WINDOWS; ++i) {
         int connection = 0;

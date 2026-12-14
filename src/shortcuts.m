@@ -1,4 +1,3 @@
-#define SHORTCUTS_MOD_MASK (NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift | NSEventModifierFlagCommand)
 #define SHORTCUTS_CO       (NSEventModifierFlagControl | NSEventModifierFlagOption)
 #define SHORTCUTS_COS      (SHORTCUTS_CO | NSEventModifierFlagShift)
 #define SHORTCUTS_COC      (SHORTCUTS_CO | NSEventModifierFlagCommand)
@@ -32,7 +31,7 @@ static const struct shortcut_command shortcut_commands[] =
 static EventHotKeyRef g_shortcut_refs[array_count(shortcut_commands)];
 static bool g_shortcuts_paused;
 
-static uint32_t shortcuts_carbon_modifiers(uint32_t modifiers)
+uint32_t shortcuts_carbon_modifiers(uint32_t modifiers)
 {
     uint32_t result = 0;
     if (modifiers & NSEventModifierFlagControl) result |= controlKey;
