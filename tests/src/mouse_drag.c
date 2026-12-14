@@ -31,3 +31,25 @@ TEST_FUNC(drag_feedback_node_resets_when_its_content_moves_to_the_parent,
     TEST_CHECK(root.window_list[0], 10);
     g_mouse_state.feedback_node = NULL;
 });
+
+static enum mouse_drop_action mouse_drag_test_drop(enum mouse_mode mode, int window_count, float x, float y)
+{
+    struct mouse_state state = { .drop_action = mode };
+    struct window_node node = { .window_count = window_count };
+    struct window window = { .frame = {{ 100, 50 }, { 400, 200 }} };
+    return mouse_determine_drop_action(&state, &node, &window, CGPointMake(100 + x, 50 + y));
+}
+
+TEST_FUNC(drop_action_depends_on_the_part_of_the_window,
+{
+    TEST_CHECK(mouse_drag_test_drop(MOUSE_MODE_SWAP, 1, 200, 100), MOUSE_DROP_ACTION_SWAP);
+    TEST_CHECK(mouse_drag_test_drop(MOUSE_MODE_STACK, 1, 200, 100), MOUSE_DROP_ACTION_STACK);
+
+    TEST_CHECK(mouse_drag_test_drop(MOUSE_MODE_SWAP, 1, 200, 10), MOUSE_DROP_ACTION_WARP_TOP);
+    TEST_CHECK(mouse_drag_test_drop(MOUSE_MODE_SWAP, 1, 390, 100), MOUSE_DROP_ACTION_WARP_RIGHT);
+    TEST_CHECK(mouse_drag_test_drop(MOUSE_MODE_SWAP, 1, 200, 190), MOUSE_DROP_ACTION_WARP_BOTTOM);
+    TEST_CHECK(mouse_drag_test_drop(MOUSE_MODE_SWAP, 1, 10, 100), MOUSE_DROP_ACTION_WARP_LEFT);
+
+    // A window from a stack can not swap.
+    TEST_CHECK(mouse_drag_test_drop(MOUSE_MODE_SWAP, 2, 200, 60), MOUSE_DROP_ACTION_WARP_TOP);
+});
