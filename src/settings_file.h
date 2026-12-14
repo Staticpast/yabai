@@ -66,13 +66,17 @@ bool settings_file_set_app(NSString *app, NSDictionary *entry);
 bool settings_file_set_shortcuts(NSDictionary *texts);
 
 //
-// NOTE: The settings that the config file sets with commands that the settings file can replace, and the
-// number of its rules that the settings file can have.
+// NOTE: The number of settings and rules in the config file that can move to the settings file. A setting
+// for one space counts one time for each space.
 //
 
-uint32_t settings_file_movable(NSString *config_text);
-int settings_file_movable_for_spaces(NSString *config_text);
-int settings_file_movable_rules(NSString *config_text);
+struct settings_file_movable
+{
+    int settings;
+    int rules;
+};
+
+struct settings_file_movable settings_file_count_movable(NSString *config_text);
 bool settings_file_move_from_config_file(void);
 
 #endif

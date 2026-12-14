@@ -140,10 +140,19 @@ TEST_FUNC(settings_file_takes_the_plain_commands_of_the_config_file,
         TEST_CHECK(string_equals(new_text, "#!/bin/bash\nyabai -m config window_gap $gap\nyabai -m config --space 2 layout float\n# yabai -m config window_shadow on\nyabai -m rule --add app=\"^Mail$\" manage=off\n"), true);
         free(new_text);
 
-        TEST_CHECK(settings_file_mask(values), (1u << SETTING_LAYOUT) | (1u << SETTING_TOP_PADDING) | (1u << SETTING_MOUSE_FOLLOWS_FOCUS) | (1u << SETTING_SPLIT_RATIO));
-        TEST_CHECK(settings_file_movable(@(text)), settings_file_mask(values));
-        TEST_CHECK(settings_file_movable(@"yabai -m rule --add app=\"^Mail$\" manage=off\n"), 0);
-        TEST_CHECK(settings_file_movable(nil), 0);
+        TEST_CHECK(settings_mask(values), (1u << SETTING_LAYOUT) | (1u << SETTING_TOP_PADDING) | (1u << SETTING_MOUSE_FOLLOWS_FOCUS) | (1u << SETTING_SPLIT_RATIO));
+        struct settings_file_movable movable = settings_file_count_movable(@(text));
+        TEST_CHECK(movable.settings, 5);
+        TEST_CHECK(movable.rules, 1);
+        TEST_CHECK(settings_file_count_movable(@"yabai -m rule --add app=\"^Mail$\" manage=off\n").settings, 0);
+        TEST_CHECK(settings_file_count_movable(nil).settings, 0);
+        TEST_CHECK(settings_file_find_movable(@"yabai -m config layout $layout\n") == nil, true);
+
+        // The offer and the move have the same result.
+        NSDictionary *found = settings_file_find_movable(@(text));
+        TEST_CHECK([found[SETTINGS_FILE_SETTINGS] isEqual:expected], true);
+        TEST_CHECK([found[SETTINGS_FILE_SPACES] isEqual:(@{ @2: @{ @(SETTING_LAYOUT): @"float" } })], true);
+        TEST_CHECK([found[SETTINGS_FILE_NEW_CONFIG_TEXT] isEqualToString:@"#!/bin/bash\nyabai -m config window_gap $gap\n# yabai -m config window_shadow on\n"], true);
 
         NSString *file = settings_file_text_with_values(@"", values);
         TEST_CHECK([file isEqualToString:@"layout = \"stack\"\ntop_padding = 10\nsplit_ratio = 0.50\nmouse_follows_focus = false\n"], true);
@@ -162,11 +171,9 @@ TEST_FUNC(settings_file_takes_the_plain_commands_of_the_config_file,
         TEST_CHECK(string_equals(new_text, "yabai -m config layout bsp\nyabai -m config --space 3 mouse_follows_focus on\nyabai -m config --space code bottom_padding 9\n"), true);
         free(new_text);
 
-        TEST_CHECK(settings_file_movable_for_spaces(@(for_spaces)), 3);
-        TEST_CHECK(settings_file_movable_for_spaces(@(text)), 1);
-        TEST_CHECK(settings_file_movable_for_spaces(@"yabai -m config --space 2 layout float\nyabai -m config --space code layout stack\n"), 0);
-        TEST_CHECK(settings_file_movable_for_spaces(@"yabai -m config layout bsp\n"), 0);
-        TEST_CHECK(settings_file_movable_for_spaces(nil), 0);
+        // The count has the option for all spaces and the three options for one space.
+        TEST_CHECK(settings_file_count_movable(@(for_spaces)).settings, 4);
+        TEST_CHECK(settings_file_count_movable(@"yabai -m config --space 2 layout float\nyabai -m config --space code layout stack\n").settings, 0);
 
         new_text = "";
         TEST_CHECK((int) [settings_file_space_values_in_config_text("yabai -m config layout bsp\n", &new_text) count], 0);

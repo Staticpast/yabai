@@ -725,11 +725,49 @@ static NSDictionary *settings_file_space_values_in_config_text(const char *text,
     return spaces;
 }
 
-static uint32_t settings_file_mask(NSDictionary *values)
+//
+// NOTE: Finds all that can move from the config file to the settings file, or nil if there is nothing. The
+// result has the values for all spaces, the values for each space, the rules and the new text of the config
+// file. The offer and the move use the same result.
+//
+
+#define SETTINGS_FILE_NEW_CONFIG_TEXT @"new_config_text"
+
+static NSDictionary *settings_file_find_movable(NSString *config_text)
 {
-    uint32_t mask = 0;
-    for (NSNumber *setting in values) mask |= 1u << [setting intValue];
-    return mask;
+    if (!config_text) return nil;
+
+    char *without_settings = NULL;
+    char *without_spaces = NULL;
+    char *without_rules = NULL;
+    const char *new_text = [config_text UTF8String];
+
+    NSDictionary *values = settings_file_values_in_config_text(new_text, NULL, &without_settings);
+    if (without_settings) new_text = without_settings;
+    NSDictionary *spaces = settings_file_space_values_in_config_text(new_text, &without_spaces);
+    if (without_spaces) new_text = without_spaces;
+    NSArray *rules = config_file_plain_rules(new_text, &without_rules);
+    if (without_rules) new_text = without_rules;
+
+    NSDictionary *result = nil;
+    if (without_settings || without_spaces || without_rules) {
+        result = @{ SETTINGS_FILE_SETTINGS: values ?: @{}, SETTINGS_FILE_SPACES: spaces, SETTINGS_FILE_RULES: rules ?: @[], SETTINGS_FILE_NEW_CONFIG_TEXT: @(new_text) };
+    }
+
+    free(without_settings);
+    free(without_spaces);
+    free(without_rules);
+    return result;
+}
+
+struct settings_file_movable settings_file_count_movable(NSString *config_text)
+{
+    NSDictionary *movable = settings_file_find_movable(config_text);
+    NSDictionary *spaces = movable[SETTINGS_FILE_SPACES];
+
+    struct settings_file_movable result = { .settings = [movable[SETTINGS_FILE_SETTINGS] count], .rules = [movable[SETTINGS_FILE_RULES] count] };
+    for (NSNumber *space in spaces) result.settings += [spaces[space] count];
+    return result;
 }
 
 //
@@ -1083,60 +1121,28 @@ NSDictionary *settings_file_begin(void)
     return document;
 }
 
-uint32_t settings_file_movable(NSString *config_text)
-{
-    return config_text ? settings_file_mask(settings_file_values_in_config_text([config_text UTF8String], NULL, NULL)) : 0;
-}
-
-int settings_file_movable_for_spaces(NSString *config_text)
-{
-    int count = 0;
-    if (!config_text) return 0;
-
-    NSDictionary *spaces = settings_file_space_values_in_config_text([config_text UTF8String], NULL);
-    for (NSNumber *space in spaces) count += [spaces[space] count];
-    return count;
-}
-
-int settings_file_movable_rules(NSString *config_text)
-{
-    return config_text ? (int) [config_file_plain_rules([config_text UTF8String], NULL) count] : 0;
-}
-
 bool settings_file_move_from_config_file(void)
 {
     NSString *text = config_file_read();
-    if (!text) return false;
+    NSDictionary *movable = settings_file_find_movable(text);
+    if (!movable) return false;
 
-    char *without_settings = NULL;
-    char *without_spaces = NULL;
-    char *without_rules = NULL;
-    const char *new_text = [text UTF8String];
-
-    NSDictionary *values = settings_file_values_in_config_text(new_text, NULL, &without_settings);
-    if (without_settings) new_text = without_settings;
-    NSDictionary *spaces = settings_file_space_values_in_config_text(new_text, &without_spaces);
-    if (without_spaces) new_text = without_spaces;
-    NSArray *rules = config_file_plain_rules(new_text, &without_rules);
-    if (without_rules) new_text = without_rules;
-    bool has_commands = without_settings || without_spaces || without_rules;
+    NSDictionary *values = movable[SETTINGS_FILE_SETTINGS];
+    NSDictionary *spaces = movable[SETTINGS_FILE_SPACES];
+    NSArray *rules = movable[SETTINGS_FILE_RULES];
 
     // NOTE: The settings file is first. If the change to the config file fails, the two files have the same content.
-    bool success = has_commands && settings_file_write(^(NSString *old) {
-        NSString *result = settings_file_text_with_values(old, values ?: @{});
+    bool success = settings_file_write(^(NSString *old) {
+        NSString *result = settings_file_text_with_values(old, values);
         for (NSNumber *space in [[spaces allKeys] sortedArrayUsingSelector:@selector(compare:)]) {
             if (result) result = settings_file_text_with_space_values(result, [space intValue], spaces[space]);
         }
-        return result ? settings_file_text_with_rules(result, rules ?: @[]) : nil;
+        return result ? settings_file_text_with_rules(result, rules) : nil;
     });
-    success = success && config_file_remove_commands([text UTF8String], new_text);
-
-    free(without_settings);
-    free(without_spaces);
-    free(without_rules);
+    success = success && config_file_remove_commands([text UTF8String], [movable[SETTINGS_FILE_NEW_CONFIG_TEXT] UTF8String]);
     if (!success) return false;
 
-    NSMutableDictionary *moved = [NSMutableDictionary dictionaryWithObject:@(settings_file_mask(values)) forKey:@"settings"];
+    NSMutableDictionary *moved = [NSMutableDictionary dictionaryWithObject:values forKey:SETTINGS_FILE_SETTINGS];
     if ([rules count]) {
         NSMutableArray *labels = [NSMutableArray array];
         for (NSArray *rule in rules) {

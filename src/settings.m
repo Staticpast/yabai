@@ -130,6 +130,13 @@ static uint32_t settings_changed_by_message(const char *message)
     return result;
 }
 
+static uint32_t settings_mask(NSDictionary *values)
+{
+    uint32_t mask = 0;
+    for (NSNumber *setting in values) mask |= 1u << [setting intValue];
+    return mask;
+}
+
 //
 // NOTE: The space of a "config --space" command, or NULL if the command is for all spaces.
 //
@@ -364,15 +371,13 @@ static EVENT_HANDLER(SETTINGS_ACTION)
         // of the config file stay in the list until the next start. A rule with a label can be in the list
         // one time, so the rule of the config file goes out now.
         NSDictionary *moved = [(NSDictionary *) context autorelease];
-        g_settings_set_at_start &= ~[moved[@"settings"] unsignedIntValue];
+        g_settings_set_at_start &= ~settings_mask(moved[SETTINGS_FILE_SETTINGS]);
 
         // NOTE: The spaces have these values from the config file. Now they have them from the settings file.
         NSDictionary *space_values = moved[SETTINGS_FILE_SPACE_CHANGES];
         for (NSNumber *space in space_values) {
             NSString *key = [space stringValue];
-            uint32_t mask = 0;
-            for (NSNumber *setting in space_values[space]) mask |= 1u << [setting intValue];
-            g_settings_set_at_start_for_space[key] = @([g_settings_set_at_start_for_space[key] unsignedIntValue] & ~mask);
+            g_settings_set_at_start_for_space[key] = @([g_settings_set_at_start_for_space[key] unsignedIntValue] & ~settings_mask(space_values[space]));
         }
         if ([space_values count]) space_settings_load(moved[SETTINGS_FILE_SPACES], space_values);
 
