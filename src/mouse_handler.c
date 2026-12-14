@@ -214,7 +214,8 @@ void mouse_drop_action_warp(struct window_manager *wm, struct view *src_view, st
         window_node_capture_windows(src_node_rm, &window_list);
     }
 
-    if (src_node_rm != src_node_add && src_node_rm != src_node_add->parent) {
+    // NOTE: src_node_rm is NULL when the source space is empty after the move. The parent of src_node_add is NULL when it is a root.
+    if (!src_node_rm || (src_node_rm != src_node_add && src_node_rm != src_node_add->parent)) {
         window_node_capture_windows(src_node_add, &window_list);
     }
 
