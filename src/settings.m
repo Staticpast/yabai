@@ -156,8 +156,7 @@ static uint32_t settings_locked(const char *text, const char *space, uint32_t se
         uint32_t bit = 1u << i;
         if (!(settings & bit)) continue;
 
-        int offset, length;
-        bool is_in_file = text && config_file_find_option(text, space, settings_command[i], &offset, &length) != CONFIG_FILE_OPTION_NONE;
+        bool is_in_file = text && config_file_has_option(text, space, settings_command[i]);
         if (is_in_file || (set_at_start & bit)) result |= bit;
     }
 

@@ -22,7 +22,19 @@ static inline bool config_file_is_number(const char *word, int length)
     return length > 0;
 }
 
-enum config_file_option config_file_find_option(const char *text, const char *space, const char *option, int *offset, int *length)
+//
+// NOTE: An option is simple if the settings file can replace its command. Then the offset and the length are
+// the place of its value in the text.
+//
+
+enum config_file_option
+{
+    CONFIG_FILE_OPTION_NONE,
+    CONFIG_FILE_OPTION_SIMPLE,
+    CONFIG_FILE_OPTION_COMPLEX
+};
+
+static enum config_file_option config_file_find_option(const char *text, const char *space, const char *option, int *offset, int *length)
 {
     static const char *prefix[] = { "yabai", "-m", "config" };
 
@@ -124,6 +136,12 @@ enum config_file_option config_file_find_option(const char *text, const char *sp
 
     if (!option_count) return CONFIG_FILE_OPTION_NONE;
     return option_count == 1 && has_value && is_simple ? CONFIG_FILE_OPTION_SIMPLE : CONFIG_FILE_OPTION_COMPLEX;
+}
+
+bool config_file_has_option(const char *text, const char *space, const char *option)
+{
+    int offset, length;
+    return config_file_find_option(text, space, option, &offset, &length) != CONFIG_FILE_OPTION_NONE;
 }
 
 //

@@ -20,13 +20,6 @@
 // the commands for all spaces. All functions run on the main thread.
 //
 
-enum config_file_option
-{
-    CONFIG_FILE_OPTION_NONE,
-    CONFIG_FILE_OPTION_SIMPLE,
-    CONFIG_FILE_OPTION_COMPLEX
-};
-
 bool config_file_exists(void);
 NSString *config_file_display_path(void);
 NSString *config_file_read(void);
@@ -34,6 +27,6 @@ bool config_file_create(const char *text);
 bool config_file_remove_commands(const char *old_text, const char *new_text);
 void config_file_open(void);
 
-enum config_file_option config_file_find_option(const char *text, const char *space, const char *option, int *offset, int *length);
+bool config_file_has_option(const char *text, const char *space, const char *option);
 
 #endif
