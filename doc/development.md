@@ -30,6 +30,7 @@ The other files in `src` come from upstream. Keep the changes to them small, so 
 | `space_list.m` | The spaces and their stable identifiers |
 | `config_file.m` | Finds and changes an option in the config file, and removes the commands that move to the settings file |
 | `settings_file.m` | Reads, writes and watches the settings file `config.toml` |
+| `shell.h` | Reads the lines of a shell script and finds the plain commands |
 | `toml.h` | Reads a part of TOML and changes one value in the text |
 | `command.c` | Runs a `yabai -m` command from inside yabai |
 | `saved.h` | The format of the saved spaces, apps and shortcuts |

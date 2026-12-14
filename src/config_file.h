@@ -5,11 +5,8 @@
 // NOTE: The config file is a shell script. This module changes only a value that is safe to change, and
 // keeps all other text. An option is simple if:
 //
-//          1. The command starts at the first column, so it is not in a condition or a loop.
-//          2. The command has only plain words. It has no variables, quotes or other commands.
-//          3. The option is in the file one time.
-//
-// A command can use a backslash to continue on the next line.
+//          1. The command is a plain line of the script, see shell.h. It is not in a condition or a loop.
+//          2. The option is in the file one time.
 //
 // The settings file can replace a command that sets only simple options for all spaces. The settings window
 // offers to move these commands. yabai keeps a copy of the old file with the extension ".bak".

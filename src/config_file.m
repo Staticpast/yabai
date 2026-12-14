@@ -4,28 +4,33 @@ extern char g_config_file[4096];
 // NOTE: Functions without files. The tests use them.
 //
 
-static inline bool config_file_is_word_char(char c)
+static bool config_file_is_number(struct shell_word word)
 {
-    return isalnum((unsigned char) c) || c == '_' || c == '-' || c == '.' || c == ':';
-}
-
-static inline bool config_file_word_equals(const char *word, int length, const char *text)
-{
-    return (int) strlen(text) == length && strncmp(word, text, length) == 0;
-}
-
-static inline bool config_file_is_number(const char *word, int length)
-{
-    for (int i = 0; i < length; ++i) {
-        if (!isdigit((unsigned char) word[i])) return false;
+    for (int i = 0; i < word.length; ++i) {
+        if (!isdigit((unsigned char) word.text[i])) return false;
     }
-    return length > 0;
+    return word.length > 0;
+}
+
+//
+// NOTE: The words after the prefix are the space and the pairs of an option and a value.
+//
+
+#define CONFIG_FILE_PREFIX_COUNT 3
+
+static bool config_file_is_plain_config(struct shell_reader *reader)
+{
+    static const char *prefix[CONFIG_FILE_PREFIX_COUNT] = { "yabai", "-m", "config" };
+
+    if (!reader->is_plain || (int) buf_len(reader->words) < CONFIG_FILE_PREFIX_COUNT) return false;
+    for (int i = 0; i < CONFIG_FILE_PREFIX_COUNT; ++i) {
+        if (!shell_word_equals(reader->words[i], prefix[i])) return false;
+    }
+    return true;
 }
 
 enum config_file_option config_file_find_option(const char *text, const char *space, const char *option, int *offset, int *length)
 {
-    static const char *prefix[] = { "yabai", "-m", "config" };
-
     int option_count = 0;
     bool is_simple = true;
     bool has_value = false;
@@ -36,90 +41,51 @@ enum config_file_option config_file_find_option(const char *text, const char *sp
         if (end < 4 || strncmp(text + end - 2, "sh", 2) != 0) is_simple = false;
     }
 
-    for (const char *c = text; *c;) {
-        const char *line = c;
-        const char *last_word = NULL;
-        int last_length = 0;
-
-        bool is_plain = config_file_is_word_char(*c);
-        bool is_value_next = false;
-        bool has_line_value = false;
+    struct shell_reader reader = { .next = text };
+    while (shell_next_line(&reader)) {
+        struct shell_word value = {0};
+        bool is_plain = config_file_is_plain_config(&reader);
         bool is_for_this_space = false;
-        int line_offset = 0;
-        int line_length = 0;
         int line_count = 0;
         int config_count = 0;
         int space_count = 0;
-        int word_count = 0;
-        int option_start = array_count(prefix);
+        int option_start = CONFIG_FILE_PREFIX_COUNT;
 
-        while (*c && *c != '\n') {
-            if (c[0] == '\\' && c[1] == '\n') { c += 2; continue; }
-            if (*c == ' ' || *c == '\t')        { c += 1; continue; }
+        for (int i = 0; i < (int) buf_len(reader.words); ++i) {
+            struct shell_word word = reader.words[i];
+            if (shell_word_equals(word, "config")) ++config_count;
 
-            if (*c == '#' && (c == line || c[-1] == ' ' || c[-1] == '\t')) {
-                c += strcspn(c, "\n");
-                break;
-            }
-
-            if (!config_file_is_word_char(*c)) {
-                is_plain = false;
-                c += 1;
-                continue;
-            }
-
-            const char *word = c;
-            while (config_file_is_word_char(*c)) ++c;
-            int word_length = c - word;
-
-            if (word_count < array_count(prefix) && !config_file_word_equals(word, word_length, prefix[word_count])) is_plain = false;
-
-            if (config_file_word_equals(word, word_length, "config")) ++config_count;
-
-            if (last_word && config_file_word_equals(last_word, last_length, "config") && config_file_word_equals(word, word_length, "--space")) {
+            if (i > 0 && shell_word_equals(reader.words[i - 1], "config") && shell_word_equals(word, "--space")) {
                 ++space_count;
                 option_start += 2;
             }
 
             // NOTE: A space can have another selector, for example a label. It can be the space that the caller looks for.
-            if (last_word && config_file_word_equals(last_word, last_length, "--space")) {
-                bool is_number = config_file_is_number(word, word_length);
+            if (i > 0 && shell_word_equals(reader.words[i - 1], "--space")) {
+                bool is_number = config_file_is_number(word);
                 if (!is_number) is_plain = false;
-                if (space && (!is_number || config_file_word_equals(word, word_length, space))) is_for_this_space = true;
+                if (space && (!is_number || shell_word_equals(word, space))) is_for_this_space = true;
             }
 
-            bool is_option = config_file_word_equals(word, word_length, option);
-            if (is_option) ++line_count;
+            if (!shell_word_equals(word, option)) continue;
+            ++line_count;
 
-            // NOTE: The words after "config" and the space are pairs of an option and a value.
-            if (is_value_next) {
-                line_offset = word - text;
-                line_length = word_length;
-                has_line_value = true;
-                is_value_next = false;
-            } else if (is_option && word_count >= option_start && (word_count - option_start) % 2 == 0) {
-                is_value_next = true;
-            }
-
-            last_word = word;
-            last_length = word_length;
-            ++word_count;
+            bool is_option = i >= option_start && (i - option_start) % 2 == 0;
+            if (is_option && i + 1 < (int) buf_len(reader.words)) value = reader.words[i + 1];
         }
 
         // NOTE: A line can have more than one command. Then it can be for all spaces and for one space.
         bool is_for_caller = space ? is_for_this_space : space_count == 0 || space_count < config_count;
-        if (line_count && is_for_caller) {
-            option_count += line_count;
-            if (!is_plain || !has_line_value) is_simple = false;
+        if (!line_count || !is_for_caller) continue;
 
-            if (has_line_value) {
-                *offset = line_offset;
-                *length = line_length;
-                has_value = true;
-            }
+        option_count += line_count;
+        if (!is_plain || !value.length) is_simple = false;
+
+        if (value.length) {
+            *offset = value.text - text;
+            *length = value.length;
+            has_value = true;
         }
-
-        if (*c) ++c;
     }
 
     if (!option_count) return CONFIG_FILE_OPTION_NONE;
@@ -148,8 +114,6 @@ static char *config_file_text_with_option(const char *text, const char *space, c
 
 static char *config_file_text_without_simple_commands(const char *text, const char *const *options, int option_count, int *offsets, int *lengths)
 {
-    static const char *prefix[] = { "yabai", "-m", "config" };
-
     bool is_simple[option_count];
     bool is_moved[option_count];
     bool has_moved = false;
@@ -163,59 +127,25 @@ static char *config_file_text_without_simple_commands(const char *text, const ch
     int used = 0;
     if (!result) return NULL;
 
-    for (const char *c = text; *c;) {
-        const char *line = c;
-        bool is_plain = config_file_is_word_char(*c);
+    struct shell_reader reader = { .next = text };
+    while (shell_next_line(&reader)) {
+        int word_count = buf_len(reader.words);
+        int simple_count = 0;
         bool is_in_line[option_count];
-        int word_count = 0;
-        int option = -1;
 
-        for (int i = 0; i < option_count; ++i) is_in_line[i] = false;
-
-        while (*c && *c != '\n') {
-            if (c[0] == '\\' && c[1] == '\n') { c += 2; continue; }
-            if (*c == ' ' || *c == '\t')        { c += 1; continue; }
-
-            if (*c == '#' && (c == line || c[-1] == ' ' || c[-1] == '\t')) {
-                c += strcspn(c, "\n");
-                break;
-            }
-
-            if (!config_file_is_word_char(*c)) {
-                is_plain = false;
-                c += 1;
-                continue;
-            }
-
-            const char *word = c;
-            while (config_file_is_word_char(*c)) ++c;
-            int word_length = c - word;
-
-            if (word_count < array_count(prefix)) {
-                if (!config_file_word_equals(word, word_length, prefix[word_count])) is_plain = false;
-            } else if ((word_count - array_count(prefix)) % 2 == 0) {
-                option = -1;
-                for (int i = 0; i < option_count; ++i) {
-                    if (is_simple[i] && config_file_word_equals(word, word_length, options[i])) option = i;
-                }
-                if (option == -1) is_plain = false;
-            } else if (option != -1 && offsets[option] == word - text) {
-                is_in_line[option] = true;
-            } else {
-                is_plain = false;
-            }
-
-            ++word_count;
+        // NOTE: A simple option is in the file one time, so its value is in this line or in no other line.
+        for (int i = 0; i < option_count; ++i) {
+            is_in_line[i] = is_simple[i] && offsets[i] >= reader.line - text && offsets[i] < reader.next - text;
+            simple_count += is_in_line[i];
         }
 
-        if (*c) ++c;
-
-        if (is_plain && word_count > array_count(prefix) && (word_count - array_count(prefix)) % 2 == 0) {
+        // NOTE: Each option of the command must be simple.
+        if (config_file_is_plain_config(&reader) && simple_count && word_count == CONFIG_FILE_PREFIX_COUNT + 2 * simple_count) {
             for (int i = 0; i < option_count; ++i) is_moved[i] |= is_in_line[i];
             has_moved = true;
         } else {
-            memcpy(result + used, line, c - line);
-            used += c - line;
+            memcpy(result + used, reader.line, reader.next - reader.line);
+            used += reader.next - reader.line;
         }
     }
 

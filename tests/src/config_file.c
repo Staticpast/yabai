@@ -162,3 +162,26 @@ TEST_FUNC(config_file_removes_the_commands_that_the_settings_file_can_have,
     // One command moves and the other stays.
     TEST_CHECK(config_file_test_move("yabai -m config layout $layout\nyabai -m config window_gap 10\n", "yabai -m config layout $layout\n", "10", NULL), true);
 });
+
+static const char *config_file_test_block[] = {
+    "if [ \"$(hostname)\" = work ]; then\nyabai -m config window_gap 10\nfi\n",
+    "for i in 1 2; do\nyabai -m config window_gap 10\ndone\n",
+    "work() {\nyabai -m config window_gap 10\n}\n",
+    "case $1 in\na)\nyabai -m config window_gap 10\n;;\nesac\n",
+    "[ -n \"$WORK\" ] &&\n\n# Work\nyabai -m config window_gap 10\n",
+    "cat <<-'EOT'\nyabai -m config window_gap 10\n\tEOT\n",
+    "echo \"\nyabai -m config window_gap 10\n\"\n"
+};
+
+TEST_FUNC(config_file_keeps_the_commands_in_a_block,
+{
+    for (int i = 0; i < array_count(config_file_test_block); ++i) {
+        TEST_CHECK(config_file_test_move(config_file_test_block[i], NULL, NULL, NULL), true);
+        TEST_CHECK(config_file_test_find(config_file_test_block[i]), CONFIG_FILE_OPTION_COMPLEX);
+
+        // The block ends, so the next command can move.
+        char text[256];
+        snprintf(text, sizeof(text), "%syabai -m config layout bsp\n", config_file_test_block[i]);
+        TEST_CHECK(config_file_test_move(text, config_file_test_block[i], NULL, "bsp"), true);
+    }
+});

@@ -22,6 +22,7 @@ typedef TEST_SIG(function);
 #include "menu_bar.c"
 #include "app_rules.c"
 #include "toml.c"
+#include "shell.c"
 #include "config_file.c"
 #include "settings_file.c"
 #include "settings.c"
@@ -66,6 +67,8 @@ typedef TEST_SIG(function);
     TEST_ENTRY(menu_bar_kind_uses_fullscreen_before_the_layout) \
     TEST_ENTRY(menu_bar_space_falls_back_to_the_active_display) \
     TEST_ENTRY(config_file_new_path_matches_the_search_order) \
+    TEST_ENTRY(shell_reads_the_words_of_a_line) \
+    TEST_ENTRY(shell_finds_the_end_of_a_block) \
     TEST_ENTRY(app_rules_pattern_matches_only_the_name) \
     TEST_ENTRY(settings_finds_the_settings_that_a_message_changes) \
     TEST_ENTRY(settings_config_message_changes_its_setting) \
@@ -76,6 +79,7 @@ typedef TEST_SIG(function);
     TEST_ENTRY(settings_control_uses_the_file_and_the_start) \
     TEST_ENTRY(settings_window_shows_the_values_of_the_selected_space) \
     TEST_ENTRY(config_file_removes_the_commands_that_the_settings_file_can_have) \
+    TEST_ENTRY(config_file_keeps_the_commands_in_a_block) \
     TEST_ENTRY(toml_reads_the_values_of_the_root_table) \
     TEST_ENTRY(toml_keeps_the_tables_apart) \
     TEST_ENTRY(toml_gives_the_line_of_an_error) \
