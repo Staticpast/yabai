@@ -2633,6 +2633,9 @@ static void window_manager_validate_windows_on_space(struct window_manager *wm, 
             struct window *window = window_manager_find_window(wm, view_window_list[i]);
             if (!window) continue;
 
+            // NOTE: A window can change space during a drag. It stays in its view until MOUSE_UP.
+            if (window == g_mouse_state.window) continue;
+
             //
             // @cleanup
             //
@@ -2655,6 +2658,9 @@ static void window_manager_validate_windows_on_space(struct window_manager *wm, 
 
 static void window_manager_check_for_windows_on_space(struct window_manager *wm, struct view *view, uint32_t *window_list, int window_count)
 {
+    int old_view_count = 0;
+    struct view **old_view_list = ts_alloc_list(struct view *, window_count);
+
     for (int i = 0; i < window_count; ++i) {
         struct window *window = window_manager_find_window(wm, window_list[i]);
         if (!window || !window_manager_should_manage_window(window)) continue;
@@ -2664,6 +2670,9 @@ static void window_manager_check_for_windows_on_space(struct window_manager *wm,
 
         struct view *existing_view = window_manager_find_managed_window(wm, window);
         if (existing_view && existing_view->layout != VIEW_FLOAT && existing_view != view) {
+
+            // NOTE: A window can change space during a drag. It stays in its view until MOUSE_UP.
+            if (window == g_mouse_state.window) continue;
 
             //
             // @cleanup
@@ -2680,6 +2689,7 @@ static void window_manager_check_for_windows_on_space(struct window_manager *wm,
             window_manager_remove_managed_window(wm, window->id);
             window_manager_purify_window(wm, window);
             view_set_flag(existing_view, VIEW_IS_DIRTY);
+            old_view_list[old_view_count++] = existing_view;
         }
 
         if (!existing_view || (existing_view->layout != VIEW_FLOAT && existing_view != view)) {
@@ -2699,6 +2709,11 @@ static void window_manager_check_for_windows_on_space(struct window_manager *wm,
             window_manager_add_managed_window(wm, window, view);
             view_set_flag(view, VIEW_IS_DIRTY);
         }
+    }
+
+    // NOTE: The caller flushes only its own view. A view that lost a window can be visible on another display.
+    for (int i = 0; i < old_view_count; ++i) {
+        if (view_is_dirty(old_view_list[i])) view_flush(old_view_list[i]);
     }
 }
 

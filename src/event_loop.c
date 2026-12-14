@@ -1385,8 +1385,20 @@ static EVENT_HANDLER(MOUSE_UP)
         } else if (a_node) {
             mouse_drop_no_target(&g_space_manager, &g_window_manager, src_view, dst_view, g_mouse_state.window, a_node);
         }
-    } else if (info.changed_position || info.changed_size) {
-        mouse_drop_try_adjust_bsp_grid(&g_window_manager, src_view, g_mouse_state.window, &info);
+    } else {
+
+        //
+        // NOTE: The window can be on another space without a change of position, for example when the
+        // user holds it and changes space. Move it to the view of that space.
+        //
+
+        uint64_t window_sid = window_space(g_mouse_state.window->id);
+        if (window_sid && window_sid != src_view->sid) {
+            struct view *dst_view = space_manager_find_view(&g_space_manager, window_sid);
+            mouse_drop_no_target(&g_space_manager, &g_window_manager, src_view, dst_view, g_mouse_state.window, NULL);
+        } else if (info.changed_position || info.changed_size) {
+            mouse_drop_try_adjust_bsp_grid(&g_window_manager, src_view, g_mouse_state.window, &info);
+        }
     }
 
 err:
