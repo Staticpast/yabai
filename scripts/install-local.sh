@@ -34,7 +34,16 @@ cp "$binary" "$staged"
 chmod 755 "$staged"
 mv -f "$staged" "$target"
 
-if pgrep -x yabai > /dev/null; then
+# Versions before 8.1.0 use the upstream service name. Remove that service, or two services start yabai.
+old_service="com.asmvik.yabai"
+old_plist="$HOME/Library/LaunchAgents/$old_service.plist"
+if [ -f "$old_plist" ]; then
+    launchctl bootout "gui/$UID/$old_service" 2> /dev/null || true
+    rm "$old_plist"
+    echo "Removed the $old_service service. Allow yabai in System Settings > Privacy & Security > Accessibility again."
+fi
+
+if [ -f "$HOME/Library/LaunchAgents/com.staticpast.yabai.plist" ] && pgrep -x yabai > /dev/null; then
     "$target" --restart-service
 else
     "$target" --start-service

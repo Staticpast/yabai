@@ -54,6 +54,8 @@ The scripting addition is not tested with this build.
 
 To upgrade, run `brew upgrade staticpast/tap/yabai`. Homebrew puts each version at a new path, so do steps 3 and 4 again after an upgrade.
 
+Versions before v8.1.0 use the upstream identifier `com.asmvik.yabai`. Version 8.1.0 and later use `com.staticpast.yabai`. Before you upgrade from an earlier version, run `yabai --stop-service` and `yabai --uninstall-service`. After the upgrade, run `yabai --start-service` and allow yabai in Accessibility again. `scripts/install-local.sh` removes the old service for you.
+
 To keep the permission between upgrades, do not use Homebrew. Download the [latest release](https://github.com/Staticpast/yabai/releases/latest) to a fixed path in step 2. Use the same commands to upgrade, then restart the service:
 
 ```bash
