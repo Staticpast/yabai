@@ -50,6 +50,13 @@ bool application_observe(struct application *application)
             } else {
                 if (result == kAXErrorCannotComplete) application->ax_retry = true;
                 debug("%s: error '%s' for application '%s' and notification '%s'\n", __FUNCTION__, ax_error_str[-result], application->name, ax_application_notification_str[i]);
+
+                //
+                // NOTE: The application did not answer in time. Stop here, because each further attempt
+                // blocks for the full timeout if the application is frozen.
+                //
+
+                if (result == kAXErrorCannotComplete) break;
             }
         }
 
