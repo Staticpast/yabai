@@ -1,6 +1,6 @@
 #include <Foundation/Foundation.h>
 
-#include <mach-o/getsect.h>
+#include <crt_externs.h>
 #include <mach-o/dyld.h>
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
@@ -129,31 +129,6 @@ static Class dump_class_info_by_name(const char *name)
     return c;
 }
 
-static uint64_t static_base_address(void)
-{
-    const struct segment_command_64 *command = getsegbyname("__TEXT");
-    uint64_t addr = command->vmaddr;
-    return addr;
-}
-
-static uint64_t image_slide(void)
-{
-    char path[1024];
-    uint32_t size = sizeof(path);
-
-    if (_NSGetExecutablePath(path, &size) != 0) {
-        return -1;
-    }
-
-    for (uint32_t i = 0; i < _dyld_image_count(); i++) {
-        if (strcmp(_dyld_get_image_name(i), path) == 0) {
-            return _dyld_get_image_vmaddr_slide(i);
-        }
-    }
-
-    return 0;
-}
-
 static uint64_t hex_find_seq(uint64_t baddr, const char *c_pattern)
 {
     if (!baddr || !c_pattern) return 0;
@@ -269,7 +244,7 @@ static void init_instances()
     NSOperatingSystemVersion os_version = [[NSProcessInfo processInfo] operatingSystemVersion];
     if (!verify_os_version(os_version)) return;
 
-    uint64_t baseaddr = static_base_address() + image_slide();
+    uint64_t baseaddr = (uint64_t) _NSGetMachExecuteHeader();
 
     uint64_t dock_spaces_addr = hex_find_seq(baseaddr + get_dock_spaces_offset(os_version), get_dock_spaces_pattern(os_version));
     if (dock_spaces_addr == 0) {
