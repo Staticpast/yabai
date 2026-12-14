@@ -4,7 +4,7 @@
 //
 
 #define SETTINGS_SHOWN_KEY @"SettingsShown"
-#define SETTINGS_MOVE_CLOSED_KEY @"MoveOfferClosed"
+#define SETTINGS_MOVE_NOTICE_KEY @"MoveNoticeShown"
 #define SETTINGS_WIDTH      540
 #define SETTINGS_MARGIN     20
 #define SETTINGS_CARD_WIDTH (SETTINGS_WIDTH - 2 * SETTINGS_MARGIN)
@@ -41,8 +41,6 @@ static const struct { const char *title; const char *symbol; } settings_pane[] =
     NSView *lock_banner;
     NSView *error_banner;
     NSTextField *error_text;
-    NSView *move_banner;
-    NSTextField *move_text;
     NSSwitch *updates_toggle;
     NSSwitch *dock_toggle;
     NSTextField *bar_edge[2];
@@ -263,24 +261,6 @@ static Settings *g_settings;
     return [self card:@[row]];
 }
 
-//
-// NOTE: The settings file can have the options that the config file sets with plain commands.
-//
-
-- (NSView *)createMoveBanner
-{
-    NSImageView *icon = [NSImageView imageViewWithImage:[NSImage imageWithSystemSymbolName:@"arrow.right.doc.on.clipboard" accessibilityDescription:nil]];
-    [icon setContentTintColor:[NSColor secondaryLabelColor]];
-    move_text = [self smallLabel:@"" width:SETTINGS_CARD_WIDTH - 190];
-    NSButton *move = [NSButton buttonWithTitle:@"Move" target:self action:@selector(moveSettings:)];
-    NSButton *close = [NSButton buttonWithImage:[NSImage imageWithSystemSymbolName:@"xmark" accessibilityDescription:@"Do not show this again"] target:self action:@selector(closeMoveOffer:)];
-    [close setBordered:NO];
-    [close setToolTip:@"Do not show this again"];
-    NSView *row = [self rowWithLeft:@[icon, move_text] right:@[move, close]];
-    [[row heightAnchor] constraintGreaterThanOrEqualToAnchor:[move_text heightAnchor] constant:16].active = YES;
-    return [self card:@[row]];
-}
-
 - (NSView *)layoutPane
 {
     space_popup = [[[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO] autorelease];
@@ -407,7 +387,7 @@ static Settings *g_settings;
 
     config_path = [self smallLabel:@"" width:250];
     config_button = [NSButton buttonWithTitle:@"" target:self action:@selector(configFile:)];
-    config_move = [NSButton buttonWithTitle:@"Move" target:self action:@selector(moveSettings:)];
+    config_move = [NSButton buttonWithTitle:@"Move…" target:self action:@selector(moveSettings:)];
     [config_move setToolTip:@"Move the plain settings and rules to config.toml"];
     NSStackView *config_text = [self vertical:@[[NSTextField labelWithString:@"Config file"], config_path] spacing:2];
     [config_text setEdgeInsets:NSEdgeInsetsMake(8, 0, 8, 0)];
@@ -493,9 +473,8 @@ static Settings *g_settings;
     NSArray *panes = @[[self layoutPane], [self windowsPane], [self appsPane], [self mousePane], [self shortcutsPane], [self generalPane], [self advancedPane]];
     lock_banner = [self createLockBanner];
     error_banner = [self createErrorBanner];
-    move_banner = [self createMoveBanner];
 
-    content = [self vertical:@[error_banner, move_banner, lock_banner] spacing:20];
+    content = [self vertical:@[error_banner, lock_banner] spacing:20];
     for (int i = 0; i < array_count(settings_pane); ++i) {
         pane[i] = panes[i];
         [content addArrangedSubview:pane[i]];
@@ -962,28 +941,32 @@ static NSString *settings_window_movable_text(struct settings_file_movable movab
     return [parts componentsJoinedByString:@" and "];
 }
 
+static struct settings_file_movable settings_window_movable(void)
+{
+    return settings_file_count_movable(settings_file_error() ? nil : config_file_read());
+}
+
 //
-// NOTE: The user can close the offer. The button next to the config file stays while there is something to move.
+// NOTE: The row of the config file has a button while the config file has something to move.
 //
 
 - (void)showConfigFile
 {
     bool has_config_file = config_file_exists();
     NSString *error = settings_file_error();
-    bool is_closed = [[NSUserDefaults standardUserDefaults] boolForKey:SETTINGS_MOVE_CLOSED_KEY];
-    NSString *config_text = error ? nil : config_file_read();
-    struct settings_file_movable movable = settings_file_count_movable(config_text);
+    struct settings_file_movable movable = settings_window_movable();
     bool can_move = movable.settings || movable.rules;
 
     [lock_banner setHidden:locked == 0];
     [error_banner setHidden:!error];
-    [move_banner setHidden:!can_move || is_closed];
     [config_move setHidden:!can_move];
-    if (error)    [error_text setStringValue:[NSString stringWithFormat:@"This window cannot save a change, because config.toml has an error. %@.", error]];
-    if (can_move) [move_text setStringValue:[NSString stringWithFormat:@"Your config file has %@ that config.toml can have. Yabai keeps a copy of the config file.", settings_window_movable_text(movable)]];
+    if (error) [error_text setStringValue:[NSString stringWithFormat:@"This window cannot save a change, because config.toml has an error. %@.", error]];
+
+    NSString *config_text = has_config_file ? config_file_display_path() : @"A script for signals, conditions and other commands";
+    if (can_move) config_text = [config_text stringByAppendingFormat:@"\nHas %@ that config.toml can have", settings_window_movable_text(movable)];
 
     [settings_path setStringValue:settings_file_display_path()];
-    [config_path setStringValue:has_config_file ? config_file_display_path() : @"A script for signals, conditions and other commands"];
+    [config_path setStringValue:config_text];
     [config_button setTitle:has_config_file ? @"Edit" : @"Create…"];
 }
 
@@ -1166,23 +1149,76 @@ static NSString *settings_window_movable_text(struct settings_file_movable movab
 - (void)moveSettings:(id)sender
 {
     (void) sender;
-    settings_file_move_from_config_file();
-    event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
+    settings_ask_to_move();
 }
 
-- (void)closeMoveOffer:(id)sender
-{
-    (void) sender;
-    [[NSUserDefaults standardUserDefaults] setBool:YES forKey:SETTINGS_MOVE_CLOSED_KEY];
-    [self showConfigFile];
-    [self fitWindow];
-}
 @end
 
 void settings_show(void)
 {
     if (!g_settings) g_settings = [[Settings alloc] init];
     [g_settings show];
+}
+
+//
+// NOTE: The General pane has the row of the config file with the Move button.
+//
+
+void settings_show_general(void)
+{
+    settings_show();
+    for (int i = 0; i < array_count(settings_pane); ++i) {
+        if (string_equals(settings_pane[i].title, "General")) [g_settings selectPane:i];
+    }
+    [g_settings fitWindow];
+}
+
+//
+// NOTE: The title of the menu item, for example "Move 3 Settings and 1 Rule to config.toml…".
+//
+
+NSString *settings_move_title(void)
+{
+    struct settings_file_movable movable = settings_window_movable();
+    if (!movable.settings && !movable.rules) return nil;
+    NSString *text = [[settings_window_movable_text(movable) capitalizedString] stringByReplacingOccurrencesOfString:@" And " withString:@" and "];
+    return [NSString stringWithFormat:@"Move %@ to config.toml…", text];
+}
+
+//
+// NOTE: Without the notice, a user with a config file from an older version learns about the settings file
+// only in the settings window. The notice shows one time.
+//
+
+void settings_notify_move(void)
+{
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    struct settings_file_movable movable = settings_window_movable();
+    if ((!movable.settings && !movable.rules) || [defaults boolForKey:SETTINGS_MOVE_NOTICE_KEY]) return;
+
+    [defaults setBool:YES forKey:SETTINGS_MOVE_NOTICE_KEY];
+    NSString *text = [NSString stringWithFormat:@"Your config file has %@ that config.toml can have. Click to see them in the settings.", settings_window_movable_text(movable)];
+    notify_deliver(@"Settings", text, NOTIFY_ACTION_SETTINGS);
+}
+
+void settings_ask_to_move(void)
+{
+    struct settings_file_movable movable = settings_window_movable();
+    if (!movable.settings && !movable.rules) return;
+
+    NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+    [alert setMessageText:[NSString stringWithFormat:@"Move %@ from your config file to config.toml?", settings_window_movable_text(movable)]];
+    [alert setInformativeText:@"The settings window can then change them. Yabai keeps a copy of the config file with the extension .bak. Lines with variables or conditions stay in the config file."];
+    [alert addButtonWithTitle:@"Move"];
+    [alert addButtonWithTitle:@"Cancel"];
+
+    // NOTE: yabai is not in the Dock, so the user cannot find a message that is behind a window.
+    [[alert window] setLevel:NSFloatingWindowLevel];
+    [NSApp activateIgnoringOtherApps:YES];
+    if ([alert runModal] != NSAlertFirstButtonReturn) return;
+
+    settings_file_move_from_config_file();
+    event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
 }
 
 void settings_bring_to_front(void)
