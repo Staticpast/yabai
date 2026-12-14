@@ -107,7 +107,7 @@ static bool config_file_test_move_for(const char *text, const char *space, const
     int lengths[2];
     const char *values[] = { gap, layout };
 
-    char *moved = config_file_text_without_simple_commands(text, space, options, 2, offsets, lengths);
+    char *moved = config_file_text_without_simple_commands(text, space, options, NULL, 2, offsets, lengths);
     bool result = expected ? moved && string_equals(moved, expected) : moved == NULL;
     if (!result) printf("got: %s\n", moved ? moved : "(null)");
 
@@ -182,6 +182,48 @@ TEST_FUNC(config_file_keeps_the_commands_in_a_block,
     }
 });
 
+static const char *config_file_test_options[] = { "window_gap", "layout", "top_padding" };
+static const bool config_file_test_wants_gap[] = { true, false, false };
+static const bool config_file_test_wants_none[] = { false, false, false };
+
+TEST_FUNC(config_file_removes_only_the_commands_with_a_wanted_option,
+{
+    const char *const *options = config_file_test_options;
+    const bool *wants_gap = config_file_test_wants_gap;
+    const bool *wants_none = config_file_test_wants_none;
+    int offsets[3];
+    int lengths[3];
+
+    // The other option of the command moves with the wanted option. The other commands stay.
+    const char *text = "yabai -m config layout bsp\nyabai -m config window_gap 6 top_padding 8\n";
+    char *moved = config_file_text_without_simple_commands(text, NULL, options, wants_gap, 3, offsets, lengths);
+    TEST_CHECK(moved && string_equals(moved, "yabai -m config layout bsp\n"), true);
+    TEST_CHECK(lengths[0], 1);
+    TEST_CHECK(lengths[1], 0);
+    TEST_CHECK(lengths[2], 1);
+    TEST_CHECK(text[offsets[0]], '6');
+    TEST_CHECK(text[offsets[2]], '8');
+    free(moved);
+
+    TEST_CHECK(config_file_text_without_simple_commands(text, NULL, options, wants_none, 3, offsets, lengths) == NULL, true);
+
+    // A command with an option that is not simple stays.
+    const char *complex = "yabai -m config window_gap 6 layout $layout\n";
+    TEST_CHECK(config_file_text_without_simple_commands(complex, NULL, options, wants_gap, 3, offsets, lengths) == NULL, true);
+});
+
+TEST_FUNC(config_file_copy_has_the_lines_of_the_file,
+{
+    const char *copy = "#!/bin/sh\nyabai -m config layout bsp\nyabai -m config window_gap 6\necho end";
+    TEST_CHECK(config_file_copy_has_lines(copy, copy), true);
+    TEST_CHECK(config_file_copy_has_lines(copy, "#!/bin/sh\nyabai -m config window_gap 6\necho end\n"), true);
+    TEST_CHECK(config_file_copy_has_lines(copy, ""), true);
+    TEST_CHECK(config_file_copy_has_lines(copy, "#!/bin/sh\nyabai -m config window_gap 8\n"), false);
+    TEST_CHECK(config_file_copy_has_lines(copy, "yabai -m config window_gap 6\nyabai -m config layout bsp\n"), false);
+    TEST_CHECK(config_file_copy_has_lines(copy, "yabai -m config layout\n"), false);
+    TEST_CHECK(config_file_copy_has_lines("", "echo\n"), false);
+});
+
 TEST_FUNC(config_file_copy_has_the_mode_of_the_file,
 {
     @autoreleasepool {
@@ -201,6 +243,16 @@ TEST_FUNC(config_file_copy_has_the_mode_of_the_file,
         TEST_CHECK(stat([copy UTF8String], &info) == 0 && (info.st_mode & 07777) == 0700, true);
         TEST_CHECK([[NSString stringWithContentsOfFile:copy encoding:NSUTF8StringEncoding error:nil] isEqualToString:@"old"], true);
         TEST_CHECK([config_file_read() isEqualToString:@"new"], true);
+
+        // The first copy has all lines of the file, so one more removal makes no copy. A new line makes one.
+        NSString *second_copy = [@(g_config_file) stringByAppendingString:@".bak.2"];
+        TEST_CHECK(user_file_write(g_config_file, "a\nb\nc\n"), true);
+        TEST_CHECK(config_file_remove_commands("a\nb\nc\n", "a\nc\n"), true);
+        TEST_CHECK(config_file_remove_commands("a\nc\n", "c\n"), true);
+        TEST_CHECK([[NSString stringWithContentsOfFile:second_copy encoding:NSUTF8StringEncoding error:nil] isEqualToString:@"a\nb\nc\n"], true);
+        TEST_CHECK(file_exists((char *) [[@(g_config_file) stringByAppendingString:@".bak.3"] UTF8String]), false);
+        TEST_CHECK(config_file_remove_commands("c\nd\n", "d\n"), true);
+        TEST_CHECK(file_exists((char *) [[@(g_config_file) stringByAppendingString:@".bak.3"] UTF8String]), true);
 
         [[NSFileManager defaultManager] removeItemAtPath:@(root) error:nil];
         snprintf(g_config_file, sizeof(g_config_file), "%s", old_config_file);

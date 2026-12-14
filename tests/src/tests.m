@@ -86,6 +86,8 @@ typedef TEST_SIG(function);
     TEST_ENTRY(settings_window_shows_the_values_of_the_selected_space) \
     TEST_ENTRY(config_file_removes_the_commands_that_the_settings_file_can_have) \
     TEST_ENTRY(config_file_keeps_the_commands_in_a_block) \
+    TEST_ENTRY(config_file_removes_only_the_commands_with_a_wanted_option) \
+    TEST_ENTRY(config_file_copy_has_the_lines_of_the_file) \
     TEST_ENTRY(config_file_copy_has_the_mode_of_the_file) \
     TEST_ENTRY(config_file_new_text_has_no_config_commands) \
     TEST_ENTRY(config_file_removes_the_commands_for_one_space) \

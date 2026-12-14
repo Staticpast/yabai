@@ -116,8 +116,11 @@ bool config_file_has_option(const char *text, const char *space, const char *opt
 // or NULL if there are none. Each moved option gets the place of its value in the old text. The other options
 // get a length of 0. Free the result.
 //
+// The caller can want only some of the options. Then a command moves only if it sets one of them. The other
+// options of that command move with it.
+//
 
-static char *config_file_text_without_simple_commands(const char *text, const char *space, const char *const *options, int option_count, int *offsets, int *lengths)
+static char *config_file_text_without_simple_commands(const char *text, const char *space, const char *const *options, const bool *is_wanted, int option_count, int *offsets, int *lengths)
 {
     // NOTE: A command for one space has "--space" and the number of the space after the prefix.
     int prefix_count = CONFIG_FILE_PREFIX_COUNT + (space ? 2 : 0);
@@ -139,12 +142,14 @@ static char *config_file_text_without_simple_commands(const char *text, const ch
     while (shell_next_line(&reader)) {
         int word_count = buf_len(reader.words);
         int simple_count = 0;
+        int wanted_count = 0;
         bool is_in_line[option_count];
 
         // NOTE: A simple option is in the file one time, so its value is in this line or in no other line.
         for (int i = 0; i < option_count; ++i) {
             is_in_line[i] = is_simple[i] && offsets[i] >= reader.line - text && offsets[i] < reader.next - text;
             simple_count += is_in_line[i];
+            wanted_count += is_in_line[i] && (!is_wanted || is_wanted[i]);
         }
 
         bool is_for_caller = config_file_is_plain_config(&reader) && word_count >= prefix_count;
@@ -153,7 +158,7 @@ static char *config_file_text_without_simple_commands(const char *text, const ch
         }
 
         // NOTE: Each option of the command must be simple.
-        if (is_for_caller && simple_count && word_count == prefix_count + 2 * simple_count) {
+        if (is_for_caller && wanted_count && word_count == prefix_count + 2 * simple_count) {
             for (int i = 0; i < option_count; ++i) is_moved[i] |= is_in_line[i];
             has_moved = true;
         } else {
@@ -401,8 +406,34 @@ bool config_file_create(void)
 }
 
 //
+// NOTE: True if the copy has each line of the text, in the same order. Then the copy has all that the user wrote.
+//
+
+static bool config_file_copy_has_lines(const char *copy, const char *text)
+{
+    while (*text) {
+        size_t length = strcspn(text, "\n");
+        bool is_found = false;
+
+        while (*copy && !is_found) {
+            size_t copy_length = strcspn(copy, "\n");
+            is_found = copy_length == length && strncmp(copy, text, length) == 0;
+            copy += copy_length + (copy[copy_length] == '\n');
+        }
+
+        if (!is_found) return false;
+        text += length + (text[length] == '\n');
+    }
+
+    return true;
+}
+
+//
 // NOTE: Does not replace a file, because it can be a copy that the user made. The copy has the mode of the
 // config file, because the file can be private or executable.
+//
+// A change in the settings window removes one command at a time. yabai does not make one more copy while the
+// last copy has all lines of the config file.
 //
 
 static bool config_file_save_copy(const char *text)
@@ -410,13 +441,20 @@ static bool config_file_save_copy(const char *text)
     struct stat info;
     if (stat(g_config_file, &info) == -1) return false;
 
+    NSString *last_copy = nil;
     for (int i = 1; i < 10; ++i) {
         char path[sizeof(g_config_file) + 16];
         if (i == 1) snprintf(path, sizeof(path), "%s.bak", g_config_file);
         else        snprintf(path, sizeof(path), "%s.bak.%d", g_config_file, i);
 
+        if (file_exists(path)) {
+            last_copy = [NSString stringWithContentsOfFile:@(path) encoding:NSUTF8StringEncoding error:nil];
+            continue;
+        }
+
+        if (last_copy && config_file_copy_has_lines([last_copy UTF8String], text)) return true;
+
         FILE *handle = fopen(path, "wx");
-        if (!handle && errno == EEXIST) continue;
         if (!handle) return false;
 
         bool success = fchmod(fileno(handle), info.st_mode & 07777) == 0 && fputs(text, handle) != EOF;
@@ -424,7 +462,7 @@ static bool config_file_save_copy(const char *text)
         return success;
     }
 
-    return false;
+    return last_copy && config_file_copy_has_lines([last_copy UTF8String], text);
 }
 
 bool config_file_remove_commands(const char *old_text, const char *new_text)

@@ -843,12 +843,15 @@ static Settings *g_settings;
 }
 
 //
-// NOTE: One space can have its own commands in the config file.
+// NOTE: One space can have its own commands in the config file. A setting has no lock if the settings file can
+// have its command. The command moves when the user changes the setting.
 //
 
 - (void)loadControl:(uint32_t)set_at_start space:(NSDictionary *)space
 {
-    const char *text = [config_file_read() UTF8String];
+    NSString *config_text = config_file_read();
+    NSString *movable_text = settings_file_error() ? nil : config_text;
+    const char *text = [config_text UTF8String];
 
     uint32_t for_space = 0;
     uint32_t for_all = 0;
@@ -857,8 +860,12 @@ static Settings *g_settings;
         else                                for_all   |= 1u << i;
     }
 
-    locked = settings_locked(text, NULL, for_all, set_at_start);
-    if (space) locked |= settings_locked(text, [[space[@"index"] stringValue] UTF8String], for_space, [space[@"set_at_start"] unsignedIntValue]);
+    locked = settings_locked(text, NULL, for_all, set_at_start) & ~settings_file_movable_settings(movable_text, 0);
+    if (space) {
+        int index = [space[@"index"] intValue];
+        uint32_t locked_for_space = settings_locked(text, [[space[@"index"] stringValue] UTF8String], for_space, [space[@"set_at_start"] unsignedIntValue]);
+        locked |= locked_for_space & ~settings_file_movable_settings(movable_text, index);
+    }
 }
 
 - (void)loadValues:(NSDictionary *)new_values setAtStart:(uint32_t)set_at_start apps:(NSDictionary *)new_apps spaces:(NSArray *)new_spaces
@@ -1012,7 +1019,8 @@ static NSString *settings_window_movable_text(struct settings_file_movable movab
         else              for_all[key] = new_values[key];
     }
 
-    // NOTE: One write for all values of a table. If the settings file cannot write, it loads the old values into the window.
+    // NOTE: One write for all values of a table. If the settings file cannot write, it loads the old values into the
+    // window. A command of the config file for one of the settings moves to the settings file with this write.
     if ([for_all count] && !settings_file_set(for_all)) [for_all removeAllObjects];
     if ([for_space count] && !settings_file_set_space([space[@"index"] intValue], for_space)) [for_space removeAllObjects];
 

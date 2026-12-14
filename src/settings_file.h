@@ -28,6 +28,9 @@ void settings_file_refresh(void);
 // the old values into the window. The caller gives a new value to the event loop thread. The apps go there
 // without the caller.
 //
+// The config file can set a setting with a command that the settings file can have. Then a new value for the
+// setting moves that command to the settings file, so that the value stays after the next start.
+//
 
 bool settings_file_set(NSDictionary *values);
 bool settings_file_set_space(int space, NSDictionary *values);
@@ -47,6 +50,10 @@ struct settings_file_movable
 };
 
 struct settings_file_movable settings_file_count_movable(NSString *config_text);
+
+// NOTE: The settings that the config file sets with a command that can move. The space is the number of a space, or 0 for all spaces.
+uint32_t settings_file_movable_settings(NSString *config_text, int space);
+
 bool settings_file_move_from_config_file(void);
 
 #endif
