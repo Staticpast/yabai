@@ -1,4 +1,4 @@
-# The settings of Yabai for all spaces. Put this file at ~/.config/yabai/config.toml.
+# The settings of Yabai. Put this file at ~/.config/yabai/config.toml.
 # The settings window changes the file and keeps your comments.
 # A key is the name of a config command: https://github.com/Staticpast/yabai/blob/staticpast/doc/yabai.asciidoc
 
@@ -46,3 +46,23 @@ menubar_opacity = 1.0
 insert_feedback_color = "0xffd75f5f"
 
 debug_output = false
+
+# The settings of one space. The number is the place of the space in Mission Control.
+[space.2]
+layout = "float"
+
+# An app of the Apps tab. The name is the full name of the app.
+[[app]]
+name = "Calculator"
+tile = false
+space = 2
+
+# A rule. The keys are the keys of the rule command.
+[[rule]]
+app = "^(Bitwarden|NordVPN)$"
+manage = false
+
+# The keyboard shortcuts. The key is the name of a command of the Shortcuts tab.
+[shortcuts]
+focus_left = "ctrl-alt-left"
+focus_right = "ctrl-alt-right"

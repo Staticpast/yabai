@@ -640,19 +640,19 @@ static Settings *g_settings;
 
         NSPopUpButton *space_choice = [self appPopup:name action:@selector(appSpaceChanged:) label:@"Space for %@"];
         [space_choice addItemWithTitle:@"Any space"];
-        NSString *space_uuid = entry[APP_RULE_SPACE];
+        NSNumber *space_number = entry[APP_RULE_SPACE];
         bool found = false;
         for (NSDictionary *space in spaces) {
             [space_choice addItemWithTitle:[self titleForSpace:space]];
-            [[space_choice lastItem] setRepresentedObject:space[@"uuid"]];
-            if ([space[@"uuid"] isEqual:space_uuid]) {
+            [[space_choice lastItem] setRepresentedObject:space[@"index"]];
+            if ([space[@"index"] isEqual:space_number]) {
                 [space_choice selectItem:[space_choice lastItem]];
                 found = true;
             }
         }
-        if (space_uuid && !found) {
-            [space_choice addItemWithTitle:@"Space not connected"];
-            [[space_choice lastItem] setRepresentedObject:space_uuid];
+        if (space_number && !found) {
+            [space_choice addItemWithTitle:[NSString stringWithFormat:@"Space %@, not connected", space_number]];
+            [[space_choice lastItem] setRepresentedObject:space_number];
             [space_choice selectItem:[space_choice lastItem]];
         }
 
@@ -679,28 +679,23 @@ static Settings *g_settings;
     [app_rows addArrangedSubview:[self rowWithLeft:@[hint] right:@[add]]];
 }
 
-- (void)setEntry:(NSDictionary *)entry forApp:(NSString *)app
-{
-    settings_post_object(SETTINGS_ACTION_SET_APP, entry ? @{ @"app": app, @"entry": entry } : @{ @"app": app });
-}
-
 - (void)appSpaceChanged:(NSPopUpButton *)sender
 {
     NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithDictionary:apps[[sender identifier]]];
     entry[APP_RULE_SPACE] = [[sender selectedItem] representedObject];
-    [self setEntry:entry forApp:[sender identifier]];
+    settings_file_set_app([sender identifier], entry);
 }
 
 - (void)appTilingChanged:(NSPopUpButton *)sender
 {
     NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithDictionary:apps[[sender identifier]]];
     entry[APP_RULE_NEVER_TILE] = [sender indexOfSelectedItem] == 1 ? @YES : nil;
-    [self setEntry:entry forApp:[sender identifier]];
+    settings_file_set_app([sender identifier], entry);
 }
 
 - (void)removeApp:(NSButton *)sender
 {
-    [self setEntry:nil forApp:[sender identifier]];
+    settings_file_set_app([sender identifier], nil);
 }
 
 - (void)showShortcuts
@@ -759,10 +754,13 @@ static Settings *g_settings;
     [self showShortcuts];
 }
 
+- (bool)hasOwnSettings:(NSDictionary *)space
+{
+    return space && settings_file_space_has_values([space[@"index"] intValue]);
+}
+
 - (void)loadSpacePopup
 {
-    NSDictionary *own = saved_dictionary(SAVED_SPACES);
-
     [space_popup removeAllItems];
     [space_popup addItemWithTitle:@"All spaces"];
     [[space_popup menu] addItem:[NSMenuItem separatorItem]];
@@ -770,7 +768,7 @@ static Settings *g_settings;
     NSMenuItem *selected = nil;
     for (NSDictionary *space in spaces) {
         NSString *title = [self titleForSpace:space];
-        if (own[space[@"uuid"]]) title = [title stringByAppendingString:@" (own settings)"];
+        if ([self hasOwnSettings:space]) title = [title stringByAppendingString:@" (own settings)"];
 
         NSMenuItem *menu_item = [[[NSMenuItem alloc] initWithTitle:title action:NULL keyEquivalent:@""] autorelease];
         [menu_item setRepresentedObject:space[@"uuid"]];
@@ -786,7 +784,7 @@ static Settings *g_settings;
         [space_popup selectItemAtIndex:0];
     }
 
-    [space_reset setHidden:!selected_space || !own[selected_space]];
+    [space_reset setHidden:![self hasOwnSettings:space_list_find(spaces, selected_space)]];
 }
 
 - (void)spaceSelected:(NSPopUpButton *)sender
@@ -799,7 +797,11 @@ static Settings *g_settings;
 - (void)resetSpace:(id)sender
 {
     (void) sender;
-    if (selected_space) settings_post_object(SETTINGS_ACTION_RESET_SPACE, selected_space);
+    NSDictionary *space = space_list_find(spaces, selected_space);
+    if (!space) return;
+
+    if (!settings_file_reset_space([space[@"index"] intValue])) return;
+    settings_post_object(SETTINGS_ACTION_RESET_SPACE, @{ @"space": selected_space, @"index": space[@"index"] });
 }
 
 - (void)show
@@ -944,21 +946,36 @@ static Settings *g_settings;
     [updates_toggle setState:updates_is_enabled() ? NSControlStateValueOn : NSControlStateValueOff];
 }
 
+//
+// NOTE: For example "3 settings and 1 rule".
+//
+
+static NSString *settings_window_movable_text(int settings, int rules)
+{
+    NSMutableArray *parts = [NSMutableArray array];
+    if (settings) [parts addObject:[NSString stringWithFormat:@"%d %s", settings, settings == 1 ? "setting" : "settings"]];
+    if (rules)    [parts addObject:[NSString stringWithFormat:@"%d %s", rules, rules == 1 ? "rule" : "rules"]];
+    return [parts componentsJoinedByString:@" and "];
+}
+
 - (void)showConfigFile
 {
     bool has_config_file = config_file_exists();
     NSString *error = settings_file_error();
     bool is_closed = [[NSUserDefaults standardUserDefaults] boolForKey:SETTINGS_MOVE_CLOSED_KEY];
-    int movable = error || is_closed ? 0 : __builtin_popcount(settings_file_movable(config_file_read()));
+    NSString *config_text = error || is_closed ? nil : config_file_read();
+    int movable_settings = __builtin_popcount(settings_file_movable(config_text));
+    int movable_rules = settings_file_movable_rules(config_text);
+    bool movable = movable_settings || movable_rules;
 
     [lock_banner setHidden:file.locked == 0];
     [error_banner setHidden:!error];
     [move_banner setHidden:!movable];
     if (error)   [error_text setStringValue:[NSString stringWithFormat:@"This window cannot save a change, because config.toml has an error. %@.", error]];
-    if (movable) [move_text setStringValue:[NSString stringWithFormat:@"Your config file sets %d %s that config.toml can have. Yabai keeps a copy of the config file.", movable, movable == 1 ? "setting" : "settings"]];
+    if (movable) [move_text setStringValue:[NSString stringWithFormat:@"Your config file has %@ that config.toml can have. Yabai keeps a copy of the config file.", settings_window_movable_text(movable_settings, movable_rules)]];
 
     [settings_path setStringValue:settings_file_display_path()];
-    [config_path setStringValue:has_config_file ? config_file_display_path() : @"A script for rules, signals and conditions"];
+    [config_path setStringValue:has_config_file ? config_file_display_path() : @"A script for signals, conditions and other commands"];
     if (file.in_file) [config_path setStringValue:[[config_path stringValue] stringByAppendingString:@"\nChanges in this window also update the file"]];
     [config_button setTitle:has_config_file ? @"Edit" : @"Create…"];
 }
@@ -975,7 +992,7 @@ static Settings *g_settings;
 }
 
 //
-// NOTE: A value goes into the config file, the settings file or the saved spaces, and then to the event loop thread.
+// NOTE: A value goes into the config file or the settings file, and then to the event loop thread.
 //
 
 - (void)save:(NSString *)value for:(enum setting)setting
@@ -985,34 +1002,41 @@ static Settings *g_settings;
 
 - (void)save:(NSDictionary *)new_values
 {
+    NSDictionary *space = space_list_find(spaces, selected_space);
     NSMutableDictionary *for_all = [NSMutableDictionary dictionary];
+    NSMutableDictionary *for_space = [NSMutableDictionary dictionary];
     NSMutableDictionary *for_settings_file = [NSMutableDictionary dictionary];
-    bool success = true;
+    NSMutableDictionary *for_space_in_settings_file = [NSMutableDictionary dictionary];
+    bool has_config_file_error = false;
 
     for (NSNumber *key in new_values) {
         enum setting setting = [key intValue];
         NSString *value = new_values[key];
-        NSDictionary *space = [self isForSelectedSpace:setting] ? space_list_find(spaces, selected_space) : nil;
+        bool is_for_space = space && [self isForSelectedSpace:setting];
         bool is_in_file = file.in_file & (1u << setting);
+        const char *space_number = is_for_space ? [[space[@"index"] stringValue] UTF8String] : NULL;
 
-        if (is_in_file && !config_file_set_option([[space[@"index"] stringValue] UTF8String], settings_command[setting], [value UTF8String])) {
-            success = false;
-        } else if (space) {
-            settings_post_object(SETTINGS_ACTION_SET_SPACE, @{ @"space": selected_space, @"setting": key, @"value": value, @"save": @(!is_in_file) });
+        if (is_in_file && !config_file_set_option(space_number, settings_command[setting], [value UTF8String])) {
+            has_config_file_error = true;
+        } else if (is_for_space) {
+            for_space[key] = value;
+            if (!is_in_file) for_space_in_settings_file[key] = value;
         } else {
             for_all[key] = value;
             if (!is_in_file) for_settings_file[key] = value;
         }
     }
 
-    // NOTE: One write for all values.
-    if ([for_settings_file count] && !settings_file_set(for_settings_file)) {
-        [for_all removeObjectsForKeys:[for_settings_file allKeys]];
-        success = false;
-    }
+    // NOTE: One write for all values of a table. If the settings file cannot write, it loads the old values into the window.
+    if ([for_settings_file count] && !settings_file_set(for_settings_file)) [for_all removeObjectsForKeys:[for_settings_file allKeys]];
+    if ([for_space_in_settings_file count] && !settings_file_set_space([space[@"index"] intValue], for_space_in_settings_file)) [for_space removeObjectsForKeys:[for_space_in_settings_file allKeys]];
 
     for (NSNumber *key in for_all) settings_post_object(SETTINGS_ACTION_CHANGE, @{ @"setting": key, @"value": for_all[key] });
-    if (!success) event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
+    for (NSNumber *key in for_space) {
+        settings_post_object(SETTINGS_ACTION_SET_SPACE, @{ @"space": selected_space, @"index": space[@"index"], @"setting": key, @"value": for_space[key], @"save": @(for_space_in_settings_file[key] != nil) });
+    }
+
+    if (has_config_file_error) event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
 }
 
 - (void)layoutChanged:(LayoutTile *)sender
@@ -1131,7 +1155,7 @@ static Settings *g_settings;
 
 - (void)addApp:(NSMenuItem *)sender
 {
-    [self setEntry:@{} forApp:[sender title]];
+    settings_file_set_app([sender title], @{});
 }
 
 - (void)configFile:(id)sender

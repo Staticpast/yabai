@@ -21,16 +21,24 @@ static bool command_message(const char **arguments, char *buffer, int size)
 
 void command_run(const char **arguments, char *response, int size)
 {
-    char message[MAXLEN];
-    if (!command_message(arguments, message, sizeof(message))) return;
+    // NOTE: A rule can have a long pattern, so the message has no fixed size.
+    int message_size = 2;
+    for (const char **argument = arguments; *argument; ++argument) message_size += strlen(*argument) + 1;
+
+    char *message = malloc(message_size);
+    if (!message) return;
 
     char *output = NULL;
     size_t length = 0;
-    FILE *rsp = open_memstream(&output, &length);
-    if (!rsp) return;
+    FILE *rsp = command_message(arguments, message, message_size) ? open_memstream(&output, &length) : NULL;
+    if (!rsp) {
+        free(message);
+        return;
+    }
 
     handle_message(rsp, message);
     fclose(rsp);
+    free(message);
 
     if (response) {
         snprintf(response, size, "%s", output);

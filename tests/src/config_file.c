@@ -142,6 +142,10 @@ TEST_FUNC(config_file_removes_the_commands_that_the_settings_file_can_have,
     TEST_CHECK(config_file_test_move("#!/usr/bin/python3\nyabai -m config window_gap 10\n", NULL, NULL, NULL), true);
     TEST_CHECK(config_file_test_move("# yabai -m config window_gap 10\n", NULL, NULL, NULL), true);
 
+    // A line that depends on other lines stays, also at the first column.
+    TEST_CHECK(config_file_test_move("if true; then\nyabai -m config window_gap 10\nfi\n", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move("if true; then echo; fi\nyabai -m config window_gap 10\n", "if true; then echo; fi\n", "10", NULL), true);
+
     // One command moves and the other stays.
     TEST_CHECK(config_file_test_move("yabai -m config layout $layout\nyabai -m config window_gap 10\n", "yabai -m config layout $layout\n", "10", NULL), true);
 });
@@ -199,5 +203,117 @@ TEST_FUNC(config_file_new_text_has_no_config_commands,
     @autoreleasepool {
         TEST_CHECK([config_file_new_text() hasPrefix:@"#!/usr/bin/env sh\n"], true);
         TEST_CHECK([config_file_new_text() containsString:@"yabai -m config"], false);
+    }
+});
+
+static const char *config_file_test_other_commands[] =
+{
+    "  yabai -m rule --add app=Mail manage=off\n",
+    "yabai -m rule --add --one-shot app=Mail manage=off\n",
+    "yabai -m rule --add app=Mail manage=off && yabai -m rule --apply\n",
+    "yabai -m rule --add app=Mail manage=off; echo done\n",
+    "yabai -m rule --add app=^Mail$ manage=off\n",
+    "yabai -m rule --add app=\"$(cat name)\" manage=off\n",
+    "yabai -m rule --add app=\"`cat name`\" manage=off\n",
+    "yabai -m rule --add app=\"a\\\"b\" manage=off\n",
+    "yabai -m rule --add app=\"${NAME}$\" manage=off\n",
+    "yabai -m rule --add app=Mail* manage=off\n",
+    "yabai -m rule --add app=\"Mail manage=off\n",
+    "yabai -m rule --add =Mail\n",
+    "yabai -m rule --add\n",
+    "yabai -m rule --remove mail\n",
+    "yabai -m signal --add event=window_created action=\"echo\"\n",
+    "$YABAI -m rule --add app=Mail manage=off\n"
+};
+
+TEST_FUNC(config_file_finds_the_rules_that_the_settings_file_can_have,
+{
+    @autoreleasepool {
+        char *new_text = NULL;
+        const char *text = "#!/usr/bin/env sh\n"
+                           "yabai -m config layout bsp\n"
+                           "# yabai -m rule --add app=\"^Old$\" manage=off\n"
+                           "yabai -m rule --add app=\"^Calculator$\" manage=off # float\n"
+                           "yabai -m rule --add label=prefs app='^System (Settings|Preferences)$' \\\n"
+                           "    title!=\"^Chrome\\.app (a|b)$\" space=2 grid=4:4:1:1:2:2\n"
+                           "yabai -m rule --add app=Finder native-fullscreen=on\n"
+                           "yabai -m rule --add app=\"$BROWSER\" space=3\n"
+                           "yabai -m rule --add app=Mail manage=off\n"
+                           "yabai -m rule --apply\n";
+
+        // The commands after the first command that stays do not move, so the order of the rules stays.
+        NSArray *rules = config_file_plain_rules(text, &new_text);
+        NSArray *expected = (@[ @[@"app=^Calculator$", @"manage=off"],
+                                @[@"label=prefs", @"app=^System (Settings|Preferences)$", @"title!=^Chrome\\.app (a|b)$", @"space=2", @"grid=4:4:1:1:2:2"],
+                                @[@"app=Finder", @"native-fullscreen=on"] ]);
+        TEST_CHECK([rules isEqual:expected], true);
+        if (![rules isEqual:expected]) printf("got: %s\n", [[rules description] UTF8String]);
+
+        const char *expected_text = "#!/usr/bin/env sh\n"
+                                    "yabai -m config layout bsp\n"
+                                    "# yabai -m rule --add app=\"^Old$\" manage=off\n"
+                                    "yabai -m rule --add app=\"$BROWSER\" space=3\n"
+                                    "yabai -m rule --add app=Mail manage=off\n"
+                                    "yabai -m rule --apply\n";
+        TEST_CHECK(new_text && string_equals(new_text, expected_text), true);
+        free(new_text);
+
+        // These commands are not plain.
+        for (int i = 0; i < array_count(config_file_test_other_commands); ++i) {
+            TEST_CHECK(config_file_plain_rules(config_file_test_other_commands[i], NULL) == nil, true);
+        }
+
+        TEST_CHECK((int) [config_file_plain_rules("yabai -m rule --add app=Mail manage=off", NULL) count], 1);
+
+        // The comment of a command does not continue on the next line.
+        rules = config_file_plain_rules("yabai -m rule --add app=Mail manage=off # off \\\nyabai -m config layout bsp\n", &new_text);
+        TEST_CHECK((int) [rules count], 1);
+        TEST_CHECK(string_equals(new_text, "yabai -m config layout bsp\n"), true);
+        free(new_text);
+        TEST_CHECK(config_file_plain_rules("# old \\\nyabai -m rule --add app=$X\nyabai -m rule --add app=Mail manage=off\n", NULL) == nil, true);
+
+        // The last rule with a label wins in the config file, so the first one does not move.
+        TEST_CHECK(config_file_plain_rules("yabai -m rule --add label=a app=One\nyabai -m rule --add label=\"a\" app=Two\n", NULL) == nil, true);
+        TEST_CHECK((int) [config_file_plain_rules("yabai -m rule --add label=a app=One\nyabai -m rule --add label=ab app=Two\n", NULL) count], 2);
+        TEST_CHECK(config_file_plain_rules("yabai -m rule --add label=app:Mail app=Mail\n", NULL) == nil, true);
+        TEST_CHECK(config_file_plain_rules("yabai -m rule --add label=file:1 app=Mail\n", NULL) == nil, true);
+    }
+});
+
+static bool config_file_test_rule_moves(const char *before, const char *after)
+{
+    NSString *text = [NSString stringWithFormat:@"%s\nyabai -m rule --add app=Mail manage=off\n%s\n", before, after];
+    return config_file_plain_rules([text UTF8String], NULL) != nil;
+}
+
+TEST_FUNC(config_file_keeps_a_rule_that_depends_on_other_lines,
+{
+    @autoreleasepool {
+        TEST_CHECK(config_file_test_rule_moves("if true; then", "fi"), false);
+        TEST_CHECK(config_file_test_rule_moves("if true\nthen\necho done fi", "fi"), false);
+        TEST_CHECK(config_file_test_rule_moves("for x in a b; do", "done"), false);
+        TEST_CHECK(config_file_test_rule_moves("while read -r x\ndo", "done < file"), false);
+        TEST_CHECK(config_file_test_rule_moves("case $x in\na|b)", ";;\nesac"), false);
+        TEST_CHECK(config_file_test_rule_moves("rules() {", "}"), false);
+        TEST_CHECK(config_file_test_rule_moves("function rules\n{", "}"), false);
+        TEST_CHECK(config_file_test_rule_moves("(cd /tmp", ")"), false);
+        TEST_CHECK(config_file_test_rule_moves("x=$(", ")"), false);
+        TEST_CHECK(config_file_test_rule_moves("cat <<EOF", "EOF"), false);
+        TEST_CHECK(config_file_test_rule_moves("cat <<-'EOF' > file", "\tEOF"), false);
+        TEST_CHECK(config_file_test_rule_moves("echo \"text", "\""), false);
+        TEST_CHECK(config_file_test_rule_moves("awk '", "'"), false);
+        TEST_CHECK(config_file_test_rule_moves("true &&", ""), false);
+        TEST_CHECK(config_file_test_rule_moves("false ||\n# comment\n", ""), false);
+
+        // The block ends before the rule.
+        TEST_CHECK(config_file_test_rule_moves("if true; then echo; fi", ""), true);
+        TEST_CHECK(config_file_test_rule_moves("for x in a; do\n  if true; then\n    echo $x\n  fi\ndone", ""), true);
+        TEST_CHECK(config_file_test_rule_moves("case $x in\n  a) echo ;;\n  *) echo ;;\nesac", ""), true);
+        TEST_CHECK(config_file_test_rule_moves("rules() { echo; }\nother(){\n  echo\n}", ""), true);
+        TEST_CHECK(config_file_test_rule_moves("x=$(yabai -m query --spaces | jq '.[0].index')", ""), true);
+        TEST_CHECK(config_file_test_rule_moves("cat <<-EOF\n  if\n\tEOF", ""), true);
+        TEST_CHECK(config_file_test_rule_moves("# don't stop if (a)", ""), true);
+        TEST_CHECK(config_file_test_rule_moves("echo if; echo \"it's\" ${HOME} >&2", ""), true);
+        TEST_CHECK(config_file_test_rule_moves("yabai -m signal --add event=window_focused action=\"echo '{' \\\" if\" &", ""), true);
     }
 });

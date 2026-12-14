@@ -8,8 +8,10 @@
 //          1. The command is a plain line of the script, see shell.h. It is not in a condition or a loop.
 //          2. The option is in the file one time.
 //
-// The settings file can replace a command that sets only simple options for all spaces. The settings window
-// offers to move these commands. yabai keeps a copy of the old file with the extension ".bak".
+// The settings file can replace a command that sets only simple options for all spaces. It can also replace a
+// command that adds a rule, if the command starts at the first column and each word is plain text or a string
+// in quotes without variables, commands and escapes. The settings window offers to move these commands. yabai
+// keeps a copy of the old file with the extension ".bak".
 //
 // A command with "--space" is for one space. The argument "space" is the number of the space, or NULL for
 // the commands for all spaces. All functions run on the main thread.

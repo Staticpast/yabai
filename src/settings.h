@@ -62,12 +62,11 @@ enum setting_type
 
 enum settings_action
 {
-    SETTINGS_ACTION_APPLY_SAVED,
+    SETTINGS_ACTION_START,
     SETTINGS_ACTION_APPLY_FILE,
     SETTINGS_ACTION_MOVED,
     SETTINGS_ACTION_LOAD,
     SETTINGS_ACTION_CHANGE,
-    SETTINGS_ACTION_SET_APP,
     SETTINGS_ACTION_SET_SPACE,
     SETTINGS_ACTION_RESET_SPACE
 };
@@ -93,5 +92,8 @@ void settings_window_load(NSDictionary *values, uint32_t set_at_start, NSDiction
 
 // Event loop thread.
 void settings_message_received(const char *message);
+
+// Event loop thread. The settings that the config file set for the space with this number.
+uint32_t settings_set_at_start_for_space(int index);
 
 #endif

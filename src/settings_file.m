@@ -1,141 +1,10 @@
 #define SETTINGS_FILE_NAME "config.toml"
 
-// NOTE: A string in the file can have an escape sequence for each character.
-#define SETTINGS_FILE_MAX_VALUE (8 * SETTINGS_MAX_VALUE)
-
 static char g_settings_file[4096];
 
 //
 // NOTE: Functions without files. The tests use them.
 //
-
-static NSString *settings_file_new_text(void)
-{
-    return [NSString stringWithFormat:@"# The settings of Yabai for all spaces. The settings window changes this file and keeps your comments.\n"
-                                      @"# A key is the name of a config command: %@/blob/staticpast/doc/yabai.asciidoc\n\n", APP_URL];
-}
-
-//
-// NOTE: Writes the value of a config command as it is in the file.
-//
-
-static bool settings_file_toml_from_value(enum setting setting, const char *value, char *buffer, int size)
-{
-    enum toml_type type;
-
-    switch (settings_type[setting]) {
-    case SETTING_TYPE_TOGGLE:
-        if (string_equals(value, "on"))  return snprintf(buffer, size, "true") < size;
-        if (string_equals(value, "off")) return snprintf(buffer, size, "false") < size;
-        break;
-    case SETTING_TYPE_INTEGER:
-    case SETTING_TYPE_FRACTION:
-        if (toml_number_type(value, strlen(value), &type)) return snprintf(buffer, size, "%s", value) < size;
-        break;
-    case SETTING_TYPE_TEXT:
-        break;
-    }
-
-    return toml_quote(value, buffer, size);
-}
-
-//
-// NOTE: Returns the values of the settings in the text, or nil and an error. The config command checks a
-// value later, so a value can have each type. The list gets the keys that are not a setting. A table is for
-// a later version, so its keys are not in the list.
-//
-
-static NSDictionary *settings_file_values_of(const char *text, NSString **error, NSMutableArray *unknown)
-{
-    struct toml_document document;
-    NSMutableDictionary *values = [NSMutableDictionary dictionary];
-
-    if (!toml_parse(text, &document)) {
-        if (error) *error = [NSString stringWithFormat:@"Line %d: %s", document.error_line, document.error];
-        toml_free(&document);
-        return nil;
-    }
-
-    for (int i = 0; i < buf_len(document.items); ++i) {
-        struct toml_item *item = &document.items[i];
-        if (item->table != TOML_ROOT) continue;
-
-        int setting = -1;
-        for (int j = 0; j < SETTING_COUNT; ++j) {
-            if (toml_key_equals(text, item, settings_command[j])) setting = j;
-        }
-
-        if (setting == -1) {
-            NSString *key = [[[NSString alloc] initWithBytes:text + item->key_offset length:item->key_length encoding:NSUTF8StringEncoding] autorelease];
-            if (key) [unknown addObject:key];
-            continue;
-        }
-
-        // NOTE: A value that is too long is empty here. The config command does not accept it, so the user gets
-        // a message with the name of the setting.
-        char value[SETTINGS_MAX_VALUE];
-        if (!toml_value_text(text, item, value, sizeof(value))) value[0] = '\0';
-        if (item->type == TOML_BOOLEAN) snprintf(value, sizeof(value), "%s", string_equals(value, "true") ? "on" : "off");
-        values[@(setting)] = @(value) ?: @"";
-    }
-
-    toml_free(&document);
-    return values;
-}
-
-//
-// NOTE: Returns nil if the text has an error.
-//
-
-static NSString *settings_file_text_with_values(NSString *text, NSDictionary *values)
-{
-    char *current = strdup([text UTF8String]);
-
-    for (int i = 0; current && i < SETTING_COUNT; ++i) {
-        NSString *value = values[@(i)];
-        if (!value) continue;
-
-        char toml[SETTINGS_FILE_MAX_VALUE];
-        char *next = settings_file_toml_from_value(i, [value UTF8String], toml, sizeof(toml)) ? toml_text_with_value(current, settings_command[i], toml) : NULL;
-        free(current);
-        current = next;
-    }
-
-    NSString *result = current ? @(current) : nil;
-    free(current);
-    return result;
-}
-
-//
-// NOTE: Older versions kept the settings in the preferences, with the config command as the key.
-//
-
-static NSDictionary *settings_file_values_from_saved(NSDictionary *saved, NSDictionary *except)
-{
-    NSMutableDictionary *values = [NSMutableDictionary dictionary];
-
-    for (int i = 0; i < SETTING_COUNT; ++i) {
-        NSString *value = saved[@(settings_command[i])];
-        if ([value isKindOfClass:[NSString class]] && !except[@(i)]) values[@(i)] = value;
-    }
-
-    return values;
-}
-
-//
-// NOTE: A setting keeps its value if its key is not in the file anymore, so the result has only new values.
-//
-
-static NSDictionary *settings_file_changes(NSDictionary *old_values, NSDictionary *new_values)
-{
-    NSMutableDictionary *changes = [NSMutableDictionary dictionary];
-
-    for (NSNumber *setting in new_values) {
-        if (![new_values[setting] isEqual:old_values[setting]]) changes[setting] = new_values[setting];
-    }
-
-    return changes;
-}
 
 //
 // NOTE: Returns the values of the commands that can move from the config file to the settings file, or nil
@@ -174,15 +43,16 @@ static uint32_t settings_file_mask(NSDictionary *values)
 // NOTE: The text that yabai read or wrote last. It is nil if yabai cannot read the file, and empty if there is no file.
 static NSString *g_settings_file_text;
 
-// NOTE: The values of the file that yabai applied last.
-static NSDictionary *g_settings_file_values;
+// NOTE: The document of the file that yabai applied last.
+static NSDictionary *g_settings_file_document;
 
 static NSString *g_settings_file_error;
-static NSArray *g_settings_file_unknown;
+static NSArray *g_settings_file_problems;
 static NSArray *g_settings_file_watched;
 static FSEventStreamRef g_settings_file_stream;
 
 static void settings_file_sync(void);
+static void settings_file_sync_now(void);
 
 //
 // NOTE: The same directories as for the config file, but not the home directory. A new file goes to the first
@@ -214,34 +84,48 @@ NSString *settings_file_error(void)
     return g_settings_file_error;
 }
 
+bool settings_file_space_has_values(int space)
+{
+    return [g_settings_file_document[SETTINGS_DOCUMENT_SPACES][@(space)] count] > 0;
+}
+
 //
-// NOTE: Reads the file. If the file has an error, the values stay the same.
+// NOTE: Without a document, the last document stays.
+//
+
+static void settings_file_keep(NSString *text, NSDictionary *document)
+{
+    [g_settings_file_text release];
+    g_settings_file_text = [text copy];
+
+    if (document || !g_settings_file_document) {
+        [g_settings_file_document release];
+        g_settings_file_document = [(document ?: settings_document_of("", NULL, nil)) copy];
+    }
+}
+
+//
+// NOTE: Reads the file. If the file has an error, the document stays the same.
 //
 
 static void settings_file_load(void)
 {
     NSString *text = @"";
     NSString *error = nil;
-    NSMutableArray *unknown = [NSMutableArray array];
-    NSDictionary *values = @{};
+    NSMutableArray *problems = [NSMutableArray array];
+    NSDictionary *document = settings_document_of("", NULL, nil);
 
     if (settings_file_exists()) {
         text = [NSString stringWithContentsOfFile:[NSString stringWithUTF8String:g_settings_file] encoding:NSUTF8StringEncoding error:nil];
-        values = text ? settings_file_values_of([text UTF8String], &error, unknown) : nil;
+        document = text ? settings_document_of([text UTF8String], &error, problems) : nil;
         if (!text) error = @"The file is not UTF-8 text";
     }
 
-    [g_settings_file_text release];
-    g_settings_file_text = [text copy];
     [g_settings_file_error release];
     g_settings_file_error = [error copy];
-    [g_settings_file_unknown release];
-    g_settings_file_unknown = [unknown copy];
-
-    if (values || !g_settings_file_values) {
-        [g_settings_file_values release];
-        g_settings_file_values = values ? [values copy] : [[NSDictionary alloc] init];
-    }
+    [g_settings_file_problems release];
+    g_settings_file_problems = [problems copy];
+    settings_file_keep(text, document);
 }
 
 static void settings_file_report(void)
@@ -251,9 +135,9 @@ static void settings_file_report(void)
         notify("configuration", "config.toml has an error. %s", [g_settings_file_error UTF8String]);
     }
 
-    for (NSString *key in g_settings_file_unknown) {
-        warn("yabai: settings file '%s': '%s' is not a setting\n", g_settings_file, [key UTF8String]);
-        notify("configuration", "config.toml: '%s' is not a setting", [key UTF8String]);
+    for (NSString *problem in g_settings_file_problems) {
+        warn("yabai: settings file '%s': %s\n", g_settings_file, [problem UTF8String]);
+        notify("configuration", "config.toml: %s", [problem UTF8String]);
     }
 }
 
@@ -304,13 +188,49 @@ static void settings_file_watch(void)
 }
 
 //
-// NOTE: Applies the changes that the user made to the file since yabai read it.
+// NOTE: An editor can make the file empty before it writes the new text. An empty file removes the spaces,
+// the apps, the rules and the shortcuts, so yabai reads an empty file only after this time.
+//
+
+#define SETTINGS_FILE_EMPTY_SECONDS 0.5
+
+static bool g_settings_file_waits_for_text;
+
+static bool settings_file_is_empty(void)
+{
+    struct stat info;
+    return stat(g_settings_file, &info) == 0 && info.st_size == 0;
+}
+
+static bool settings_file_waits_for_text(void)
+{
+    if (g_settings_file_waits_for_text) return true;
+    if (![g_settings_file_text length] || !settings_file_is_empty()) return false;
+
+    g_settings_file_waits_for_text = true;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t) (SETTINGS_FILE_EMPTY_SECONDS * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        @autoreleasepool {
+            g_settings_file_waits_for_text = false;
+            settings_file_sync_now();
+        }
+    });
+    return true;
+}
+
+//
+// NOTE: Applies the changes that the user made to the file since yabai read it. The shortcuts belong to
+// the main thread, and all other parts to the event loop thread.
 //
 
 static void settings_file_sync(void)
 {
+    if (!settings_file_waits_for_text()) settings_file_sync_now();
+}
+
+static void settings_file_sync_now(void)
+{
     NSString *old_text = [[g_settings_file_text retain] autorelease];
-    NSDictionary *old_values = [[g_settings_file_values retain] autorelease];
+    NSDictionary *old_document = [[g_settings_file_document retain] autorelease];
 
     settings_file_watch();
     settings_file_load();
@@ -318,35 +238,45 @@ static void settings_file_sync(void)
 
     settings_file_report();
 
-    // NOTE: Without a change to a value, the window still needs the new state of the file.
-    NSDictionary *changes = settings_file_changes(old_values, g_settings_file_values);
+    NSMutableDictionary *changes = [[settings_document_changes(old_document, g_settings_file_document) mutableCopy] autorelease];
+    if (changes[SETTINGS_DOCUMENT_SHORTCUTS]) shortcuts_load(changes[SETTINGS_DOCUMENT_SHORTCUTS]);
+    [changes removeObjectForKey:SETTINGS_DOCUMENT_SHORTCUTS];
+
+    // NOTE: Without a change for the event loop thread, the window still needs the new state of the file.
     if ([changes count]) settings_post_object(SETTINGS_ACTION_APPLY_FILE, changes);
     else                 event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
 }
 
-bool settings_file_set(NSDictionary *values)
+//
+// NOTE: Writes the text with a change. The block gets the text of the file, or the text of a new file. It
+// returns nil if it cannot make the change.
+//
+
+static bool settings_file_write(NSString *(^change)(NSString *text))
 {
     // NOTE: Read the file again, because the user can have it open in an editor.
     settings_file_sync();
 
     bool success = false;
     if (g_settings_file[0] && !g_settings_file_error) {
-        NSString *text = settings_file_text_with_values(settings_file_exists() ? g_settings_file_text : settings_file_new_text(), values);
-        success = text && user_file_write(g_settings_file, [text UTF8String]);
-        if (success) {
-            NSMutableDictionary *new_values = [[g_settings_file_values mutableCopy] autorelease];
-            [new_values addEntriesFromDictionary:values];
+        NSString *old_text = settings_file_exists() ? g_settings_file_text : nil;
+        NSString *text = change(old_text ?: settings_document_new_text());
+        NSDictionary *document = text ? settings_document_of([text UTF8String], NULL, nil) : nil;
 
-            [g_settings_file_text release];
-            g_settings_file_text = [text copy];
-            [g_settings_file_values release];
-            g_settings_file_values = [new_values copy];
+        if (document && [text isEqual:old_text]) {
+            success = true;
+        } else if (document) {
+            success = user_file_write(g_settings_file, [text UTF8String]);
+            if (success) settings_file_keep(text, document);
         }
     }
 
     if (!success) {
         warn("yabai: could not change settings file '%s'\n", g_settings_file);
         notify("configuration", "could not change file '%s'", g_settings_file);
+
+        // NOTE: The window shows a value that yabai does not have.
+        event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
     }
 
     settings_file_watch();
@@ -355,30 +285,70 @@ bool settings_file_set(NSDictionary *values)
 
 void settings_file_open(void)
 {
-    if (!settings_file_exists() && !settings_file_set(@{})) return;
+    if (!settings_file_exists() && !settings_file_write(^(NSString *text) { return text; })) return;
     app_open_in_editor(g_settings_file);
 }
 
+void settings_file_refresh(void)
+{
+    settings_file_sync();
+}
+
+bool settings_file_set(NSDictionary *values)
+{
+    return settings_file_write(^(NSString *text) { return settings_document_text_with_values(text, values); });
+}
+
+bool settings_file_set_space(int space, NSDictionary *values)
+{
+    return settings_file_write(^(NSString *text) { return settings_document_text_with_space_values(text, space, values); });
+}
+
+bool settings_file_reset_space(int space)
+{
+    return settings_file_write(^(NSString *text) { return settings_document_text_without_space(text, space); });
+}
+
+void settings_file_set_app(NSString *app, NSDictionary *entry)
+{
+    bool success = settings_file_write(^(NSString *text) { return settings_document_text_with_app(text, app, entry); });
+    if (success) settings_post_object(SETTINGS_ACTION_APPLY_FILE, @{ SETTINGS_DOCUMENT_APPS: g_settings_file_document[SETTINGS_DOCUMENT_APPS] });
+}
+
+bool settings_file_set_shortcuts(NSDictionary *texts)
+{
+    return settings_file_write(^(NSString *text) { return settings_document_text_with_shortcuts(text, texts); });
+}
+
 //
-// NOTE: Moves the settings of an older version to the file. The file wins over them. Returns the settings
-// that are still only in the preferences, because yabai could not write the file.
+// NOTE: Moves the choices of an older version from the preferences to the file. Returns the document to
+// apply at the start. It has the choices also if yabai cannot write the file. Then they stay in the
+// preferences until a later start.
 //
 
 static NSDictionary *settings_file_import_saved(void)
 {
-    NSDictionary *saved = saved_dictionary(SAVED_SETTINGS);
-    if (![saved count]) return nil;
+    NSDictionary *left = nil;
+    NSDictionary *parts = saved_parts(g_settings_file_document, &left);
+    if (!parts) return g_settings_file_document;
 
-    NSDictionary *values = settings_file_values_from_saved(saved, g_settings_file_values);
-    if ([values count] && (g_settings_file_error || !settings_file_set(values))) return values;
+    NSDictionary *result = settings_document_with(g_settings_file_document, parts);
+    if (g_settings_file_error) return result;
 
-    [[NSUserDefaults standardUserDefaults] removeObjectForKey:SAVED_SETTINGS];
-    return nil;
+    // NOTE: Do not make a file if the preferences have nothing for it.
+    bool has_parts = false;
+    for (NSString *part in parts) has_parts |= [parts[part] count] > 0;
+
+    if (has_parts) {
+        // NOTE: The text gets all shortcuts, and not only the new ones.
+        NSMutableDictionary *text_parts = [[parts mutableCopy] autorelease];
+        text_parts[SETTINGS_DOCUMENT_SHORTCUTS] = [parts[SETTINGS_DOCUMENT_SHORTCUTS] count] ? result[SETTINGS_DOCUMENT_SHORTCUTS] : nil;
+        if (!settings_file_write(^(NSString *text) { return settings_document_text_with_parts(text, text_parts); })) return result;
+    }
+
+    saved_keep(left);
+    return g_settings_file_document;
 }
-
-//
-// NOTE: Returns the values to apply at the start.
-//
 
 NSDictionary *settings_file_begin(void)
 {
@@ -386,12 +356,11 @@ NSDictionary *settings_file_begin(void)
     settings_file_load();
     settings_file_report();
 
-    NSMutableDictionary *values = [NSMutableDictionary dictionary];
-    [values addEntriesFromDictionary:settings_file_import_saved()];
-    [values addEntriesFromDictionary:g_settings_file_values];
+    NSDictionary *document = settings_file_import_saved();
+    shortcuts_load(document[SETTINGS_DOCUMENT_SHORTCUTS]);
 
     settings_file_watch();
-    return values;
+    return document;
 }
 
 uint32_t settings_file_movable(NSString *config_text)
@@ -399,17 +368,45 @@ uint32_t settings_file_movable(NSString *config_text)
     return config_text ? settings_file_mask(settings_file_values_in_config_text([config_text UTF8String], NULL)) : 0;
 }
 
+int settings_file_movable_rules(NSString *config_text)
+{
+    return config_text ? (int) [config_file_plain_rules([config_text UTF8String], NULL) count] : 0;
+}
+
 bool settings_file_move_from_config_file(void)
 {
     NSString *text = config_file_read();
-    char *new_text = NULL;
-    NSDictionary *values = text ? settings_file_values_in_config_text([text UTF8String], &new_text) : nil;
-    if (!values) return false;
+    if (!text) return false;
 
-    // NOTE: The settings file is first. If the change to the config file fails, the two files have the same values.
-    bool success = settings_file_set(values) && config_file_remove_commands([text UTF8String], new_text);
-    free(new_text);
+    char *without_settings = NULL;
+    char *without_rules = NULL;
+    NSDictionary *values = settings_file_values_in_config_text([text UTF8String], &without_settings);
+    NSArray *rules = config_file_plain_rules(without_settings ?: [text UTF8String], &without_rules);
+    const char *new_text = without_rules ?: without_settings;
 
-    if (success) settings_post_object(SETTINGS_ACTION_MOVED, values);
-    return success;
+    // NOTE: The settings file is first. If the change to the config file fails, the two files have the same content.
+    bool success = new_text && settings_file_write(^(NSString *old) {
+        NSString *result = settings_document_text_with_values(old, values ?: @{});
+        return result ? settings_document_text_with_rules(result, rules ?: @[]) : nil;
+    });
+    success = success && config_file_remove_commands([text UTF8String], new_text);
+
+    free(without_settings);
+    free(without_rules);
+    if (!success) return false;
+
+    NSMutableDictionary *moved = [NSMutableDictionary dictionaryWithObject:values ?: @{} forKey:SETTINGS_DOCUMENT_SETTINGS];
+    if ([rules count]) {
+        NSMutableArray *labels = [NSMutableArray array];
+        for (NSArray *rule in rules) {
+            NSString *label = file_rules_user_label(rule);
+            if (label) [labels addObject:label];
+        }
+
+        moved[@"labels"] = labels;
+        moved[SETTINGS_DOCUMENT_RULES] = g_settings_file_document[SETTINGS_DOCUMENT_RULES];
+    }
+
+    settings_post_object(SETTINGS_ACTION_MOVED, moved);
+    return true;
 }

@@ -3,7 +3,8 @@
 
 //
 // NOTE: Keyboard shortcuts for the most common commands. There are no shortcuts until the user
-// selects them, because many users have skhd. All functions run on the main thread.
+// selects them, because many users have skhd. The shortcuts are in the settings file. All functions run
+// on the main thread.
 //
 
 #define SHORTCUTS_MOD_MASK (NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift | NSEventModifierFlagCommand)
@@ -24,6 +25,7 @@ struct shortcut_command
 };
 
 void shortcuts_begin(void);
+void shortcuts_load(NSDictionary *texts);
 void shortcuts_pause(bool is_paused);
 bool shortcuts_is_paused(void);
 uint32_t shortcuts_carbon_modifiers(uint32_t modifiers);

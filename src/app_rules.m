@@ -24,9 +24,12 @@ static bool app_rules_pattern(const char *app, char *buffer, int size)
 
 static bool app_rules_label(const char *app, char *buffer, int size)
 {
-    int length = snprintf(buffer, size, "app:%s", app);
+    int length = snprintf(buffer, size, RULE_LABEL_APP "%s", app);
     return length > 0 && length < size;
 }
+
+// NOTE: The apps of the settings file: { <name of the app>: { never_tile: <bool>, space: <number of the space> } }
+static NSMutableDictionary *g_app_rules;
 
 static void app_rules_add(NSString *app, NSDictionary *entry, NSArray *spaces)
 {
@@ -37,7 +40,7 @@ static void app_rules_add(NSString *app, NSDictionary *entry, NSArray *spaces)
     rule_remove_by_label(label);
 
     bool never_tile = [entry[APP_RULE_NEVER_TILE] boolValue];
-    uint64_t sid = [space_list_find(spaces, entry[APP_RULE_SPACE])[@"sid"] unsignedLongLongValue];
+    uint64_t sid = [space_list_at(spaces, [entry[APP_RULE_SPACE] intValue])[@"sid"] unsignedLongLongValue];
     if (!never_tile && !sid) return;
 
     struct rule rule = {0};
@@ -54,8 +57,7 @@ static void app_rules_add(NSString *app, NSDictionary *entry, NSArray *spaces)
 static void app_rules_add_all(void)
 {
     NSArray *spaces = space_list();
-    NSDictionary *apps = saved_dictionary(SAVED_APPS);
-    for (NSString *app in apps) app_rules_add(app, apps[app], spaces);
+    for (NSString *app in g_app_rules) app_rules_add(app, g_app_rules[app], spaces);
 }
 
 //
@@ -92,22 +94,34 @@ static void app_rules_apply_never_tile(NSString *app, bool never_tile)
 
 bool app_rules_is_never_tiled(NSString *app)
 {
-    return [saved_dictionary(SAVED_APPS)[app][APP_RULE_NEVER_TILE] boolValue];
+    return [g_app_rules[app][APP_RULE_NEVER_TILE] boolValue];
 }
 
-void app_rules_set(NSString *app, NSDictionary *entry)
+NSDictionary *app_rules_all(void)
+{
+    return [[g_app_rules copy] autorelease] ?: @{};
+}
+
+//
+// NOTE: Without an entry, the app has no rule.
+//
+
+static void app_rules_change(NSString *app, NSDictionary *entry)
 {
     bool was_never_tiled = app_rules_is_never_tiled(app);
     bool is_never_tiled = [entry[APP_RULE_NEVER_TILE] boolValue];
 
-    saved_set(SAVED_APPS, app, entry);
+    if (!g_app_rules) g_app_rules = [[NSMutableDictionary alloc] init];
+    if (entry) g_app_rules[app] = entry;
+    else       [g_app_rules removeObjectForKey:app];
+
     app_rules_add(app, entry, space_list());
     if (was_never_tiled != is_never_tiled) app_rules_apply_never_tile(app, is_never_tiled);
 }
 
 void app_rules_toggle_never_tile(NSString *app)
 {
-    NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithDictionary:saved_dictionary(SAVED_APPS)[app]];
+    NSMutableDictionary *entry = [NSMutableDictionary dictionaryWithDictionary:g_app_rules[app]];
 
     if (app_rules_is_never_tiled(app)) {
         [entry removeObjectForKey:APP_RULE_NEVER_TILE];
@@ -115,16 +129,23 @@ void app_rules_toggle_never_tile(NSString *app)
         entry[APP_RULE_NEVER_TILE] = @YES;
     }
 
-    app_rules_set(app, [entry count] ? entry : nil);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        settings_file_set_app(app, [entry count] ? entry : nil);
+    });
 }
 
-void app_rules_begin(void)
-{
-    app_rules_add_all();
+//
+// NOTE: The apps are all apps of the settings file, at the start and after the user changes the file.
+//
 
-    NSDictionary *apps = saved_dictionary(SAVED_APPS);
-    for (NSString *app in apps) {
-        if ([apps[app][APP_RULE_NEVER_TILE] boolValue]) app_rules_apply_never_tile(app, true);
+void app_rules_load(NSDictionary *apps)
+{
+    NSDictionary *old_apps = [[g_app_rules copy] autorelease];
+    NSMutableSet *names = [NSMutableSet setWithArray:[old_apps allKeys]];
+    [names addObjectsFromArray:[apps allKeys]];
+
+    for (NSString *app in names) {
+        if (![old_apps[app] isEqual:apps[app]]) app_rules_change(app, apps[app]);
     }
 }
 
