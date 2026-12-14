@@ -37,7 +37,7 @@ Each [release](https://github.com/Staticpast/yabai/releases) has a signed binary
 - macOS 27 on Apple Silicon. This build is tested only on macOS 27.2.1 with System Integrity Protection enabled. For another macOS version, use the upstream release.
 - To build from source: the Xcode Command Line Tools, and a code signing certificate in the keychain. With a stable certificate, macOS keeps the Accessibility permission between builds.
 
-The scripting addition is not tested with this build.
+The scripting addition does not work with this build. Its payload supports macOS 26 and earlier, and this build needs macOS 27.
 
 ## Install
 
