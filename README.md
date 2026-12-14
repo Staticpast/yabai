@@ -2,9 +2,15 @@
 
 # yabai (Staticpast build)
 
+A build of yabai that closes the layout gaps that hidden windows leave on macOS 27, with a script to build, sign and install it.
+
+<img align="right" width="40%" src="assets/screenshot.png" alt="Upstream screenshot: two editor windows tiled side by side, with a floating terminal window on top">
+
 yabai is a tiling window manager for macOS. It arranges windows with binary space partitioning, and it controls windows, spaces and displays from the command line.
 
-This is the Staticpast build of [yabai](https://github.com/asmvik/yabai). Staticpast maintains it for its own Macs on macOS 27. It is an unofficial build. The yabai developers do not make or support it.
+This is the Staticpast build of [yabai](https://github.com/asmvik/yabai). Staticpast maintains it for its own Macs. It is an unofficial build. The yabai developers do not make or support it.
+
+**Status:** based on upstream `b96339d` (3 December 2026). Tested on macOS 27.2.1, Apple Silicon, with System Integrity Protection enabled.
 
 ## How this build differs from upstream
 

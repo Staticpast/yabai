@@ -24,7 +24,7 @@ git rebase upstream/master
 git push --force-with-lease
 ```
 
-Update the base commit in this file after each rebase.
+After each rebase, update the base commit in this file. Update the base commit and the tested macOS version in the status line of `README.md`.
 
 ## Signing
 
