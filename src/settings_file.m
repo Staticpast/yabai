@@ -846,10 +846,15 @@ static void settings_file_sync_now(void)
 // returns nil if it cannot make the change.
 //
 
+// NOTE: True if the last write found a change of the user in the file.
+static bool g_settings_file_write_found_change;
+
 static bool settings_file_write(NSString *(^change)(NSString *text))
 {
     // NOTE: Read the file again, because the user can have it open in an editor.
+    NSString *text_before = [[g_settings_file_text retain] autorelease];
     settings_file_sync();
+    g_settings_file_write_found_change = text_before != g_settings_file_text && ![text_before isEqual:g_settings_file_text];
 
     bool success = false;
     if (g_settings_file[0] && !g_settings_file_error) {
@@ -903,9 +908,16 @@ bool settings_file_reset_space(int space)
     return settings_file_write(^(NSString *text) { return settings_file_text_without_space(text, space); });
 }
 
+//
+// NOTE: The event loop thread changed the rule of the app before this. If the user changed the file at the
+// same time, the event loop thread got the apps of the file without this change. Give it the apps again.
+//
+
 bool settings_file_set_app(NSString *app, NSDictionary *entry)
 {
-    return settings_file_write(^(NSString *text) { return settings_file_text_with_app(text, app, entry); });
+    bool success = settings_file_write(^(NSString *text) { return settings_file_text_with_app(text, app, entry); });
+    if (success && g_settings_file_write_found_change) settings_post_object(SETTINGS_ACTION_APPLY_FILE, @{ SETTINGS_FILE_APPS: g_settings_file_document[SETTINGS_FILE_APPS] });
+    return success;
 }
 
 bool settings_file_set_shortcuts(NSDictionary *texts)
