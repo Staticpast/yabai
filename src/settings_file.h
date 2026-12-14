@@ -71,6 +71,7 @@ bool settings_file_set_shortcuts(NSDictionary *texts);
 //
 
 uint32_t settings_file_movable(NSString *config_text);
+int settings_file_movable_for_spaces(NSString *config_text);
 int settings_file_movable_rules(NSString *config_text);
 bool settings_file_move_from_config_file(void);
 

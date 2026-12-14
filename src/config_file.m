@@ -141,21 +141,22 @@ static char *config_file_text_with_option(const char *text, const char *space, c
 
 //
 // NOTE: Finds the commands that the settings file can replace. Such a command sets only options, each one
-// in a simple way and for all spaces. Returns the text without these commands, or NULL if there are none.
-// Each moved option gets the place of its value in the old text. The other options get a length of 0.
-// Free the result.
+// in a simple way, for all spaces or for the space with this number. Returns the text without these commands,
+// or NULL if there are none. Each moved option gets the place of its value in the old text. The other options
+// get a length of 0. Free the result.
 //
 
-static char *config_file_text_without_simple_commands(const char *text, const char *const *options, int option_count, int *offsets, int *lengths)
+static char *config_file_text_without_simple_commands(const char *text, const char *space, const char *const *options, int option_count, int *offsets, int *lengths)
 {
-    static const char *prefix[] = { "yabai", "-m", "config" };
+    const char *prefix[] = { "yabai", "-m", "config", "--space", space };
+    int prefix_count = space ? 5 : 3;
 
     bool is_simple[option_count];
     bool is_moved[option_count];
     bool has_moved = false;
 
     for (int i = 0; i < option_count; ++i) {
-        is_simple[i] = config_file_find_option(text, NULL, options[i], &offsets[i], &lengths[i]) == CONFIG_FILE_OPTION_SIMPLE;
+        is_simple[i] = config_file_find_option(text, space, options[i], &offsets[i], &lengths[i]) == CONFIG_FILE_OPTION_SIMPLE;
         is_moved[i] = false;
     }
 
@@ -191,9 +192,9 @@ static char *config_file_text_without_simple_commands(const char *text, const ch
             while (config_file_is_word_char(*c)) ++c;
             int word_length = c - word;
 
-            if (word_count < array_count(prefix)) {
+            if (word_count < prefix_count) {
                 if (!config_file_word_equals(word, word_length, prefix[word_count])) is_plain = false;
-            } else if ((word_count - array_count(prefix)) % 2 == 0) {
+            } else if ((word_count - prefix_count) % 2 == 0) {
                 option = -1;
                 for (int i = 0; i < option_count; ++i) {
                     if (is_simple[i] && config_file_word_equals(word, word_length, options[i])) option = i;
@@ -210,7 +211,7 @@ static char *config_file_text_without_simple_commands(const char *text, const ch
 
         if (*c) ++c;
 
-        if (is_plain && word_count > array_count(prefix) && (word_count - array_count(prefix)) % 2 == 0) {
+        if (is_plain && word_count > prefix_count && (word_count - prefix_count) % 2 == 0) {
             for (int i = 0; i < option_count; ++i) is_moved[i] |= is_in_line[i];
             has_moved = true;
         } else {
@@ -230,6 +231,37 @@ static char *config_file_text_without_simple_commands(const char *text, const ch
     }
 
     return result;
+}
+
+//
+// NOTE: Returns the numbers of the spaces that have a command with "--space" in the text.
+//
+
+static NSArray *config_file_space_numbers(const char *text)
+{
+    NSMutableArray *numbers = [NSMutableArray array];
+    bool is_after_space = false;
+
+    for (const char *c = text; *c;) {
+        if (!config_file_is_word_char(*c)) {
+            if (*c != ' ' && *c != '\t') is_after_space = false;
+            ++c;
+            continue;
+        }
+
+        const char *word = c;
+        while (config_file_is_word_char(*c)) ++c;
+        int length = c - word;
+
+        if (is_after_space && config_file_is_number(word, length) && word[0] != '0' && length < 5) {
+            NSString *number = [[[NSString alloc] initWithBytes:word length:length encoding:NSUTF8StringEncoding] autorelease];
+            if (![numbers containsObject:number]) [numbers addObject:number];
+        }
+
+        is_after_space = config_file_word_equals(word, length, "--space");
+    }
+
+    return numbers;
 }
 
 //

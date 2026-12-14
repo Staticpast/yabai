@@ -370,6 +370,16 @@ static EVENT_HANDLER(SETTINGS_ACTION)
         NSDictionary *moved = [(NSDictionary *) context autorelease];
         g_settings_set_at_start &= ~[moved[@"settings"] unsignedIntValue];
 
+        // NOTE: The spaces have these values from the config file. Now they have them from the settings file.
+        NSDictionary *space_values = moved[SETTINGS_FILE_SPACE_CHANGES];
+        for (NSNumber *space in space_values) {
+            NSString *key = [space stringValue];
+            uint32_t mask = 0;
+            for (NSNumber *setting in space_values[space]) mask |= 1u << [setting intValue];
+            g_settings_set_at_start_for_space[key] = @([g_settings_set_at_start_for_space[key] unsignedIntValue] & ~mask);
+        }
+        if ([space_values count]) space_settings_load(moved[SETTINGS_FILE_SPACES], space_values);
+
         for (NSString *label in moved[@"labels"]) rule_remove_by_label((char *) [label UTF8String]);
         if (moved[SETTINGS_FILE_RULES]) file_rules_load(moved[SETTINGS_FILE_RULES], false);
     } break;

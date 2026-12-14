@@ -146,6 +146,7 @@ The config file wins over the settings file. A rule of the config file wins over
 The window offers to move the plain `yabai -m config` and `yabai -m rule --add` lines from the config file to the settings file. Yabai keeps a copy of the old config file as `yabairc.bak`.
 
 - A line is plain if it starts at the first column and has no variables, commands or conditions.
+- A line for one space, for example `yabai -m config --space 2 layout float`, moves to the table of that space.
 - A rule moves only if it is before the first rule line that is not plain. This keeps the order of the rules.
 
 Most actions are also commands, so you can use them in a script or a shortcut:

@@ -973,7 +973,7 @@ static NSString *settings_window_movable_text(int settings, int rules)
     NSString *error = settings_file_error();
     bool is_closed = [[NSUserDefaults standardUserDefaults] boolForKey:SETTINGS_MOVE_CLOSED_KEY];
     NSString *config_text = error || is_closed ? nil : config_file_read();
-    int movable_settings = __builtin_popcount(settings_file_movable(config_text));
+    int movable_settings = __builtin_popcount(settings_file_movable(config_text)) + settings_file_movable_for_spaces(config_text);
     int movable_rules = settings_file_movable_rules(config_text);
     bool movable = movable_settings || movable_rules;
 

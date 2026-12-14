@@ -113,14 +113,14 @@ TEST_FUNC(config_file_finds_the_options_of_one_space,
     TEST_CHECK(config_file_test_find_for_space(both, NULL), CONFIG_FILE_OPTION_COMPLEX);
 });
 
-static bool config_file_test_move(const char *text, const char *expected, const char *gap, const char *layout)
+static bool config_file_test_move_for(const char *text, const char *space, const char *expected, const char *gap, const char *layout)
 {
     static const char *options[] = { "window_gap", "layout" };
     int offsets[2];
     int lengths[2];
     const char *values[] = { gap, layout };
 
-    char *moved = config_file_text_without_simple_commands(text, options, 2, offsets, lengths);
+    char *moved = config_file_text_without_simple_commands(text, space, options, 2, offsets, lengths);
     bool result = expected ? moved && string_equals(moved, expected) : moved == NULL;
     if (!result) printf("got: %s\n", moved ? moved : "(null)");
 
@@ -131,6 +131,11 @@ static bool config_file_test_move(const char *text, const char *expected, const 
 
     free(moved);
     return result;
+}
+
+static bool config_file_test_move(const char *text, const char *expected, const char *gap, const char *layout)
+{
+    return config_file_test_move_for(text, NULL, expected, gap, layout);
 }
 
 TEST_FUNC(config_file_removes_the_commands_that_the_settings_file_can_have,
@@ -161,6 +166,31 @@ TEST_FUNC(config_file_removes_the_commands_that_the_settings_file_can_have,
 
     // One command moves and the other stays.
     TEST_CHECK(config_file_test_move("yabai -m config layout $layout\nyabai -m config window_gap 10\n", "yabai -m config layout $layout\n", "10", NULL), true);
+});
+
+TEST_FUNC(config_file_removes_the_commands_for_one_space,
+{
+    const char *text = "yabai -m config layout bsp\nyabai -m config --space 2 layout float window_gap 4 # two\nyabai -m config --space 12 layout stack\n";
+    TEST_CHECK(config_file_test_move_for(text, "2", "yabai -m config layout bsp\nyabai -m config --space 12 layout stack\n", "4", "float"), true);
+    TEST_CHECK(config_file_test_move_for(text, "12", "yabai -m config layout bsp\nyabai -m config --space 2 layout float window_gap 4 # two\n", NULL, "stack"), true);
+    TEST_CHECK(config_file_test_move_for(text, "1", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move_for(text, NULL, "yabai -m config --space 2 layout float window_gap 4 # two\nyabai -m config --space 12 layout stack\n", NULL, "bsp"), true);
+
+    // A label, a variable and a second command for the space keep the command in the config file.
+    TEST_CHECK(config_file_test_move_for("yabai -m config --space code layout float\n", "2", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move_for("yabai -m config --space $i layout float\n", "2", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move_for("yabai -m config --space 2 layout float\nyabai -m config --space 2 layout bsp\n", "2", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move_for("yabai -m config --space 2 layout float; yabai -m config window_gap 4\n", "2", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move_for("yabai -m config --space 2\n", "2", NULL, NULL, NULL), true);
+
+    @autoreleasepool {
+        NSArray *numbers = config_file_space_numbers("yabai -m config --space 2 layout float\nyabai -m config --space 12 window_gap 4; yabai -m config --space 2 window_gap 3\n"
+                                                     "yabai -m config --space code layout bsp\nyabai -m config --space $i layout bsp\nyabai -m config --space 03 layout bsp\n"
+                                                     "yabai -m space --focus 7\nyabai -m config --space\n9\n");
+        NSArray *expected = (@[@"2", @"12"]);
+        TEST_CHECK([numbers isEqual:expected], true);
+        TEST_CHECK((int) [config_file_space_numbers("") count], 0);
+    }
 });
 
 static const char *config_file_test_other_commands[] =

@@ -76,6 +76,7 @@ typedef TEST_SIG(function);
     TEST_ENTRY(settings_control_uses_the_file_and_the_start) \
     TEST_ENTRY(settings_window_shows_the_values_of_the_selected_space) \
     TEST_ENTRY(config_file_removes_the_commands_that_the_settings_file_can_have) \
+    TEST_ENTRY(config_file_removes_the_commands_for_one_space) \
     TEST_ENTRY(config_file_finds_the_rules_that_the_settings_file_can_have) \
     TEST_ENTRY(toml_reads_the_values_of_the_root_table) \
     TEST_ENTRY(toml_keeps_the_tables_apart) \
