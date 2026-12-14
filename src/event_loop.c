@@ -18,20 +18,12 @@ volatile uint64_t __last_cmd_tab_time;
 static void update_window_notifications(void)
 {
     int window_count = 0;
-    int capacity = max(g_window_manager.window.count, g_window_manager.insert_feedback.count);
-    uint32_t *window_list = ts_alloc_list(uint32_t, capacity);
+    uint32_t *window_list = ts_alloc_list(uint32_t, g_window_manager.window.count);
 
-    if (workspace_is_macos_sequoia() || workspace_is_macos_tahoe() || workspace_is_macos_goldengate()) {
-        // NOTE(asmvik): Subscribe to all windows because of window_destroyed (and ordered) notifications
-        table_for (struct window *window, g_window_manager.window, {
-            window_list[window_count++] = window->id;
-        })
-    } else {
-        // NOTE(asmvik): Subscribe to windows that have a feedback_border because of window_ordered notifications
-        table_for (struct window_node *node, g_window_manager.insert_feedback, {
-            window_list[window_count++] = node->window_order[0];
-        })
-    }
+    // NOTE(asmvik): Subscribe to all windows because of window_destroyed (and ordered) notifications
+    table_for (struct window *window, g_window_manager.window, {
+        window_list[window_count++] = window->id;
+    })
 
     SLSRequestNotificationsForWindows(g_connection, window_list, window_count);
 }
@@ -191,9 +183,7 @@ static EVENT_HANDLER(APPLICATION_LAUNCHED)
         native_tabs_add_hidden(application);
         validate_visible_spaces();
 
-        if (workspace_is_macos_sequoia() || workspace_is_macos_tahoe() || workspace_is_macos_goldengate()) {
-            update_window_notifications();
-        }
+        update_window_notifications();
 
         return;
     }
@@ -282,9 +272,7 @@ static EVENT_HANDLER(APPLICATION_LAUNCHED)
         view_clear_flag(view, VIEW_IS_DIRTY);
     }
 
-    if (workspace_is_macos_sequoia() || workspace_is_macos_tahoe() || workspace_is_macos_goldengate()) {
-        update_window_notifications();
-    }
+    update_window_notifications();
 }
 
 static EVENT_HANDLER(APPLICATION_TERMINATED)
@@ -376,9 +364,7 @@ static EVENT_HANDLER(APPLICATION_TERMINATED)
         view_clear_flag(view, VIEW_IS_DIRTY);
     }
 
-    if (workspace_is_macos_sequoia() || workspace_is_macos_tahoe() || workspace_is_macos_goldengate()) {
-        update_window_notifications();
-    }
+    update_window_notifications();
 
 out:
     process_destroy(process);
@@ -694,9 +680,7 @@ static EVENT_HANDLER(WINDOW_CREATED)
         event_signal_push(SIGNAL_WINDOW_CREATED, window);
     }
 
-    if (workspace_is_macos_sequoia() || workspace_is_macos_tahoe() || workspace_is_macos_goldengate()) {
-        update_window_notifications();
-    }
+    update_window_notifications();
 }
 
 static EVENT_HANDLER(WINDOW_DESTROYED)
@@ -728,9 +712,7 @@ static EVENT_HANDLER(WINDOW_DESTROYED)
     window_unobserve(window);
     window_destroy(window);
 
-    if (workspace_is_macos_sequoia() || workspace_is_macos_tahoe() || workspace_is_macos_goldengate()) {
-        update_window_notifications();
-    }
+    update_window_notifications();
 }
 
 #define WINDOW_FOCUS_FROM_TAB 1
@@ -904,7 +886,7 @@ static EVENT_HANDLER(WINDOW_RESIZED)
             window_manager_purify_window(&g_window_manager, window);
         }
     } else if (was_fullscreen && !is_fullscreen) {
-        window_manager_wait_for_native_fullscreen_transition(window);
+        window_manager_wait_for_native_fullscreen_transition();
 
         //
         // NOTE: The wait can time out while the window is still on its fullscreen space.
@@ -1160,17 +1142,15 @@ static EVENT_HANDLER(SLS_SPACE_CREATED)
         space_manager_find_view(&g_space_manager, sid);
         event_signal_push(SIGNAL_SPACE_CREATED, context);
     } else if (type == 3) {
-        if (workspace_is_macos_goldengate()) {
-            CFStringRef name = SLSSpaceCopyName(g_connection, sid);
-            if (!name) return;
+        CFStringRef name = SLSSpaceCopyName(g_connection, sid);
+        if (!name) return;
 
-            if (CFEqual(name, CFSTR("SpacesBarWindowController"))) {
-                g_mission_control_sid = sid;
-                event_loop_post(&g_event_loop, MISSION_CONTROL_SHOW_ALL_WINDOWS, NULL, 0);
-            }
-
-            CFRelease(name);
+        if (CFEqual(name, CFSTR("SpacesBarWindowController"))) {
+            g_mission_control_sid = sid;
+            event_loop_post(&g_event_loop, MISSION_CONTROL_SHOW_ALL_WINDOWS, NULL, 0);
         }
+
+        CFRelease(name);
     }
 }
 
@@ -1682,61 +1662,6 @@ static EVENT_HANDLER(MISSION_CONTROL_SHOW_DESKTOP)
     event_signal_push(SIGNAL_MISSION_CONTROL_ENTER, (void*)(uintptr_t)g_mission_control_mode);
 }
 
-static EVENT_HANDLER(MISSION_CONTROL_ENTER)
-{
-    debug("%s:\n", __FUNCTION__);
-    g_mission_control_mode = MISSION_CONTROL_MODE_SHOW;
-
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 0.1f * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-        event_loop_post(&g_event_loop, MISSION_CONTROL_CHECK_FOR_EXIT, NULL, 0);
-    });
-
-    event_signal_push(SIGNAL_MISSION_CONTROL_ENTER, (void*)(uintptr_t)g_mission_control_mode);
-}
-
-static EVENT_HANDLER(MISSION_CONTROL_CHECK_FOR_EXIT)
-{
-    if (!mission_control_is_active()) return;
-
-    CFArrayRef window_list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, 0);
-    int window_count = CFArrayGetCount(window_list);
-    bool found = false;
-
-    for (int i = 0; i < window_count; ++i) {
-        CFDictionaryRef dictionary = CFArrayGetValueAtIndex(window_list, i);
-
-        CFStringRef name = CFDictionaryGetValue(dictionary, kCGWindowName);
-        if (name) continue;
-
-        CFStringRef owner = CFDictionaryGetValue(dictionary, kCGWindowOwnerName);
-        if (!owner) continue;
-
-        CFNumberRef layer_ref = CFDictionaryGetValue(dictionary, kCGWindowLayer);
-        if (!layer_ref) continue;
-
-        uint64_t layer = 0;
-        CFNumberGetValue(layer_ref, CFNumberGetType(layer_ref), &layer);
-        if (layer != 18) continue;
-
-        if (CFEqual(CFSTR("Dock"), owner)) {
-            found = true;
-            break;
-        }
-    }
-
-    if (found) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 0.1f * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-            event_loop_post(&g_event_loop, MISSION_CONTROL_CHECK_FOR_EXIT, NULL, 0);
-        });
-    } else {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 0.0f), dispatch_get_main_queue(), ^{
-            event_loop_post(&g_event_loop, MISSION_CONTROL_EXIT, NULL, 0);
-        });
-    }
-
-    CFRelease(window_list);
-}
-
 static EVENT_HANDLER(MISSION_CONTROL_EXIT)
 {
     debug("%s:\n", __FUNCTION__);
@@ -1746,7 +1671,7 @@ static EVENT_HANDLER(MISSION_CONTROL_EXIT)
         SLSSetMenuBarInsetAndAlpha(g_connection, 0, 1, alpha);
     }
 
-    if (g_mission_control_mode == MISSION_CONTROL_MODE_SHOW || g_mission_control_mode == MISSION_CONTROL_MODE_SHOW_ALL_WINDOWS) {
+    if (g_mission_control_mode == MISSION_CONTROL_MODE_SHOW_ALL_WINDOWS) {
         window_manager_correct_for_mission_control_changes(&g_space_manager, &g_window_manager);
     }
 
@@ -1758,15 +1683,8 @@ static EVENT_HANDLER(DOCK_DID_RESTART)
 {
     debug("%s:\n", __FUNCTION__);
 
-    if (workspace_is_macos_monterey() ||
-        workspace_is_macos_ventura() ||
-        workspace_is_macos_sonoma() ||
-        workspace_is_macos_sequoia() ||
-        workspace_is_macos_tahoe() ||
-        workspace_is_macos_goldengate()) {
-        mission_control_unobserve();
-        mission_control_observe();
-    }
+    mission_control_unobserve();
+    mission_control_observe();
 
     event_signal_push(SIGNAL_DOCK_DID_RESTART, NULL);
 }

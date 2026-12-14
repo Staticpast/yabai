@@ -7,9 +7,7 @@ extern volatile uint64_t __last_cmd_tab_time;
 #pragma clang diagnostic ignored "-Wunused-parameter"
 static CONNECTION_CALLBACK(connection_handler)
 {
-    if (type == 1204) {
-        event_loop_post(&g_event_loop, MISSION_CONTROL_ENTER, NULL, 0);
-    } else if (type == 1327) {
+    if (type == 1327) {
         uint64_t sid; memcpy(&sid, data, sizeof(uint64_t));
         event_loop_post(&g_event_loop, SLS_SPACE_CREATED, (void *) (intptr_t) sid , 0);
     } else if (type == 1328) {
@@ -39,15 +37,13 @@ static CONNECTION_CALLBACK(connection_handler)
 enum mission_control_mode
 {
     MISSION_CONTROL_MODE_INACTIVE           = 0,
-    MISSION_CONTROL_MODE_SHOW               = 1,
-    MISSION_CONTROL_MODE_SHOW_ALL_WINDOWS   = 2,
-    MISSION_CONTROL_MODE_SHOW_FRONT_WINDOWS = 3,
-    MISSION_CONTROL_MODE_SHOW_DESKTOP       = 4
+    MISSION_CONTROL_MODE_SHOW_ALL_WINDOWS   = 1,
+    MISSION_CONTROL_MODE_SHOW_FRONT_WINDOWS = 2,
+    MISSION_CONTROL_MODE_SHOW_DESKTOP       = 3
 };
 
 static const char *mission_control_mode_str[] = {
     [MISSION_CONTROL_MODE_INACTIVE]           = "inactive",
-    [MISSION_CONTROL_MODE_SHOW]               = "show",
     [MISSION_CONTROL_MODE_SHOW_ALL_WINDOWS]   = "show-all-windows",
     [MISSION_CONTROL_MODE_SHOW_FRONT_WINDOWS] = "show-front-windows",
     [MISSION_CONTROL_MODE_SHOW_DESKTOP]       = "show-desktop"
