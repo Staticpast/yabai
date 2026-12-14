@@ -260,6 +260,7 @@ static const struct { const char *title; const char *symbol; } settings_pane[] =
     NSString *layout;
     int gap;
     int padding;
+    bool is_centered;
 }
 @end
 
@@ -326,7 +327,7 @@ static const struct { const char *title; const char *symbol; } settings_pane[] =
     // NOTE: The windows. The picture shows the gaps at a smaller scale.
     CGFloat edge = 4 + padding * 0.16;
     CGFloat space = 1.5 + gap * 0.16;
-    NSRect area = NSInsetRect(picture, edge, edge);
+    NSRect area = NSInsetRect(picture, edge + (is_centered ? 16 : 0), edge);
 
     if ([layout isEqualToString:@"bsp"]) {
         CGFloat width = (area.size.width - space) / 2;
@@ -596,7 +597,7 @@ static Settings *g_settings;
     ]];
 
     NSView *large_screens = [self section:@"Large Screens" rows:@[
-        [self row:@"Center windows" detail:@"Leaves space at the sides until your windows fill the screen" view:[self toggle:SETTING_CENTERED] setting:SETTING_CENTERED],
+        [self row:@"Center windows" detail:@"Keeps windows in the middle of a screen that is much wider than one column" view:[self toggle:SETTING_CENTERED] setting:SETTING_CENTERED],
         [self row:@"Column width" detail:nil view:[self slider:SETTING_COLUMN_WIDTH min:600 max:2400] setting:SETTING_COLUMN_WIDTH]
     ]];
 
@@ -864,6 +865,7 @@ static Settings *g_settings;
 - (void)updateTiles
 {
     for (int i = 0; i < 3; ++i) {
+        tile[i]->is_centered = [(NSSwitch *) control[SETTING_CENTERED] state] == NSControlStateValueOn;
         tile[i]->gap = [control[SETTING_GAP] intValue];
         tile[i]->padding = [control[SETTING_PADDING] intValue];
         [tile[i] setNeedsDisplay:YES];
@@ -911,6 +913,7 @@ static Settings *g_settings;
 
 - (void)toggleChanged:(NSSwitch *)sender
 {
+    [self updateTiles];
     [self save:[sender state] == NSControlStateValueOn ? @"on" : @"off" for:(enum setting) [sender tag]];
 }
 

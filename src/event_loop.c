@@ -806,8 +806,8 @@ static EVENT_HANDLER(WINDOW_MOVED)
                 if (node && (AX_DIFF(node->area.x, new_origin.x) ||
                              AX_DIFF(node->area.y, new_origin.y))
                          &&
-                   (!node->zoom || AX_DIFF(node->zoom->area.x, new_origin.x) ||
-                                   AX_DIFF(node->zoom->area.y, new_origin.y))) {
+                   (!node->zoom || AX_DIFF(window_node_zoom_area(node).x, new_origin.x) ||
+                                   AX_DIFF(window_node_zoom_area(node).y, new_origin.y))) {
                     if (space_is_visible(view->sid)) {
                         window_node_flush(node);
                     } else {
@@ -909,10 +909,10 @@ static EVENT_HANDLER(WINDOW_RESIZED)
                                  AX_DIFF(node->area.w, new_frame.size.width) ||
                                  AX_DIFF(node->area.h, new_frame.size.height))
                              &&
-                       (!node->zoom || AX_DIFF(node->zoom->area.x, new_frame.origin.x)   ||
-                                       AX_DIFF(node->zoom->area.y, new_frame.origin.y)   ||
-                                       AX_DIFF(node->zoom->area.w, new_frame.size.width) ||
-                                       AX_DIFF(node->zoom->area.h, new_frame.size.height))) {
+                       (!node->zoom || AX_DIFF(window_node_zoom_area(node).x, new_frame.origin.x)   ||
+                                       AX_DIFF(window_node_zoom_area(node).y, new_frame.origin.y)   ||
+                                       AX_DIFF(window_node_zoom_area(node).w, new_frame.size.width) ||
+                                       AX_DIFF(window_node_zoom_area(node).h, new_frame.size.height))) {
                         if (space_is_visible(view->sid)) {
                             window_node_flush(node);
                         } else {

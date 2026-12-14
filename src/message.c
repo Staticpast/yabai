@@ -1143,6 +1143,25 @@ static struct selector parse_insert_selector(FILE *rsp, char **message)
     return result;
 }
 
+//
+// NOTE: The value is a width, or a change with a sign, for example "+100".
+//
+
+static bool parse_centered_column_width(struct token token, int width, int *result)
+{
+    int sign = token.text[0] == '+' ? 1 : token.text[0] == '-' ? -1 : 0;
+    if (sign) {
+        ++token.text;
+        --token.length;
+    }
+
+    int value;
+    if (token.length < 1 || token.length > 5 || !token_is_positive_integer(token, &value)) return false;
+
+    *result = sign ? width + sign * value : value;
+    return true;
+}
+
 static void handle_domain_config(FILE *rsp, struct token domain, char *message)
 {
     TIME_FUNCTION;
@@ -1280,13 +1299,14 @@ static void handle_domain_config(FILE *rsp, struct token domain, char *message)
                 daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.length, value.text, command.length, command.text, domain.length, domain.text);
             }
         } else if (token_equals(command, COMMAND_CONFIG_CENTERED_COLUMN_WIDTH)) {
-            struct token_value value = token_to_value(get_token(&message));
-            if (value.type == TOKEN_TYPE_INVALID) {
+            struct token value = get_token(&message);
+            int width;
+            if (!token_is_valid(value)) {
                 fprintf(rsp, "%d\n", g_space_manager.centered_column_width);
-            } else if (value.type == TOKEN_TYPE_INT && value.int_value > 0) {
-                space_manager_set_centered_column_width(&g_space_manager, value.int_value);
+            } else if (parse_centered_column_width(value, g_space_manager.centered_column_width, &width)) {
+                space_manager_set_centered_column_width(&g_space_manager, width);
             } else {
-                daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.token.length, value.token.text, command.length, command.text, domain.length, domain.text);
+                daemon_fail(rsp, "unknown value '%.*s' given to command '%.*s' for domain '%.*s'\n", value.length, value.text, command.length, command.text, domain.length, domain.text);
             }
         } else if (token_equals(command, COMMAND_CONFIG_MENU_BAR_ICON)) {
             struct token value = get_token(&message);

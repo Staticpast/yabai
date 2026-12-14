@@ -7,6 +7,9 @@ struct space_label
     char *label;
 };
 
+#define CENTERED_COLUMN_WIDTH_MIN 300
+#define CENTERED_COLUMN_WIDTH_MAX 10000
+
 struct space_manager
 {
     struct table view;

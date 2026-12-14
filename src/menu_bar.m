@@ -670,7 +670,7 @@ static struct menu_bar_state menu_bar_current_state(void)
 
         struct view *view = space_manager_query_view(&g_space_manager, sid);
         space->kind = menu_bar_kind_for_space(space_is_user(sid), space_is_fullscreen(sid), view);
-        space->is_centered = view && view->is_centered;
+        space->is_centered = view && view_is_centered(view);
     }
 
     return state;
