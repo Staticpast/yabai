@@ -48,14 +48,17 @@ TEST_FUNC(config_file_new_path_matches_the_search_order,
 {
     char path[64];
 
-    TEST_CHECK(config_file_new_path("/x", "/home", path, sizeof(path)), true);
+    TEST_CHECK(config_file_new_path("/x", "/home", "yabairc", path, sizeof(path)), true);
     TEST_CHECK(string_equals(path, "/x/yabai/yabairc"), true);
 
-    TEST_CHECK(config_file_new_path("", "/home", path, sizeof(path)), true);
+    TEST_CHECK(config_file_new_path("", "/home", "yabairc", path, sizeof(path)), true);
     TEST_CHECK(string_equals(path, "/home/.config/yabai/yabairc"), true);
 
-    TEST_CHECK(config_file_new_path(NULL, NULL, path, sizeof(path)), false);
-    TEST_CHECK(config_file_new_path(NULL, "/home", path, 8), false);
+    TEST_CHECK(config_file_new_path("", "/home", "config.toml", path, sizeof(path)), true);
+    TEST_CHECK(string_equals(path, "/home/.config/yabai/config.toml"), true);
+
+    TEST_CHECK(config_file_new_path(NULL, NULL, "yabairc", path, sizeof(path)), false);
+    TEST_CHECK(config_file_new_path(NULL, "/home", "yabairc", path, 8), false);
 });
 
 static enum config_file_option config_file_test_find(const char *text)

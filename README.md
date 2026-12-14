@@ -26,7 +26,7 @@ yabai --start-service
 ```
 
 1. Allow **Yabai by Staticpast** in System Settings > Privacy & Security > Accessibility. Yabai starts when it has the permission.
-2. Choose **Tiled** in the settings window. It opens at the first start if you have no config file.
+2. Choose **Tiled** in the settings window. It opens at the first start if you have no settings file and no config file.
 
 <details>
 <summary>Install without Homebrew</summary>
@@ -102,17 +102,27 @@ The settings window has shortcuts for the most common commands. There are none u
 
 ## Configure
 
-Use the settings window, a config file, or both. The config file is a shell script at `~/.config/yabai/yabairc`:
+Use the settings window, the settings file, or both. The settings file is `~/.config/yabai/config.toml`:
+
+```toml
+layout = "bsp"
+window_gap = 10
+centered_layout = true
+```
+
+- A key is the name of a [config command](doc/yabai.asciidoc#config). The file has the settings for all spaces.
+- A value is text in quotes or a number. Use `true` and `false` for `on` and `off`.
+- The settings window writes its changes to the file. It keeps your comments and the order of the keys.
+- Yabai applies a change to the file at once. If you remove a key, the setting keeps its value until the next start.
+- Yabai reads only this part of TOML. For other syntax, for example an array, it shows the line of the error and applies nothing from the file.
+
+For rules, signals and conditions, add a config file. It is a shell script at `~/.config/yabai/yabairc`. It runs at the start, after Yabai applies the settings file:
 
 ```bash
-yabai -m config layout bsp
-yabai -m config window_gap 10
-yabai -m config centered_layout on
-
 yabai -m rule --add app="^Calculator$" manage=off
 ```
 
-The config file wins over the settings window. If you change an option in the window, it also updates a plain line in the file. A lock shows an option that only the file can change.
+The config file wins over the settings file. If the config file sets an option with a plain line, a change in the window updates that line. A lock shows an option that only the config file can change.
 
 Most actions are also commands, so you can use them in a script or a shortcut:
 
@@ -126,7 +136,7 @@ Most actions are also commands, so you can use them in a script or a shortcut:
 | `yabai -m space --balance` | Make the windows the same size |
 | `yabai -m space --toggle centered` | Center the windows of this space |
 
-See [all commands](doc/yabai.asciidoc). With the Homebrew version, you can also run `man yabai`. The [examples](examples) have a full `yabairc` and `skhdrc`.
+See [all commands](doc/yabai.asciidoc). With the Homebrew version, you can also run `man yabai`. The [examples](examples) have a full `config.toml`, `yabairc` and `skhdrc`.
 
 ## Help
 

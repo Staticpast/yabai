@@ -38,11 +38,14 @@ static const struct { const char *title; const char *symbol; } settings_pane[] =
     NSTextField *number[SETTING_CONTROL_COUNT];
     NSImageView *lock[SETTING_CONTROL_COUNT];
     NSView *lock_banner;
+    NSView *error_banner;
+    NSTextField *error_text;
     NSSwitch *updates_toggle;
     NSSwitch *dock_toggle;
     NSTextField *bar_edge[2];
     struct settings_control file;
     NSStackView *app_rows;
+    NSTextField *settings_path;
     NSTextField *config_path;
     NSButton *config_button;
     NSPopUpButton *space_popup;
@@ -241,6 +244,21 @@ static Settings *g_settings;
     return [self card:@[[self rowWithLeft:@[icon, text] right:@[]]]];
 }
 
+//
+// NOTE: The window cannot save a change while the settings file has an error.
+//
+
+- (NSView *)createErrorBanner
+{
+    NSImageView *icon = [NSImageView imageViewWithImage:[NSImage imageWithSystemSymbolName:@"exclamationmark.triangle.fill" accessibilityDescription:nil]];
+    [icon setContentTintColor:[NSColor systemYellowColor]];
+    error_text = [self smallLabel:@"" width:SETTINGS_CARD_WIDTH - 130];
+    NSButton *open = [NSButton buttonWithTitle:@"Open" target:self action:@selector(settingsFile:)];
+    NSView *row = [self rowWithLeft:@[icon, error_text] right:@[open]];
+    [[row heightAnchor] constraintGreaterThanOrEqualToAnchor:[error_text heightAnchor] constant:16].active = YES;
+    return [self card:@[row]];
+}
+
 - (NSView *)layoutPane
 {
     space_popup = [[[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO] autorelease];
@@ -360,6 +378,11 @@ static Settings *g_settings;
 
 - (NSView *)generalPane
 {
+    settings_path = [self smallLabel:@"" width:320];
+    NSButton *settings_button = [NSButton buttonWithTitle:@"Open" target:self action:@selector(settingsFile:)];
+    NSStackView *settings_text = [self vertical:@[[NSTextField labelWithString:@"Settings file"], settings_path] spacing:2];
+    [settings_text setEdgeInsets:NSEdgeInsetsMake(8, 0, 8, 0)];
+
     config_path = [self smallLabel:@"" width:320];
     config_button = [NSButton buttonWithTitle:@"" target:self action:@selector(configFile:)];
     NSStackView *config_text = [self vertical:@[[NSTextField labelWithString:@"Config file"], config_path] spacing:2];
@@ -383,6 +406,7 @@ static Settings *g_settings;
         [self row:@"Show menu bar icon" detail:@"If it is off, open Yabai from Applications to get here" view:[self toggle:SETTING_MENU_BAR_ICON] setting:SETTING_MENU_BAR_ICON],
         [self rowWithLeft:@[[NSTextField labelWithString:@"Show in Dock"]] right:@[dock_toggle]],
         [self rowWithLeft:@[updates_text] right:@[updates_toggle]],
+        [self rowWithLeft:@[settings_text] right:@[settings_button]],
         [self rowWithLeft:@[config_text] right:@[config_button]]
     ]];
 }
@@ -444,8 +468,9 @@ static Settings *g_settings;
     // NOTE: The order is the order of the tabs.
     NSArray *panes = @[[self layoutPane], [self windowsPane], [self appsPane], [self mousePane], [self shortcutsPane], [self generalPane], [self advancedPane]];
     lock_banner = [self createLockBanner];
+    error_banner = [self createErrorBanner];
 
-    content = [self vertical:@[lock_banner] spacing:20];
+    content = [self vertical:@[error_banner, lock_banner] spacing:20];
     for (int i = 0; i < array_count(settings_pane); ++i) {
         pane[i] = panes[i];
         [content addArrangedSubview:pane[i]];
@@ -827,7 +852,7 @@ static Settings *g_settings;
     if (!window) return;
     [self loadSpacePopup];
 
-    // NOTE: One space can have its own values. The window shows them, but a new config file has the values for all spaces.
+    // NOTE: One space can have its own values. The window shows them in place of the values for all spaces.
     NSDictionary *space = space_list_find(spaces, selected_space);
     NSMutableDictionary *shown_values = [[values mutableCopy] autorelease];
     if (space) [shown_values addEntriesFromDictionary:space[@"values"]];
@@ -900,11 +925,16 @@ static Settings *g_settings;
 - (void)showConfigFile
 {
     bool has_config_file = config_file_exists();
+    NSString *error = settings_file_error();
+
     [lock_banner setHidden:file.locked == 0];
-    [config_path setStringValue:has_config_file ? config_file_display_path() : @"For rules, signals and more options"];
+    [error_banner setHidden:!error];
+    if (error) [error_text setStringValue:[NSString stringWithFormat:@"This window cannot save a change, because config.toml has an error. %@.", error]];
+
+    [settings_path setStringValue:settings_file_display_path()];
+    [config_path setStringValue:has_config_file ? config_file_display_path() : @"A script for rules, signals and conditions"];
     if (file.in_file) [config_path setStringValue:[[config_path stringValue] stringByAppendingString:@"\nChanges in this window also update the file"]];
     [config_button setTitle:has_config_file ? @"Edit" : @"Create…"];
-    [config_button setToolTip:has_config_file ? nil : @"Creates a file with these settings. The file controls them from the next start."];
 }
 
 - (void)updateTiles
@@ -919,7 +949,7 @@ static Settings *g_settings;
 }
 
 //
-// NOTE: A value goes into the config file or into the saved settings, and then to the event loop thread.
+// NOTE: A value goes into the config file, the settings file or the saved spaces, and then to the event loop thread.
 //
 
 - (void)save:(NSString *)value for:(enum setting)setting
@@ -935,7 +965,11 @@ static Settings *g_settings;
     if (space) {
         settings_post_object(SETTINGS_ACTION_SET_SPACE, @{ @"space": selected_space, @"setting": @(setting), @"value": value, @"save": @(!is_in_file) });
     } else {
-        if (!is_in_file) saved_set(SAVED_SETTINGS, @(settings_command[setting]), value);
+        if (!is_in_file && !settings_file_set(setting, value)) {
+            event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
+            return;
+        }
+
         settings_post_object(SETTINGS_ACTION_CHANGE, @{ @"setting": @(setting), @"value": value });
     }
 }
@@ -1070,12 +1104,18 @@ static Settings *g_settings;
 
 - (NSString *)newConfigFileText
 {
-    NSMutableString *text = [NSMutableString stringWithFormat:@"#!/usr/bin/env sh\n\n# The commands are in the documentation: %@/blob/staticpast/doc/yabai.asciidoc\n\n", APP_URL];
-    for (int i = 0; i < SETTING_COUNT; ++i) {
-        [text appendFormat:@"yabai -m config %s %@\n", settings_command[i], values[@(i)]];
-    }
-    return text;
+    return [NSString stringWithFormat:@"#!/usr/bin/env sh\n\n"
+                                      @"# This script runs at the start, after Yabai applies config.toml. Use it for rules, signals and conditions.\n"
+                                      @"# The commands are in the documentation: %@/blob/staticpast/doc/yabai.asciidoc\n\n", APP_URL];
 }
+
+- (void)settingsFile:(id)sender
+{
+    (void) sender;
+    settings_file_open();
+    event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
+}
+
 @end
 
 void settings_show(void)
@@ -1095,13 +1135,13 @@ void settings_bring_to_front(void)
 }
 
 //
-// NOTE: Without a config file, yabai does not tile windows. Show a new user where to turn it on.
+// NOTE: Without a settings file or a config file, yabai does not tile windows. Show a new user where to turn it on.
 //
 
 void settings_show_at_first_start(void)
 {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    if (config_file_exists() || [defaults boolForKey:SETTINGS_SHOWN_KEY]) return;
+    if (config_file_exists() || settings_file_exists() || [defaults boolForKey:SETTINGS_SHOWN_KEY]) return;
 
     [defaults setBool:YES forKey:SETTINGS_SHOWN_KEY];
     settings_show();

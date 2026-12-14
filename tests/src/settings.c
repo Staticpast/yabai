@@ -78,3 +78,27 @@ TEST_FUNC(settings_control_uses_the_file_and_the_start,
     control = settings_control_of(NULL, NULL, all, 0);
     TEST_CHECK(control.in_file | control.locked, 0);
 });
+
+TEST_FUNC(settings_applies_the_values_of_the_settings_file,
+{
+    @autoreleasepool {
+        bool was_verbose = g_verbose;
+        bool had_mouse_follows_focus = g_window_manager.enable_mff;
+
+        // The config file controls the second setting, so a change to the settings file does not apply.
+        g_verbose = false;
+        g_window_manager.enable_mff = false;
+        settings_apply_values((@{ @(SETTING_DEBUG_OUTPUT): @"on", @(SETTING_MOUSE_FOLLOWS_FOCUS): @"on" }), 1u << SETTING_MOUSE_FOLLOWS_FOCUS);
+        TEST_CHECK(g_verbose, true);
+        TEST_CHECK(g_window_manager.enable_mff, false);
+
+        // A value that the command does not accept changes nothing. An empty value is not a query.
+        settings_apply_values((@{ @(SETTING_DEBUG_OUTPUT): @"maybe" }), 0);
+        TEST_CHECK(g_verbose, true);
+        settings_apply_values((@{ @(SETTING_DEBUG_OUTPUT): @"" }), 0);
+        TEST_CHECK(g_verbose, true);
+
+        g_verbose = was_verbose;
+        g_window_manager.enable_mff = had_mouse_follows_focus;
+    }
+});

@@ -2,8 +2,8 @@
 #define SETTINGS_H
 
 //
-// NOTE: The settings window has all the config commands. yabai keeps the choices in its preferences and applies them at the start, before the config file runs. The config file wins.
-// If the config file sets an option in a simple way, the window changes the value in the file.
+// NOTE: The settings window has all the config commands. yabai keeps the choices for all spaces in the settings file and applies them at the start, before the config file runs. The config file wins.
+// If the config file sets an option in a simple way, the window changes the value in the config file.
 //
 
 enum setting
@@ -47,9 +47,22 @@ enum setting
     SETTING_CONTROL_COUNT
 };
 
+//
+// NOTE: The type of the value in the settings file. A choice is text, also if one of the choices is "off".
+//
+
+enum setting_type
+{
+    SETTING_TYPE_TEXT,
+    SETTING_TYPE_TOGGLE,
+    SETTING_TYPE_INTEGER,
+    SETTING_TYPE_FRACTION
+};
+
 enum settings_action
 {
     SETTINGS_ACTION_APPLY_SAVED,
+    SETTINGS_ACTION_APPLY_FILE,
     SETTINGS_ACTION_LOAD,
     SETTINGS_ACTION_CHANGE,
     SETTINGS_ACTION_SET_APP,

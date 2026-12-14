@@ -37,6 +37,27 @@ static const char *settings_command[SETTING_COUNT] =
     [SETTING_DEBUG_OUTPUT]        = "debug_output"
 };
 
+static const enum setting_type settings_type[SETTING_COUNT] =
+{
+    [SETTING_GAP]                 = SETTING_TYPE_INTEGER,
+    [SETTING_TOP_PADDING]         = SETTING_TYPE_INTEGER,
+    [SETTING_BOTTOM_PADDING]      = SETTING_TYPE_INTEGER,
+    [SETTING_LEFT_PADDING]        = SETTING_TYPE_INTEGER,
+    [SETTING_RIGHT_PADDING]       = SETTING_TYPE_INTEGER,
+    [SETTING_CENTERED]            = SETTING_TYPE_TOGGLE,
+    [SETTING_COLUMN_WIDTH]        = SETTING_TYPE_INTEGER,
+    [SETTING_CENTERED_HEIGHT]     = SETTING_TYPE_FRACTION,
+    [SETTING_SPLIT_RATIO]         = SETTING_TYPE_FRACTION,
+    [SETTING_NATIVE_TABS]         = SETTING_TYPE_TOGGLE,
+    [SETTING_ZOOM_PERSIST]        = SETTING_TYPE_TOGGLE,
+    [SETTING_MOUSE_FOLLOWS_FOCUS] = SETTING_TYPE_TOGGLE,
+    [SETTING_MENU_BAR_ICON]       = SETTING_TYPE_TOGGLE,
+    [SETTING_MENUBAR_OPACITY]     = SETTING_TYPE_FRACTION,
+    [SETTING_SKIP_ANIMATION]      = SETTING_TYPE_TOGGLE,
+    [SETTING_GRID_COLUMNS]        = SETTING_TYPE_INTEGER,
+    [SETTING_DEBUG_OUTPUT]        = SETTING_TYPE_TOGGLE
+};
+
 //
 // NOTE: Functions without AppKit or window server calls. The tests use them.
 //
@@ -59,7 +80,7 @@ static const char *settings_accepted_value(enum setting setting, const char *val
 
 static inline bool settings_is_fraction(enum setting setting)
 {
-    return setting == SETTING_SPLIT_RATIO || setting == SETTING_MENUBAR_OPACITY || setting == SETTING_CENTERED_HEIGHT;
+    return setting < SETTING_COUNT && settings_type[setting] == SETTING_TYPE_FRACTION;
 }
 
 static int settings_number_from_value(enum setting setting, const char *value)
@@ -161,7 +182,7 @@ static void settings_post_object(enum settings_action action, id object)
 
 void settings_begin(void)
 {
-    event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_APPLY_SAVED);
+    settings_post_object(SETTINGS_ACTION_APPLY_SAVED, settings_file_begin());
 }
 
 //
@@ -205,13 +226,28 @@ static void settings_run_config(const char *command, const char *value, char *re
     command_run(arguments, response, size);
 }
 
-static void settings_apply_saved(void)
-{
-    NSDictionary *saved = saved_dictionary(SAVED_SETTINGS);
+//
+// NOTE: The values are from the settings file, so tell the user about a value that the command does not accept.
+//
 
+static void settings_apply_values(NSDictionary *values, uint32_t except)
+{
     for (int i = 0; i < SETTING_COUNT; ++i) {
-        NSString *value = saved[@(settings_command[i])];
-        if ([value isKindOfClass:[NSString class]]) settings_run_config(settings_command[i], [value UTF8String], NULL, 0);
+        NSString *value = values[@(i)];
+        if (!value || (except & (1u << i))) continue;
+
+        // NOTE: A command without a value is a query.
+        char response[MAXLEN] = {0};
+        bool is_accepted = [value length] > 0;
+        if (is_accepted) {
+            settings_run_config(settings_command[i], [value UTF8String], response, sizeof(response));
+            is_accepted = response[0] != FAILURE_MESSAGE[0];
+        }
+        if (is_accepted) continue;
+
+        warn("yabai: settings file: '%s' is not a value for '%s'\n", [value UTF8String], settings_command[i]);
+        NSString *text = [NSString stringWithFormat:@"config.toml: '%@' is not a value for %s", value, settings_command[i]];
+        dispatch_async(dispatch_get_main_queue(), ^{ notify("configuration", "%s", [text UTF8String]); });
     }
 }
 
@@ -248,10 +284,14 @@ static EVENT_HANDLER(SETTINGS_ACTION)
     switch (param1) {
     case SETTINGS_ACTION_APPLY_SAVED:
         g_settings_start_time = read_os_timer();
-        settings_apply_saved();
+        settings_apply_values([(NSDictionary *) context autorelease], 0);
         space_settings_apply_saved();
         app_rules_begin();
         return;
+    case SETTINGS_ACTION_APPLY_FILE:
+        // NOTE: The user changed the settings file. The config file still wins until the next start.
+        settings_apply_values([(NSDictionary *) context autorelease], g_settings_set_at_start);
+        break;
     case SETTINGS_ACTION_CHANGE: {
         NSDictionary *change = [(NSDictionary *) context autorelease];
         settings_run_config(settings_command[[change[@"setting"] intValue]], [change[@"value"] UTF8String], NULL, 0);

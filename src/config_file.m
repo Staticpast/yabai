@@ -140,17 +140,17 @@ static char *config_file_text_with_option(const char *text, const char *space, c
 }
 
 //
-// NOTE: The path where get_config_file looks first.
+// NOTE: The path where yabai looks first for a file with this name. A new file goes there.
 //
 
-static bool config_file_new_path(const char *xdg_home, const char *home, char *buffer, int size)
+static bool config_file_new_path(const char *xdg_home, const char *home, const char *name, char *buffer, int size)
 {
     int length = 0;
 
     if (xdg_home && *xdg_home) {
-        length = snprintf(buffer, size, "%s/yabai/yabairc", xdg_home);
+        length = snprintf(buffer, size, "%s/yabai/%s", xdg_home, name);
     } else if (home && *home) {
-        length = snprintf(buffer, size, "%s/.config/yabai/yabairc", home);
+        length = snprintf(buffer, size, "%s/.config/yabai/%s", home, name);
     }
 
     return length > 0 && length < size;
@@ -178,23 +178,33 @@ NSString *config_file_read(void)
 
 //
 // NOTE: Replaces the file with a rename, so that the file is never incomplete. The file can be a link
-// into a repository. Change the target and keep the link.
+// into a repository. Change the target and keep the link. A new file needs its directory.
 //
 
-static bool config_file_write(const char *text)
+static bool config_file_write_to(const char *file, const char *text)
 {
     char path[PATH_MAX];
     char temp_path[PATH_MAX + 16];
     struct stat info;
+    mode_t mode = 0644;
 
-    if (!realpath(g_config_file, path) || stat(path, &info) == -1) return false;
+    if (realpath(file, path)) {
+        if (stat(path, &info) == -1) return false;
+        mode = info.st_mode & 07777;
+    } else if (errno == ENOENT && lstat(file, &info) == -1) {
+        if (snprintf(path, sizeof(path), "%s", file) >= (int) sizeof(path)) return false;
+    } else {
+        // NOTE: For example a link without a target. A rename would replace the link.
+        return false;
+    }
+
     snprintf(temp_path, sizeof(temp_path), "%s.XXXXXX", path);
 
     int handle = mkstemp(temp_path);
     if (handle == -1) return false;
 
     size_t size = strlen(text);
-    bool success = write(handle, text, size) == (ssize_t) size && fchmod(handle, info.st_mode & 07777) == 0 && fsync(handle) == 0;
+    bool success = write(handle, text, size) == (ssize_t) size && fchmod(handle, mode) == 0 && fsync(handle) == 0;
     if (close(handle) == -1) success = false;
     if (success) success = rename(temp_path, path) == 0;
     if (!success) unlink(temp_path);
@@ -206,7 +216,7 @@ bool config_file_set_option(const char *space, const char *option, const char *v
     // NOTE: Read the file again, because the user can have it open in an editor.
     NSString *text = config_file_read();
     char *new_text = text ? config_file_text_with_option([text UTF8String], space, option, value) : NULL;
-    bool success = new_text && config_file_write(new_text);
+    bool success = new_text && config_file_write_to(g_config_file, new_text);
     free(new_text);
 
     if (!success) {
@@ -220,7 +230,7 @@ bool config_file_set_option(const char *space, const char *option, const char *v
 bool config_file_create(const char *text)
 {
     char path[sizeof(g_config_file)];
-    if (!config_file_new_path(getenv("XDG_CONFIG_HOME"), getenv("HOME"), path, sizeof(path))) return false;
+    if (!config_file_new_path(getenv("XDG_CONFIG_HOME"), getenv("HOME"), "yabairc", path, sizeof(path))) return false;
 
     [[NSFileManager defaultManager] createDirectoryAtPath:[[NSString stringWithUTF8String:path] stringByDeletingLastPathComponent] withIntermediateDirectories:YES attributes:nil error:nil];
 

@@ -117,6 +117,17 @@ yabai -m config <global setting>::
 yabai -m config [--space '<SPACE_SEL>'] <space setting>::
     Get or set the value of <space setting>.
 
+Settings File
+^^^^^^^^^^^^^
+
+yabai applies the file '$XDG_CONFIG_HOME/yabai/config.toml' or '$HOME/.config/yabai/config.toml' at the start, before the config file runs. +
+A key is the name of a setting for all spaces. A value is text in quotes or a number. Use 'true' and 'false' for a '<BOOL_SEL>'. +
+yabai applies a change to the file at once. The settings window writes its changes to the file.
+
+    layout = "bsp"
+    window_gap = 10
+    centered_layout = true
+
 Global Settings
 ^^^^^^^^^^^^^^^
 
