@@ -1,0 +1,37 @@
+min_version = "2026.9.0"
+
+# The build uses clang from the Xcode Command Line Tools. mise does not install it.
+
+[tasks.build]
+description = "Build a debug binary in bin/"
+run = "make -j1"
+
+[tasks."build:release"]
+description = "Build an optimised binary in bin/, without signing it"
+run = "make -j1 install"
+
+[tasks."build:asan"]
+description = "Build with the address and undefined behaviour sanitizers"
+run = "make -j1 asan"
+
+[tasks."build:tsan"]
+description = "Build with the thread and undefined behaviour sanitizers"
+run = "make -j1 tsan"
+
+[tasks.test]
+description = "Build and run the tests"
+dir = "{{config_root}}/tests"
+run = "make -j1"
+
+[tasks.install]
+description = "Build, sign and install yabai on this Mac, then restart the service"
+run = "./scripts/install-local.sh"
+
+[tasks.man]
+description = "Build doc/yabai.1 from doc/yabai.asciidoc"
+tools = { ruby = "4.0.10", "gem:asciidoctor" = "2.0.26" }
+run = "make man"
+
+[tasks.clean]
+description = "Remove the build output and the generated scripting addition sources"
+run = "make clean"
