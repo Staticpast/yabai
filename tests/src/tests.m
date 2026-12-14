@@ -21,6 +21,8 @@ typedef TEST_SIG(function);
 #include "service.c"
 #include "menu_bar.c"
 #include "app_rules.c"
+#include "../../src/toml.h"
+#include "toml.c"
 #include "config_file.c"
 #include "settings.c"
 #include "settings_window.c"
@@ -73,6 +75,12 @@ typedef TEST_SIG(function);
     TEST_ENTRY(config_file_finds_the_options_of_one_space) \
     TEST_ENTRY(settings_control_uses_the_file_and_the_start) \
     TEST_ENTRY(settings_window_puts_the_values_for_all_spaces_in_a_new_file) \
+    TEST_ENTRY(toml_reads_the_values_of_the_root_table) \
+    TEST_ENTRY(toml_keeps_the_tables_apart) \
+    TEST_ENTRY(toml_gives_the_line_of_an_error) \
+    TEST_ENTRY(toml_changes_a_value_and_keeps_the_other_text) \
+    TEST_ENTRY(toml_adds_a_new_key_to_the_root_table) \
+    TEST_ENTRY(toml_writes_a_string_that_it_can_read) \
     TEST_ENTRY(settings_window_turns_the_shortcuts_on_when_the_user_leaves) \
     TEST_ENTRY(settings_converts_numbers_and_values) \
     TEST_ENTRY(updates_compares_versions_as_numbers) \
