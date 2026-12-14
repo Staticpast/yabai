@@ -243,6 +243,10 @@ static NSImage *menu_bar_image_with_dot(NSImage *symbol, NSString *description)
     if (problem == MENU_BAR_PROBLEM_NONE) {
         [self add:@"Settings…" action:@selector(openSettings:) to:menu];
 
+        // NOTE: The config file can have settings and rules that the settings file can have.
+        NSString *move_title = settings_move_title();
+        if (move_title) [self add:move_title action:@selector(moveSettings:) to:menu];
+
         if (is_service) {
             NSMenuItem *reload = [self add:@"Reload Config" action:@selector(restart:) to:menu];
             [reload setToolTip:@"Restarts Yabai. Window sizes that you changed by hand are lost."];
@@ -408,6 +412,12 @@ static NSImage *menu_bar_image_with_dot(NSImage *symbol, NSString *description)
 {
     (void) sender;
     settings_show();
+}
+
+- (void)moveSettings:(id)sender
+{
+    (void) sender;
+    settings_ask_to_move();
 }
 
 //
@@ -606,6 +616,7 @@ void menu_bar_begin(bool is_service)
         g_menu_bar->is_ready = true;
         [g_menu_bar refresh];
         settings_show_at_first_start();
+        settings_notify_move();
         updates_begin();
     });
 

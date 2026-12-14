@@ -12,13 +12,26 @@ TEST_FUNC(settings_file_takes_the_plain_commands_of_the_config_file,
                            "yabai -m rule --add app=\"^Mail$\" manage=off\n";
 
         char *new_text = NULL;
-        NSDictionary *values = settings_file_values_in_config_text(text, NULL, &new_text);
+        NSDictionary *values = settings_file_values_in_config_text(text, NULL, SETTINGS_FILE_ALL_SETTINGS, &new_text);
         NSDictionary *expected = (@{ @(SETTING_LAYOUT): @"stack", @(SETTING_TOP_PADDING): @"10", @(SETTING_MOUSE_FOLLOWS_FOCUS): @"off", @(SETTING_SPLIT_RATIO): @"0.50" });
         TEST_CHECK([values isEqual:expected], true);
         TEST_CHECK(string_equals(new_text, "#!/bin/bash\nyabai -m config window_gap $gap\nyabai -m config --space 2 layout float\n# yabai -m config window_shadow on\nyabai -m rule --add app=\"^Mail$\" manage=off\n"), true);
         free(new_text);
 
         TEST_CHECK(settings_mask(values), (1u << SETTING_LAYOUT) | (1u << SETTING_TOP_PADDING) | (1u << SETTING_MOUSE_FOLLOWS_FOCUS) | (1u << SETTING_SPLIT_RATIO));
+
+        // The window has no lock on these settings. A change to one setting moves only its command.
+        TEST_CHECK(settings_file_movable_settings(@(text), 0), settings_mask(values));
+        TEST_CHECK(settings_file_movable_settings(@(text), 2), 1u << SETTING_LAYOUT);
+        TEST_CHECK(settings_file_movable_settings(@(text), 3), 0);
+        TEST_CHECK(settings_file_movable_settings(nil, 0), 0);
+
+        char *text_without_layout = NULL;
+        NSDictionary *layout = settings_file_values_in_config_text(text, NULL, 1u << SETTING_LAYOUT, &text_without_layout);
+        TEST_CHECK([layout isEqual:(@{ @(SETTING_LAYOUT): @"stack" })], true);
+        TEST_CHECK(strstr(text_without_layout, "config layout stack") == NULL && strstr(text_without_layout, "top_padding    10") != NULL, true);
+        free(text_without_layout);
+        TEST_CHECK(settings_file_values_in_config_text(text, NULL, 1u << SETTING_GAP, NULL) == nil, true);
         struct settings_file_movable movable = settings_file_count_movable(@(text));
         TEST_CHECK(movable.settings, 5);
         TEST_CHECK(movable.rules, 1);

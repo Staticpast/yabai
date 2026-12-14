@@ -78,8 +78,15 @@ enum settings_action
 void settings_begin(void);
 void settings_config_file_started(int pid);
 void settings_show(void);
+void settings_show_general(void);
 void settings_bring_to_front(void);
 void settings_show_at_first_start(void);
+
+// Main thread. The config file can have settings and rules that the settings file can have. The title is nil if
+// it has none. The notice shows one time. The move asks the user first.
+NSString *settings_move_title(void);
+void settings_notify_move(void);
+void settings_ask_to_move(void);
 void settings_window_load(NSDictionary *values, uint32_t set_at_start, NSDictionary *apps, NSArray *spaces);
 
 // Event loop thread.
