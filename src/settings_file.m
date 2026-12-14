@@ -137,6 +137,36 @@ static NSDictionary *settings_file_changes(NSDictionary *old_values, NSDictionar
 }
 
 //
+// NOTE: Returns the values of the commands that can move from the config file to the settings file, or nil
+// if there are none. Free the new text of the config file.
+//
+
+static NSDictionary *settings_file_values_in_config_text(const char *text, char **new_text)
+{
+    int offsets[SETTING_COUNT];
+    int lengths[SETTING_COUNT];
+    NSMutableDictionary *values = [NSMutableDictionary dictionary];
+
+    char *result = config_file_text_without_simple_commands(text, settings_command, SETTING_COUNT, offsets, lengths);
+    if (!result) return nil;
+
+    for (int i = 0; i < SETTING_COUNT; ++i) {
+        if (lengths[i]) values[@(i)] = [[[NSString alloc] initWithBytes:text + offsets[i] length:lengths[i] encoding:NSUTF8StringEncoding] autorelease];
+    }
+
+    if (new_text) *new_text = result;
+    else          free(result);
+    return values;
+}
+
+static uint32_t settings_file_mask(NSDictionary *values)
+{
+    uint32_t mask = 0;
+    for (NSNumber *setting in values) mask |= 1u << [setting intValue];
+    return mask;
+}
+
+//
 // NOTE: Functions for the file.
 //
 
@@ -369,4 +399,24 @@ NSDictionary *settings_file_begin(void)
 
     settings_file_watch();
     return values;
+}
+
+uint32_t settings_file_movable(NSString *config_text)
+{
+    return config_text ? settings_file_mask(settings_file_values_in_config_text([config_text UTF8String], NULL)) : 0;
+}
+
+bool settings_file_move_from_config_file(void)
+{
+    NSString *text = config_file_read();
+    char *new_text = NULL;
+    NSDictionary *values = text ? settings_file_values_in_config_text([text UTF8String], &new_text) : nil;
+    if (!values) return false;
+
+    // NOTE: The settings file is first. If the change to the config file fails, the two files have the same values.
+    bool success = settings_file_write_values(values) && config_file_remove_commands([text UTF8String], new_text);
+    free(new_text);
+
+    if (success) settings_post_object(SETTINGS_ACTION_MOVED, @(settings_file_mask(values)));
+    return success;
 }

@@ -140,6 +140,99 @@ static char *config_file_text_with_option(const char *text, const char *space, c
 }
 
 //
+// NOTE: Finds the commands that the settings file can replace. Such a command sets only options, each one
+// in a simple way and for all spaces. Returns the text without these commands, or NULL if there are none.
+// Each moved option gets the place of its value in the old text. The other options get a length of 0.
+// Free the result.
+//
+
+static char *config_file_text_without_simple_commands(const char *text, const char *const *options, int option_count, int *offsets, int *lengths)
+{
+    static const char *prefix[] = { "yabai", "-m", "config" };
+
+    bool is_simple[option_count];
+    bool is_moved[option_count];
+    bool has_moved = false;
+
+    for (int i = 0; i < option_count; ++i) {
+        is_simple[i] = config_file_find_option(text, NULL, options[i], &offsets[i], &lengths[i]) == CONFIG_FILE_OPTION_SIMPLE;
+        is_moved[i] = false;
+    }
+
+    char *result = malloc(strlen(text) + 1);
+    int used = 0;
+    if (!result) return NULL;
+
+    for (const char *c = text; *c;) {
+        const char *line = c;
+        bool is_plain = config_file_is_word_char(*c);
+        bool is_in_line[option_count];
+        int word_count = 0;
+        int option = -1;
+
+        for (int i = 0; i < option_count; ++i) is_in_line[i] = false;
+
+        while (*c && *c != '\n') {
+            if (c[0] == '\\' && c[1] == '\n') { c += 2; continue; }
+            if (*c == ' ' || *c == '\t')        { c += 1; continue; }
+
+            if (*c == '#' && (c == line || c[-1] == ' ' || c[-1] == '\t')) {
+                c += strcspn(c, "\n");
+                break;
+            }
+
+            if (!config_file_is_word_char(*c)) {
+                is_plain = false;
+                c += 1;
+                continue;
+            }
+
+            const char *word = c;
+            while (config_file_is_word_char(*c)) ++c;
+            int word_length = c - word;
+
+            if (word_count < array_count(prefix)) {
+                if (!config_file_word_equals(word, word_length, prefix[word_count])) is_plain = false;
+            } else if ((word_count - array_count(prefix)) % 2 == 0) {
+                option = -1;
+                for (int i = 0; i < option_count; ++i) {
+                    if (is_simple[i] && config_file_word_equals(word, word_length, options[i])) option = i;
+                }
+                if (option == -1) is_plain = false;
+            } else if (option != -1 && offsets[option] == word - text) {
+                is_in_line[option] = true;
+            } else {
+                is_plain = false;
+            }
+
+            ++word_count;
+        }
+
+        if (*c) ++c;
+
+        if (is_plain && word_count > array_count(prefix) && (word_count - array_count(prefix)) % 2 == 0) {
+            for (int i = 0; i < option_count; ++i) is_moved[i] |= is_in_line[i];
+            has_moved = true;
+        } else {
+            memcpy(result + used, line, c - line);
+            used += c - line;
+        }
+    }
+
+    result[used] = '\0';
+    for (int i = 0; i < option_count; ++i) {
+        if (!is_moved[i]) lengths[i] = 0;
+    }
+
+    if (!has_moved) {
+        free(result);
+        return NULL;
+    }
+
+    return result;
+}
+
+//
 // NOTE: The path where yabai looks first for a file with this name. A new file goes there.
 //
 
@@ -246,6 +339,39 @@ bool config_file_create(const char *text)
     fclose(handle);
     snprintf(g_config_file, sizeof(g_config_file), "%s", path);
     return true;
+}
+
+//
+// NOTE: Does not replace a file, because it can be a copy that the user made.
+//
+
+static bool config_file_save_copy(const char *text)
+{
+    for (int i = 1; i < 10; ++i) {
+        char path[sizeof(g_config_file) + 16];
+        if (i == 1) snprintf(path, sizeof(path), "%s.bak", g_config_file);
+        else        snprintf(path, sizeof(path), "%s.bak.%d", g_config_file, i);
+
+        FILE *handle = fopen(path, "wx");
+        if (!handle && errno == EEXIST) continue;
+        if (!handle) return false;
+
+        bool success = fputs(text, handle) != EOF;
+        if (fclose(handle) == EOF) success = false;
+        return success;
+    }
+
+    return false;
+}
+
+bool config_file_remove_commands(const char *old_text, const char *new_text)
+{
+    bool success = config_file_save_copy(old_text) && config_file_write_to(g_config_file, new_text);
+    if (!success) {
+        warn("yabai: could not change config file '%s'\n", g_config_file);
+        notify("configuration", "could not change file '%s'", g_config_file);
+    }
+    return success;
 }
 
 void config_file_open(void)

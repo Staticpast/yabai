@@ -292,6 +292,10 @@ static EVENT_HANDLER(SETTINGS_ACTION)
         // NOTE: The user changed the settings file. The config file still wins until the next start.
         settings_apply_values([(NSDictionary *) context autorelease], g_settings_set_at_start);
         break;
+    case SETTINGS_ACTION_MOVED:
+        // NOTE: The settings file now has these settings, and the config file does not.
+        g_settings_set_at_start &= ~[[(NSNumber *) context autorelease] unsignedIntValue];
+        break;
     case SETTINGS_ACTION_CHANGE: {
         NSDictionary *change = [(NSDictionary *) context autorelease];
         settings_run_config(settings_command[[change[@"setting"] intValue]], [change[@"value"] UTF8String], NULL, 0);

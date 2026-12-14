@@ -124,6 +124,8 @@ yabai -m rule --add app="^Calculator$" manage=off
 
 The config file wins over the settings file. If the config file sets an option with a plain line, a change in the window updates that line. A lock shows an option that only the config file can change.
 
+The window offers to move the plain `yabai -m config` lines from the config file to the settings file. Yabai keeps a copy of the old config file as `yabairc.bak`.
+
 Most actions are also commands, so you can use them in a script or a shortcut:
 
 | Command | Action |

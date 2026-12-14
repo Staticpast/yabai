@@ -112,3 +112,53 @@ TEST_FUNC(config_file_finds_the_options_of_one_space,
     TEST_CHECK(config_file_test_find_for_space(both, "3"), CONFIG_FILE_OPTION_COMPLEX);
     TEST_CHECK(config_file_test_find_for_space(both, NULL), CONFIG_FILE_OPTION_COMPLEX);
 });
+
+static bool config_file_test_move(const char *text, const char *expected, const char *gap, const char *layout)
+{
+    static const char *options[] = { "window_gap", "layout" };
+    int offsets[2];
+    int lengths[2];
+    const char *values[] = { gap, layout };
+
+    char *moved = config_file_text_without_simple_commands(text, options, 2, offsets, lengths);
+    bool result = expected ? moved && string_equals(moved, expected) : moved == NULL;
+    if (!result) printf("got: %s\n", moved ? moved : "(null)");
+
+    for (int i = 0; moved && i < 2; ++i) {
+        bool is_same = values[i] ? (int) strlen(values[i]) == lengths[i] && strncmp(text + offsets[i], values[i], lengths[i]) == 0 : lengths[i] == 0;
+        if (!is_same) result = false;
+    }
+
+    free(moved);
+    return result;
+}
+
+TEST_FUNC(config_file_removes_the_commands_that_the_settings_file_can_have,
+{
+    TEST_CHECK(config_file_test_move("yabai -m config window_gap 10\n", "", "10", NULL), true);
+    TEST_CHECK(config_file_test_move("yabai -m config window_gap 10", "", "10", NULL), true);
+
+    // The other lines stay, and a comment at the end of a command goes with it.
+    TEST_CHECK(config_file_test_move("#!/bin/bash\n\n# Basics\nyabai -m config layout stack # all\n\nyabai -m config window_gap     10\nyabai -m rule --add app=\"^Mail$\" manage=off\n",
+                                     "#!/bin/bash\n\n# Basics\n\nyabai -m rule --add app=\"^Mail$\" manage=off\n", "10", "stack"), true);
+
+    // One command with more options and more lines.
+    TEST_CHECK(config_file_test_move("yabai -m config \\\n  layout bsp \\\n  window_gap 06\necho done\n", "echo done\n", "06", "bsp"), true);
+
+    // A command stays if one of its options stays.
+    TEST_CHECK(config_file_test_move("yabai -m config layout bsp window_gap $gap\n", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move("yabai -m config layout bsp window_shadow on\n", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move("yabai -m config layout bsp window_gap 10\nyabai -m config window_gap 12\n", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move("yabai -m config layout bsp window_gap 10\nyabai -m config --space 2 window_gap 12\n", "yabai -m config --space 2 window_gap 12\n", "10", "bsp"), true);
+
+    // Only a plain command for all spaces moves.
+    TEST_CHECK(config_file_test_move("yabai -m config --space 2 layout float\n", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move("if true; then\n    yabai -m config window_gap 10\nfi\n", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move("yabai -m config window_gap 10 && echo done\n", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move("yabai -m config window_gap\n", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move("#!/usr/bin/python3\nyabai -m config window_gap 10\n", NULL, NULL, NULL), true);
+    TEST_CHECK(config_file_test_move("# yabai -m config window_gap 10\n", NULL, NULL, NULL), true);
+
+    // One command moves and the other stays.
+    TEST_CHECK(config_file_test_move("yabai -m config layout $layout\nyabai -m config window_gap 10\n", "yabai -m config layout $layout\n", "10", NULL), true);
+});

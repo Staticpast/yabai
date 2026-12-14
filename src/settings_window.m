@@ -4,6 +4,7 @@
 //
 
 #define SETTINGS_SHOWN_KEY @"SettingsShown"
+#define SETTINGS_MOVE_CLOSED_KEY @"MoveOfferClosed"
 #define SETTINGS_WIDTH      540
 #define SETTINGS_MARGIN     20
 #define SETTINGS_CARD_WIDTH (SETTINGS_WIDTH - 2 * SETTINGS_MARGIN)
@@ -40,6 +41,8 @@ static const struct { const char *title; const char *symbol; } settings_pane[] =
     NSView *lock_banner;
     NSView *error_banner;
     NSTextField *error_text;
+    NSView *move_banner;
+    NSTextField *move_text;
     NSSwitch *updates_toggle;
     NSSwitch *dock_toggle;
     NSTextField *bar_edge[2];
@@ -259,6 +262,24 @@ static Settings *g_settings;
     return [self card:@[row]];
 }
 
+//
+// NOTE: The settings file can have the options that the config file sets with plain commands.
+//
+
+- (NSView *)createMoveBanner
+{
+    NSImageView *icon = [NSImageView imageViewWithImage:[NSImage imageWithSystemSymbolName:@"arrow.right.doc.on.clipboard" accessibilityDescription:nil]];
+    [icon setContentTintColor:[NSColor secondaryLabelColor]];
+    move_text = [self smallLabel:@"" width:SETTINGS_CARD_WIDTH - 190];
+    NSButton *move = [NSButton buttonWithTitle:@"Move" target:self action:@selector(moveSettings:)];
+    NSButton *close = [NSButton buttonWithImage:[NSImage imageWithSystemSymbolName:@"xmark" accessibilityDescription:@"Do not show this again"] target:self action:@selector(closeMoveOffer:)];
+    [close setBordered:NO];
+    [close setToolTip:@"Do not show this again"];
+    NSView *row = [self rowWithLeft:@[icon, move_text] right:@[move, close]];
+    [[row heightAnchor] constraintGreaterThanOrEqualToAnchor:[move_text heightAnchor] constant:16].active = YES;
+    return [self card:@[row]];
+}
+
 - (NSView *)layoutPane
 {
     space_popup = [[[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO] autorelease];
@@ -469,8 +490,9 @@ static Settings *g_settings;
     NSArray *panes = @[[self layoutPane], [self windowsPane], [self appsPane], [self mousePane], [self shortcutsPane], [self generalPane], [self advancedPane]];
     lock_banner = [self createLockBanner];
     error_banner = [self createErrorBanner];
+    move_banner = [self createMoveBanner];
 
-    content = [self vertical:@[error_banner, lock_banner] spacing:20];
+    content = [self vertical:@[error_banner, move_banner, lock_banner] spacing:20];
     for (int i = 0; i < array_count(settings_pane); ++i) {
         pane[i] = panes[i];
         [content addArrangedSubview:pane[i]];
@@ -926,10 +948,14 @@ static Settings *g_settings;
 {
     bool has_config_file = config_file_exists();
     NSString *error = settings_file_error();
+    bool is_closed = [[NSUserDefaults standardUserDefaults] boolForKey:SETTINGS_MOVE_CLOSED_KEY];
+    int movable = error || is_closed ? 0 : __builtin_popcount(settings_file_movable(config_file_read()));
 
     [lock_banner setHidden:file.locked == 0];
     [error_banner setHidden:!error];
-    if (error) [error_text setStringValue:[NSString stringWithFormat:@"This window cannot save a change, because config.toml has an error. %@.", error]];
+    [move_banner setHidden:!movable];
+    if (error)   [error_text setStringValue:[NSString stringWithFormat:@"This window cannot save a change, because config.toml has an error. %@.", error]];
+    if (movable) [move_text setStringValue:[NSString stringWithFormat:@"Your config file sets %d %s that config.toml can have. Yabai keeps a copy of the config file.", movable, movable == 1 ? "setting" : "settings"]];
 
     [settings_path setStringValue:settings_file_display_path()];
     [config_path setStringValue:has_config_file ? config_file_display_path() : @"A script for rules, signals and conditions"];
@@ -1116,6 +1142,20 @@ static Settings *g_settings;
     event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
 }
 
+- (void)moveSettings:(id)sender
+{
+    (void) sender;
+    settings_file_move_from_config_file();
+    event_loop_post(&g_event_loop, SETTINGS_ACTION, NULL, SETTINGS_ACTION_LOAD);
+}
+
+- (void)closeMoveOffer:(id)sender
+{
+    (void) sender;
+    [[NSUserDefaults standardUserDefaults] setBool:YES forKey:SETTINGS_MOVE_CLOSED_KEY];
+    [self showConfigFile];
+    [self fitWindow];
+}
 @end
 
 void settings_show(void)

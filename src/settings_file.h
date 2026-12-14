@@ -26,4 +26,11 @@ NSString *settings_file_error(void);
 bool settings_file_set(enum setting setting, NSString *value);
 void settings_file_open(void);
 
+//
+// NOTE: The settings that the config file sets with commands that the settings file can replace.
+//
+
+uint32_t settings_file_movable(NSString *config_text);
+bool settings_file_move_from_config_file(void);
+
 #endif

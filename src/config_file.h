@@ -11,6 +11,9 @@
 //
 // A command can use a backslash to continue on the next line.
 //
+// The settings file can replace a command that sets only simple options for all spaces. The settings window
+// offers to move these commands. yabai keeps a copy of the old file with the extension ".bak".
+//
 // A command with "--space" is for one space. The argument "space" is the number of the space, or NULL for
 // the commands for all spaces. All functions run on the main thread.
 //
@@ -27,6 +30,7 @@ NSString *config_file_display_path(void);
 NSString *config_file_read(void);
 bool config_file_create(const char *text);
 bool config_file_set_option(const char *space, const char *option, const char *value);
+bool config_file_remove_commands(const char *old_text, const char *new_text);
 void config_file_open(void);
 
 enum config_file_option config_file_find_option(const char *text, const char *space, const char *option, int *offset, int *length);
