@@ -136,6 +136,14 @@ enum mouse_drop_action mouse_determine_drop_action(struct mouse_state *ms, struc
     return MOUSE_DROP_ACTION_NONE;
 }
 
+void mouse_clear_feedback(struct mouse_state *ms)
+{
+    if (!ms->feedback_node) return;
+
+    ms->feedback_node->insert_dir = 0;
+    insert_feedback_destroy(ms->feedback_node);
+}
+
 void mouse_drop_action_stack(struct window_manager *wm, struct view *src_view, struct window *src_window, struct view *dst_view, struct window *dst_window)
 {
     space_manager_untile_window(src_view, src_window);
@@ -214,7 +222,8 @@ void mouse_drop_action_warp(struct window_manager *wm, struct view *src_view, st
         window_node_capture_windows(src_node_rm, &window_list);
     }
 
-    if (src_node_rm != src_node_add && src_node_rm != src_node_add->parent) {
+    // NOTE: src_node_rm is NULL when the source space is empty after the move. The parent of src_node_add is NULL when it is a root.
+    if (!src_node_rm || (src_node_rm != src_node_add && src_node_rm != src_node_add->parent)) {
         window_node_capture_windows(src_node_add, &window_list);
     }
 

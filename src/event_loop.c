@@ -1321,7 +1321,10 @@ out:
 
 static EVENT_HANDLER(MOUSE_UP)
 {
-    if (mission_control_is_active()) goto out;
+    mouse_clear_feedback(&g_mouse_state);
+
+    // NOTE: A window can be dropped on a space in mission-control. The drag ends here also.
+    if (mission_control_is_active()) goto err;
     if (!g_mouse_state.window)       goto res;
 
     if (!__sync_bool_compare_and_swap(&g_mouse_state.window->id_ptr, &g_mouse_state.window->id, &g_mouse_state.window->id)) {
@@ -1355,12 +1358,6 @@ static EVENT_HANDLER(MOUSE_UP)
         struct window_node *b_node = window ? view_find_window_node(dst_view, window->id) : NULL;
 
         if (a_node && b_node && a_node != b_node) {
-            if (g_mouse_state.feedback_node) {
-                g_mouse_state.feedback_node->insert_dir = 0;
-                insert_feedback_destroy(g_mouse_state.feedback_node);
-                g_mouse_state.feedback_node = NULL;
-            }
-
             enum mouse_drop_action drop_action = mouse_determine_drop_action(&g_mouse_state, a_node, window, point);
             switch (drop_action) {
             case MOUSE_DROP_ACTION_STACK: {
@@ -1388,15 +1385,26 @@ static EVENT_HANDLER(MOUSE_UP)
         } else if (a_node) {
             mouse_drop_no_target(&g_space_manager, &g_window_manager, src_view, dst_view, g_mouse_state.window, a_node);
         }
-    } else if (info.changed_position || info.changed_size) {
-        mouse_drop_try_adjust_bsp_grid(&g_window_manager, src_view, g_mouse_state.window, &info);
+    } else {
+
+        //
+        // NOTE: The window can be on another space without a change of position, for example when the
+        // user holds it and changes space. Move it to the view of that space.
+        //
+
+        uint64_t window_sid = window_space(g_mouse_state.window->id);
+        if (window_sid && window_sid != src_view->sid) {
+            struct view *dst_view = space_manager_find_view(&g_space_manager, window_sid);
+            mouse_drop_no_target(&g_space_manager, &g_window_manager, src_view, dst_view, g_mouse_state.window, NULL);
+        } else if (info.changed_position || info.changed_size) {
+            mouse_drop_try_adjust_bsp_grid(&g_window_manager, src_view, g_mouse_state.window, &info);
+        }
     }
 
 err:
     g_mouse_state.window = NULL;
 res:
     g_mouse_state.current_action = MOUSE_MODE_NONE;
-out:
     CFRelease(context);
 }
 
@@ -1461,10 +1469,7 @@ static EVENT_HANDLER(MOUSE_DRAGGED)
         struct window_node *b_node = window ? view_find_window_node(dst_view, window->id) : NULL;
 
         if (a_node && b_node && a_node != b_node) {
-            if (g_mouse_state.feedback_node && g_mouse_state.feedback_node != b_node) {
-                g_mouse_state.feedback_node->insert_dir = 0;
-                insert_feedback_destroy(g_mouse_state.feedback_node);
-            }
+            if (g_mouse_state.feedback_node != b_node) mouse_clear_feedback(&g_mouse_state);
 
             int insert_dir = 0;
             enum mouse_drop_action drop_action = mouse_determine_drop_action(&g_mouse_state, a_node, window, point);
@@ -1498,11 +1503,7 @@ static EVENT_HANDLER(MOUSE_DRAGGED)
                 g_mouse_state.feedback_node = b_node;
             }
         } else if (!b_node) {
-            if (g_mouse_state.feedback_node) {
-                g_mouse_state.feedback_node->insert_dir = 0;
-                insert_feedback_destroy(g_mouse_state.feedback_node);
-                g_mouse_state.feedback_node = NULL;
-            }
+            mouse_clear_feedback(&g_mouse_state);
         }
     }
 

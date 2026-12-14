@@ -20,6 +20,7 @@ The `staticpast` branch starts from the upstream `master` branch and adds its ow
 - A window that an app hides does not leave a gap in the layout on macOS 27. A window that the app shows again goes back into the layout. This is not tested on a second display. The patch goes away when upstream has a fix.
 - A busy app does not hold or drop mouse clicks. The mouse event tap runs on its own thread (upstream issue 2829).
 - A window that an app restores on an inactive space at launch is tiled when you open that space (upstream issue 2833).
+- Three fixes for dragged windows: windows do not overlap after a drop on another display, the drop preview does not stay on the screen, and a window keeps its tile until the drop (upstream issues 2817, 2754 and 2843). The fixes for a second display are not tested with real displays.
 - It has stability fixes from [Christian-SC26/yabai](https://github.com/Christian-SC26/yabai), for example for an application that is busy when yabai starts.
 - `yabai -m config window_native_tabs on` keeps the native macOS tabs of a window in one tile. It is off by default.
 - `scripts/install-local.sh` builds, signs and installs yabai from a checkout.
