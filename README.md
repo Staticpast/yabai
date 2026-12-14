@@ -14,10 +14,10 @@ This is the Staticpast build of [yabai](https://github.com/asmvik/yabai). Static
 
 ## How this build differs from upstream
 
-The `staticpast` branch is the upstream `master` branch with a small set of patches. [STATICPAST.md](STATICPAST.md) lists each patch and why it exists. The main changes:
+The `staticpast` branch is the upstream `master` branch with a small set of patches:
 
 - It has the macOS 27 fixes that are on upstream `master` but not in the upstream release v7.1.25.
-- A window that an app hides does not leave a gap in the layout on macOS 27. A window that the app shows again goes back into the layout.
+- A window that an app hides does not leave a gap in the layout on macOS 27. A window that the app shows again goes back into the layout. On a second display, the gap can stay until the next space change. The patch goes away when upstream has a fix.
 - `scripts/install-local.sh` builds, signs and installs yabai from a checkout.
 - `yabai --version` stays the upstream release number.
 
@@ -47,6 +47,19 @@ The scripting addition is not tested with this build.
 
 The script signs with the Developer ID Application certificate in the keychain and installs to `/opt/homebrew/bin/yabai`. Set `YABAI_SIGN_IDENTITY` to use another certificate, and `YABAI_INSTALL_PATH` to use another path.
 
+## Follow upstream
+
+```bash
+git remote add upstream https://github.com/asmvik/yabai.git # first time only
+git switch staticpast
+git fetch upstream
+git rebase upstream/master
+./scripts/install-local.sh
+git push --force-with-lease
+```
+
+Keep one commit per patch, and drop a patch when upstream has the fix. After a rebase, update the status line at the top of this file.
+
 ## Documentation
 
 The upstream documentation applies to this build:
@@ -65,4 +78,4 @@ Report a problem with this build in the [issues of this repository](https://gith
 
 yabai is by Åsmund Vikane and the yabai contributors. To support the original project, see [asmvik on GitHub Sponsors](https://github.com/sponsors/asmvik). The fix for hidden windows is by Daniel Walker.
 
-yabai is under the [MIT License](LICENSE.txt). This build is a modified version. [STATICPAST.md](STATICPAST.md) and the commit history document the changes.
+yabai is under the [MIT License](LICENSE.txt). This build is a modified version. The commit history documents the changes.
