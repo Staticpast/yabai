@@ -21,8 +21,8 @@
 #define HELP_OPT_SHRT           "-h"
 
 #define MAJOR  8
-#define MINOR  1
-#define PATCH  1
+#define MINOR  2
+#define PATCH  0
 
 struct signal *g_signal_event[SIGNAL_TYPE_COUNT];
 struct process_manager g_process_manager;
@@ -262,8 +262,19 @@ int main(int argc, char **argv)
         require("yabai: running as root is not allowed! abort..\n");
     }
 
+    char *job = getenv("XPC_SERVICE_NAME");
+
+    if (argc == 1 && service_job_is_app(job)) {
+        exit(service_start_from_app());
+    }
+
     if (!ax_privilege()) {
-        require("yabai: could not access accessibility features! abort..\n");
+        if (!service_job_is_service(job)) {
+            require("yabai: could not access accessibility features! abort..\n");
+        }
+
+        warn("yabai: waiting for the Accessibility permission..\n");
+        while (!AXIsProcessTrusted()) sleep(1);
     }
 
     if (!(SLSGetSpaceManagementMode(SLSMainConnectionID()) == 1)) {

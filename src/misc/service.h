@@ -281,6 +281,64 @@ static int service_restart(void)
     return safe_exec((char *const*)args, false);
 }
 
+//
+// NOTE: launchd gives each job its name in XPC_SERVICE_NAME. The name of the service is
+// the label. The name of an app that Finder or System Settings opens is
+// "application.<bundle identifier>.<numbers>".
+//
+
+static bool service_job_is_service(const char *job)
+{
+    return job && strcmp(job, _NAME_YABAI_PLIST) == 0;
+}
+
+static bool service_job_is_app(const char *job)
+{
+    const char *prefix = "application."_NAME_YABAI_PLIST".";
+    return job && strncmp(job, prefix, strlen(prefix)) == 0;
+}
+
+//
+// NOTE: Start the service when the user opens the app. If the app ran as the window
+// manager, it would hold the lock and the service could not start.
+//
+
+static int service_start_from_app(void)
+{
+    char exe_path[4096];
+    unsigned int exe_path_size = sizeof(exe_path);
+    if (_NSGetExecutablePath(exe_path, &exe_path_size) < 0) {
+        error("yabai: unable to retrieve path of executable! abort..\n");
+    }
+
+    //
+    // NOTE: macOS runs a downloaded app from a temporary path until the user moves it.
+    //
+
+    if (strstr(exe_path, "/AppTranslocation/")) {
+        CFUserNotificationDisplayAlert(0, kCFUserNotificationNoteAlertLevel, NULL, NULL, NULL,
+                                       CFSTR("Move yabai to the Applications folder"),
+                                       CFSTR("Then open it again."),
+                                       NULL, NULL, NULL, NULL);
+        return 1;
+    }
+
+    //
+    // NOTE: An app that the user opens has a short PATH. The service file keeps the PATH,
+    // and the configuration file needs it to find yabai.
+    //
+
+    char *last_slash = strrchr(exe_path, '/');
+    if (last_slash) *last_slash = '\0';
+
+    char *path_env = getenv("PATH");
+    char path[8192];
+    snprintf(path, sizeof(path), "/opt/homebrew/bin:%s:%s", exe_path, path_env ? path_env : "/usr/bin:/bin:/usr/sbin:/sbin");
+    setenv("PATH", path, 1);
+
+    return service_start();
+}
+
 static int service_stop(void)
 {
     char *yabai_plist_path = populate_plist_path();
