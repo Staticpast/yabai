@@ -1690,6 +1690,7 @@ static EVENT_HANDLER(DAEMON_MESSAGE)
 
         if ((bytes_read == bytes_to_read) && (rsp = fdopen(param1, "w"))) {
             debug_message(__FUNCTION__, message);
+            settings_message_received(message);
             handle_message(rsp, message);
 
             fflush(rsp);

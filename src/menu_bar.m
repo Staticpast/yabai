@@ -53,6 +53,7 @@ static bool menu_bar_event_can_change_state(enum event_type type)
     case WINDOW_MINIMIZED:
     case WINDOW_DEMINIMIZED:
     case DAEMON_MESSAGE:
+    case SETTINGS_ACTION:
     case MENU_BAR_ACTION: return true;
     default:              return false;
     }
@@ -113,7 +114,7 @@ static NSArray *menu_bar_never_tile_apps(void)
 // NOTE: Main thread.
 //
 
-@interface MenuBar : NSObject <NSMenuDelegate>
+@interface MenuBar : NSObject <NSApplicationDelegate, NSMenuDelegate>
 {
 @public
     NSStatusItem *item;
@@ -275,11 +276,8 @@ static void menu_bar_open_file(const char *path)
     [menu addItem:[NSMenuItem separatorItem]];
 
     if (problem == MENU_BAR_PROBLEM_NONE) {
-        if (g_config_file[0] && file_exists(g_config_file)) {
-            [self add:@"Edit Config" action:@selector(openConfig:) to:menu];
-        } else if ([[NSBundle mainBundle] pathForResource:@"yabairc" ofType:nil]) {
-            [self add:@"Create Config…" action:@selector(createConfig:) to:menu];
-        }
+        [self add:@"Settings…" action:@selector(openSettings:) to:menu];
+        if (settings_has_config_file()) [self add:@"Edit Config" action:@selector(openConfig:) to:menu];
 
         if (is_service) {
             NSMenuItem *reload = [self add:@"Reload Config" action:@selector(restart:) to:menu];
@@ -394,28 +392,22 @@ static void menu_bar_open_file(const char *path)
     menu_bar_open_file(g_config_file);
 }
 
-- (void)createConfig:(id)sender
+- (void)openSettings:(id)sender
 {
     (void) sender;
+    settings_show();
+}
 
-    char path[sizeof(g_config_file)];
-    if (!menu_bar_new_config_path(getenv("XDG_CONFIG_HOME"), getenv("HOME"), path, sizeof(path))) return;
+//
+// NOTE: macOS calls this when the user opens the app while the service runs.
+//
 
-    NSString *target = [NSString stringWithUTF8String:path];
-    NSString *example = [[NSBundle mainBundle] pathForResource:@"yabairc" ofType:nil];
-    NSFileManager *manager = [NSFileManager defaultManager];
-    NSError *error = nil;
-
-    // NOTE: copyItemAtPath fails if the file exists, so this does not replace a config file.
-    if (![manager createDirectoryAtPath:[target stringByDeletingLastPathComponent] withIntermediateDirectories:YES attributes:nil error:&error] ||
-        ![manager copyItemAtPath:example toPath:target error:&error]) {
-        warn("yabai: could not create config file '%s': %s\n", path, [[error localizedDescription] UTF8String]);
-        notify("configuration", "could not create file '%s'", path);
-        return;
-    }
-
-    snprintf(g_config_file, sizeof(g_config_file), "%s", path);
-    menu_bar_open_file(g_config_file);
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)application hasVisibleWindows:(BOOL)has_visible_windows
+{
+    (void) application;
+    (void) has_visible_windows;
+    if (problem == MENU_BAR_PROBLEM_NONE) settings_show();
+    return NO;
 }
 
 //
@@ -499,6 +491,7 @@ static void menu_bar_init(void)
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
     g_menu_bar = [[MenuBar alloc] init];
+    [NSApp setDelegate:g_menu_bar];
     g_menu_bar->is_enabled = true;
 }
 
@@ -548,6 +541,7 @@ void menu_bar_begin(bool is_service)
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1.0f * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         g_menu_bar->is_ready = true;
         [g_menu_bar refresh];
+        settings_show_at_first_start();
     });
 
     event_loop_post(&g_event_loop, MENU_BAR_ACTION, NULL, MENU_BAR_ACTION_BEGIN);

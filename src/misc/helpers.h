@@ -464,7 +464,6 @@ static void exec_config_file(char *config_file, int config_file_size)
 {
     if (config_file[0] == '\0' && !get_config_file("yabairc", config_file, config_file_size)) {
         warn("yabai: could not locate config file..\n");
-        notify("configuration", "could not locate config file..");
         return;
     }
 
