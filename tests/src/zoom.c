@@ -1,8 +1,8 @@
 static void zoom_test_add_leafs(struct window_node *node, uint32_t left_wid, uint32_t right_wid)
 {
     node->window_count = 0;
-    node->left  = mouse_drag_test_leaf(node, left_wid);
-    node->right = mouse_drag_test_leaf(node, right_wid);
+    node->left  = test_leaf_node(node, left_wid);
+    node->right = test_leaf_node(node, right_wid);
 }
 
 static struct window_node *zoom_test_split(struct window_node *root, struct window_node *node, struct window_node *zoom)
