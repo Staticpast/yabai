@@ -59,12 +59,22 @@ enum settings_action
 
 #define SETTINGS_MAX_VALUE 128
 
+//
+// NOTE: Masks of the settings that the config file controls. The window can change the first in the file.
+//
+
+struct settings_control
+{
+    uint32_t in_file;
+    uint32_t locked;
+};
+
 // Main thread.
 void settings_begin(void);
 void settings_show(void);
 void settings_bring_to_front(void);
 void settings_show_at_first_start(void);
-void settings_window_load(NSDictionary *values, uint32_t locked, uint32_t locked_for_spaces, NSDictionary *apps, NSArray *spaces);
+void settings_window_load(NSDictionary *values, uint32_t set_at_start, NSDictionary *apps, NSArray *spaces);
 
 // Event loop thread.
 void settings_message_received(const char *message);

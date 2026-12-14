@@ -108,7 +108,7 @@ yabai -m rule --add app="^Calculator$" manage=off
 
 The config file wins over the settings window. If you change an option in the window, it also updates a plain line in the file. A lock shows an option that only the file can change.
 
-Every action is also a command, so you can use it in a script or a shortcut:
+Most actions are also commands, so you can use them in a script or a shortcut:
 
 | Command | Action |
 | --- | --- |
@@ -119,7 +119,7 @@ Every action is also a command, so you can use it in a script or a shortcut:
 | `yabai -m space --balance` | Make the windows the same size |
 | `yabai -m space --toggle centered` | Center the windows of this space |
 
-See [all commands](doc/yabai.asciidoc), or run `man yabai`. The [examples](examples) have a full `yabairc` and `skhdrc`.
+See [all commands](doc/yabai.asciidoc). With the Homebrew version, you can also run `man yabai`. The [examples](examples) have a full `yabairc` and `skhdrc`.
 
 ## Help
 

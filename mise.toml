@@ -33,6 +33,10 @@ description = "Build and run the tests"
 dir = "{{config_root}}/tests"
 run = "make"
 
+[tasks.screenshots]
+description = "Make the screenshots of the settings window for the README"
+run = "make -C tests screenshots"
+
 [tasks.install]
 description = "Build, sign and install yabai on this Mac, then restart the service"
 run = "./scripts/install-local.sh"

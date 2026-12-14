@@ -14,7 +14,15 @@ static inline bool config_file_word_equals(const char *word, int length, const c
     return (int) strlen(text) == length && strncmp(word, text, length) == 0;
 }
 
-enum config_file_option config_file_find_option(const char *text, const char *option, int *offset, int *length)
+static inline bool config_file_is_number(const char *word, int length)
+{
+    for (int i = 0; i < length; ++i) {
+        if (!isdigit((unsigned char) word[i])) return false;
+    }
+    return length > 0;
+}
+
+enum config_file_option config_file_find_option(const char *text, const char *space, const char *option, int *offset, int *length)
 {
     static const char *prefix[] = { "yabai", "-m", "config" };
 
@@ -30,11 +38,20 @@ enum config_file_option config_file_find_option(const char *text, const char *op
 
     for (const char *c = text; *c;) {
         const char *line = c;
+        const char *last_word = NULL;
+        int last_length = 0;
+
         bool is_plain = config_file_is_word_char(*c);
-        bool is_for_space = false;
         bool is_value_next = false;
+        bool has_line_value = false;
+        bool is_for_this_space = false;
+        int line_offset = 0;
+        int line_length = 0;
         int line_count = 0;
+        int config_count = 0;
+        int space_count = 0;
         int word_count = 0;
+        int option_start = array_count(prefix);
 
         while (*c && *c != '\n') {
             if (c[0] == '\\' && c[1] == '\n') { c += 2; continue; }
@@ -55,32 +72,51 @@ enum config_file_option config_file_find_option(const char *text, const char *op
             while (config_file_is_word_char(*c)) ++c;
             int word_length = c - word;
 
-            if (word_count < array_count(prefix)) {
-                if (!config_file_word_equals(word, word_length, prefix[word_count])) is_plain = false;
-            } else if (word_count == array_count(prefix) && config_file_word_equals(word, word_length, "--space")) {
-                is_for_space = true;
+            if (word_count < array_count(prefix) && !config_file_word_equals(word, word_length, prefix[word_count])) is_plain = false;
+
+            if (config_file_word_equals(word, word_length, "config")) ++config_count;
+
+            if (last_word && config_file_word_equals(last_word, last_length, "config") && config_file_word_equals(word, word_length, "--space")) {
+                ++space_count;
+                option_start += 2;
+            }
+
+            // NOTE: A space can have another selector, for example a label. It can be the space that the caller looks for.
+            if (last_word && config_file_word_equals(last_word, last_length, "--space")) {
+                bool is_number = config_file_is_number(word, word_length);
+                if (!is_number) is_plain = false;
+                if (space && (!is_number || config_file_word_equals(word, word_length, space))) is_for_this_space = true;
             }
 
             bool is_option = config_file_word_equals(word, word_length, option);
             if (is_option) ++line_count;
 
-            // NOTE: The words after "config" are pairs of an option and a value.
-            bool is_option_position = word_count >= array_count(prefix) && (word_count - array_count(prefix)) % 2 == 0;
+            // NOTE: The words after "config" and the space are pairs of an option and a value.
             if (is_value_next) {
-                *offset = word - text;
-                *length = word_length;
-                has_value = true;
+                line_offset = word - text;
+                line_length = word_length;
+                has_line_value = true;
                 is_value_next = false;
-            } else if (is_option && is_option_position) {
+            } else if (is_option && word_count >= option_start && (word_count - option_start) % 2 == 0) {
                 is_value_next = true;
             }
 
+            last_word = word;
+            last_length = word_length;
             ++word_count;
         }
 
-        if (line_count && !(is_for_space && is_plain)) {
+        // NOTE: A line can have more than one command. Then it can be for all spaces and for one space.
+        bool is_for_caller = space ? is_for_this_space : space_count == 0 || space_count < config_count;
+        if (line_count && is_for_caller) {
             option_count += line_count;
-            if (!is_plain || is_value_next) is_simple = false;
+            if (!is_plain || !has_line_value) is_simple = false;
+
+            if (has_line_value) {
+                *offset = line_offset;
+                *length = line_length;
+                has_value = true;
+            }
         }
 
         if (*c) ++c;
@@ -94,11 +130,11 @@ enum config_file_option config_file_find_option(const char *text, const char *op
 // NOTE: Returns a new text, or NULL if the value is not safe to change. Free the result.
 //
 
-static char *config_file_text_with_option(const char *text, const char *option, const char *value)
+static char *config_file_text_with_option(const char *text, const char *space, const char *option, const char *value)
 {
     int offset, length;
     char *result = NULL;
-    if (config_file_find_option(text, option, &offset, &length) != CONFIG_FILE_OPTION_SIMPLE) return NULL;
+    if (config_file_find_option(text, space, option, &offset, &length) != CONFIG_FILE_OPTION_SIMPLE) return NULL;
     if (asprintf(&result, "%.*s%s%s", offset, text, value, text + offset + length) < 0) return NULL;
     return result;
 }
@@ -165,11 +201,11 @@ static bool config_file_write(const char *text)
     return success;
 }
 
-bool config_file_set_option(const char *option, const char *value)
+bool config_file_set_option(const char *space, const char *option, const char *value)
 {
     // NOTE: Read the file again, because the user can have it open in an editor.
     NSString *text = config_file_read();
-    char *new_text = text ? config_file_text_with_option([text UTF8String], option, value) : NULL;
+    char *new_text = text ? config_file_text_with_option([text UTF8String], space, option, value) : NULL;
     bool success = new_text && config_file_write(new_text);
     free(new_text);
 

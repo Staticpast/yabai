@@ -2,6 +2,8 @@
 
 ## Build from source
 
+You need the Xcode Command Line Tools and a code signing certificate in the keychain. With a stable certificate, macOS keeps the Accessibility permission between builds.
+
 ```bash
 git clone https://github.com/Staticpast/yabai.git
 cd yabai
@@ -12,9 +14,31 @@ The script signs with the Developer ID Application certificate in the keychain a
 
 `./scripts/build-app.sh` builds and signs `bin/yabai.app`. `./scripts/notarize-app.sh` sends the app to Apple for notarization and writes `bin/yabai-staticpast.zip`. These scripts do not install the app.
 
-To build, you need the Xcode Command Line Tools and a code signing certificate in the keychain. With a stable certificate, macOS keeps the Accessibility permission between builds.
-
 `mise.toml` has tasks to build, test, install and release. Only a release needs mise. Run `mise tasks` to list them. To run the tests, use `mise run test` or `make -C tests`.
+
+## Source files of this build
+
+The other files in `src` come from upstream. Keep the changes to them small, so that a merge stays easy.
+
+| File | Content |
+| --- | --- |
+| `menu_bar.m` | The menu bar item, its menu and the warning icon |
+| `settings_window.m` | The settings window. It shows values and sends changes |
+| `settings.m` | The options of the window, and who controls each one |
+| `space_settings.m` | The settings of one space |
+| `app_rules.m` | The rules for apps from the window and the menu |
+| `space_list.m` | The spaces and their stable identifiers |
+| `config_file.m` | Finds and changes an option in the config file |
+| `command.c` | Runs a `yabai -m` command from inside yabai |
+| `saved.h` | The format of the saved settings |
+| `shortcuts.m`, `shortcut_button.m` | The keyboard shortcuts |
+| `updates.m`, `about.m`, `layout_tile.m`, `app_info.h` | Updates, the About window, the layout pictures, the name and version |
+
+Windows, spaces and views belong to the event loop thread. The menu and the windows of the app are on the main thread. Each side sends copies or events to the other side.
+
+## Screenshots
+
+`mise run screenshots` makes the pictures of the settings window in `assets/readme`. It shows the window for a moment behind the other windows. Run it after a change to the window.
 
 ## Release
 

@@ -107,9 +107,41 @@ static uint32_t settings_changed_by_message(const char *message)
     return result;
 }
 
-static bool settings_message_is_for_space(const char *message)
+//
+// NOTE: The space of a "config --space" command, or NULL if the command is for all spaces.
+//
+
+static const char *settings_message_space(const char *message)
 {
-    return string_equals(message, "config") && string_equals(message + strlen(message) + 1, "--space");
+    if (!string_equals(message, "config")) return NULL;
+    message += strlen(message) + 1;
+    return string_equals(message, "--space") ? message + strlen(message) + 1 : NULL;
+}
+
+//
+// NOTE: The config file sets its values at the next start, so a change to one of them must go into the file.
+// If that is not possible, the setting has a lock. The file can be new or changed since the start, so look in
+// its text. It can also run another script, so the mask has the settings that commands changed at the start.
+//
+
+static struct settings_control settings_control_of(const char *text, const char *space, uint32_t settings, uint32_t set_at_start)
+{
+    struct settings_control result = {0};
+
+    for (int i = 0; i < SETTING_COUNT; ++i) {
+        uint32_t bit = 1u << i;
+        if (!(settings & bit)) continue;
+
+        int offset, length;
+        enum config_file_option option = text ? config_file_find_option(text, space, settings_command[i], &offset, &length) : CONFIG_FILE_OPTION_NONE;
+        if (option == CONFIG_FILE_OPTION_SIMPLE) {
+            result.in_file |= bit;
+        } else if (option == CONFIG_FILE_OPTION_COMPLEX || (set_at_start & bit)) {
+            result.locked |= bit;
+        }
+    }
+
+    return result;
 }
 
 //
@@ -142,19 +174,27 @@ void settings_begin(void)
 
 #define SETTINGS_CONFIG_FILE_SECONDS 10
 
-static uint32_t g_settings_locked;
-static uint32_t g_settings_locked_for_spaces;
+static uint32_t g_settings_set_at_start;
+static NSMutableDictionary *g_settings_set_at_start_for_space;
 static uint64_t g_settings_start_time;
 
 void settings_message_received(const char *message)
 {
     if (read_os_timer() - g_settings_start_time > SETTINGS_CONFIG_FILE_SECONDS * read_os_freq()) return;
 
-    if (settings_message_is_for_space(message)) {
-        g_settings_locked_for_spaces |= settings_changed_by_message(message);
-    } else {
-        g_settings_locked |= settings_changed_by_message(message);
+    uint32_t settings = settings_changed_by_message(message);
+    const char *space = settings_message_space(message);
+
+    if (!space) {
+        g_settings_set_at_start |= settings;
+        return;
     }
+
+    // NOTE: The key is the number of the space, or an empty string for another selector, for example a label.
+    int number = atoi(space);
+    NSString *key = number > 0 ? [NSString stringWithFormat:@"%d", number] : @"";
+    if (!g_settings_set_at_start_for_space) g_settings_set_at_start_for_space = [[NSMutableDictionary alloc] init];
+    g_settings_set_at_start_for_space[key] = @([g_settings_set_at_start_for_space[key] unsignedIntValue] | settings);
 }
 
 static void settings_run_config(const char *command, const char *value, char *response, int size)
@@ -176,7 +216,7 @@ static void settings_apply_saved(void)
 static void settings_load(void)
 {
     NSMutableDictionary *values = [NSMutableDictionary dictionary];
-    uint32_t locked = g_settings_locked;
+    uint32_t set_at_start = g_settings_set_at_start;
 
     for (int i = 0; i < SETTING_COUNT; ++i) {
         char value[SETTINGS_MAX_VALUE] = {0};
@@ -188,14 +228,14 @@ static void settings_load(void)
     for (NSDictionary *space in space_list()) {
         NSMutableDictionary *entry = [[space mutableCopy] autorelease];
         entry[@"values"] = space_settings_values([space[@"sid"] unsignedLongLongValue]);
+        entry[@"set_at_start"] = @([g_settings_set_at_start_for_space[[space[@"index"] stringValue]] unsignedIntValue] | [g_settings_set_at_start_for_space[@""] unsignedIntValue]);
         [spaces addObject:entry];
     }
 
     NSDictionary *apps = saved_dictionary(SAVED_APPS);
-    uint32_t locked_for_spaces = g_settings_locked_for_spaces;
 
     dispatch_async(dispatch_get_main_queue(), ^{
-        settings_window_load(values, locked, locked_for_spaces, apps, spaces);
+        settings_window_load(values, set_at_start, apps, spaces);
     });
 }
 
@@ -220,7 +260,7 @@ static EVENT_HANDLER(SETTINGS_ACTION)
     } break;
     case SETTINGS_ACTION_SET_SPACE: {
         NSDictionary *change = [(NSDictionary *) context autorelease];
-        space_settings_set(change[@"space"], [change[@"setting"] intValue], change[@"value"]);
+        space_settings_set(change[@"space"], [change[@"setting"] intValue], change[@"value"], [change[@"save"] boolValue]);
     } break;
     case SETTINGS_ACTION_RESET_SPACE: {
         NSString *space = [(NSString *) context autorelease];

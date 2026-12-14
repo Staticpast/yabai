@@ -28,6 +28,7 @@ typedef TEST_SIG(function);
 #include "app_rules.c"
 #include "config_file.c"
 #include "settings.c"
+#include "settings_window.c"
 #include "updates.c"
 #include "centered.c"
 #include "shortcuts.c"
@@ -67,6 +68,10 @@ typedef TEST_SIG(function);
     TEST_ENTRY(config_file_changes_simple_options) \
     TEST_ENTRY(config_file_does_not_change_complex_options) \
     TEST_ENTRY(config_file_finds_options_that_the_window_cannot_change) \
+    TEST_ENTRY(config_file_finds_the_options_of_one_space) \
+    TEST_ENTRY(settings_control_uses_the_file_and_the_start) \
+    TEST_ENTRY(settings_window_puts_the_values_for_all_spaces_in_a_new_file) \
+    TEST_ENTRY(settings_window_turns_the_shortcuts_on_when_the_user_leaves) \
     TEST_ENTRY(settings_converts_numbers_and_values) \
     TEST_ENTRY(updates_compares_versions_as_numbers) \
     TEST_ENTRY(centered_width_grows_with_the_columns) \
