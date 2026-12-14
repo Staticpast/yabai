@@ -14,7 +14,7 @@ This is the Staticpast build of [yabai](https://github.com/asmvik/yabai). Static
 
 ## How this build differs from upstream
 
-The `staticpast` branch is the upstream `master` branch with a small set of patches:
+The `staticpast` branch starts from the upstream `master` branch and adds its own changes:
 
 - It has the macOS 27 fixes that are on upstream `master` but not in the upstream release v7.1.25.
 - A window that an app hides does not leave a gap in the layout on macOS 27. A window that the app shows again goes back into the layout. On a second display, the gap can stay until the next space change. The patch goes away when upstream has a fix.
@@ -22,7 +22,7 @@ The `staticpast` branch is the upstream `master` branch with a small set of patc
 - A window that an app restores on an inactive space at launch is tiled when you open that space (upstream issue 2833).
 - `scripts/install-local.sh` builds, signs and installs yabai from a checkout.
 - `mise.toml` has tasks to build, test, install and release yabai. Only a release needs mise. Run `mise tasks` to list them.
-- `yabai --version` stays the upstream release number.
+- It has its own version numbers, from v8.0.0. `yabai --version` prints `yabai-v8.0.0 (staticpast)`.
 
 Each [release](https://github.com/Staticpast/yabai/releases) has a signed binary.
 
@@ -69,20 +69,27 @@ It pulls `staticpast`, runs the tests, publishes a signed release and installs t
 
 A release needs [mise](https://mise.jdx.dev), the [GitHub CLI](https://cli.github.com) with a login that can write to this repository, and the Developer ID Application certificate in the keychain.
 
-A commit gets one release. The tag is the upstream version and a build number, for example `v7.1.25-staticpast.1`.
+A commit gets one release. The tag is the version in `src/yabai.c`. Raise the version in the pull request, before the release:
+
+- Patch, for example 8.0.1: fixes only.
+- Minor, for example 8.1.0: new features.
+- Major, for example 9.0.0: a change that breaks an existing `yabairc` or command.
+
+The version does not follow the upstream version.
 
 ## Follow upstream
 
 ```bash
-git remote add upstream https://github.com/asmvik/yabai.git # first time only
-git switch staticpast
+git remote add --no-tags upstream https://github.com/asmvik/yabai.git # first time only
+git switch -c merge/upstream staticpast
 git fetch upstream
-git rebase upstream/master
+git merge upstream/master
 ./scripts/install-local.sh
-git push --force-with-lease
 ```
 
-Keep one commit per patch, and drop a patch when upstream has the fix. After a rebase, update the status line at the top of this file.
+Open a pull request and merge it with a merge commit. Do not squash it, or the next merge has the same conflicts again. To take one fix only, use `git cherry-pick -x`.
+
+`--no-tags` keeps the upstream release tags out of this repository. After a merge, update the status line at the top of this file. Drop a change of this build when upstream has the same fix.
 
 ## Documentation
 
