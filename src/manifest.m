@@ -71,9 +71,11 @@
 #include "window_manager.h"
 #include "mouse_handler.h"
 #include "native_tabs.h"
+#include "menu_bar.h"
 
 #include "sa.m"
 #include "mission_control.c"
+#include "menu_bar.m"
 #include "event_loop.c"
 #include "event_signal.c"
 #include "workspace.m"

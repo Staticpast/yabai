@@ -29,6 +29,7 @@ The `staticpast` branch starts from the upstream `master` branch and adds its ow
 - It has stability fixes from [Christian-SC26/yabai](https://github.com/Christian-SC26/yabai), for example for an application that is busy when yabai starts.
 - `yabai -m config window_native_tabs on` keeps the native macOS tabs of a window in one tile. It is off by default.
 - It is an app, `yabai.app`. macOS keeps the Accessibility permission when you upgrade it. yabai waits for the permission at the first start.
+- It has a menu bar item. The item shows the layout of the space, and has a menu to change the layout, float a window, keep an app out of the layout, open or create the config file, and report a problem. To hide it, run `yabai -m config menu_bar_icon off`.
 - `scripts/install-local.sh` builds, signs and installs yabai from a checkout.
 - `mise.toml` has tasks to build, test, install and release yabai. Only a release needs mise. Run `mise tasks` to list them.
 - It has its own identifier, `com.staticpast.yabai`, for the binary and the launchd service.

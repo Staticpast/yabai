@@ -263,21 +263,25 @@ int main(int argc, char **argv)
     }
 
     char *job = getenv("XPC_SERVICE_NAME");
+    bool is_service = service_job_is_service(job);
 
     if (argc == 1 && service_job_is_app(job)) {
         exit(service_start_from_app());
     }
 
     if (!ax_privilege()) {
-        if (!service_job_is_service(job)) {
+        if (!is_service) {
             require("yabai: could not access accessibility features! abort..\n");
         }
 
         warn("yabai: waiting for the Accessibility permission..\n");
-        while (!AXIsProcessTrusted()) sleep(1);
+        while (!AXIsProcessTrusted()) menu_bar_wait(MENU_BAR_PROBLEM_ACCESSIBILITY, 1.0);
     }
 
     if (!(SLSGetSpaceManagementMode(SLSMainConnectionID()) == 1)) {
+        // NOTE: The setting changes at the next login, and launchd starts the service again then.
+        while (is_service) menu_bar_wait(MENU_BAR_PROBLEM_SEPARATE_SPACES, 60.0);
+
         require("yabai: 'display has separate spaces' is disabled! abort..\n");
     }
 
@@ -335,6 +339,7 @@ int main(int argc, char **argv)
     }
 
     exec_config_file(g_config_file, sizeof(g_config_file));
+    menu_bar_begin(is_service);
 
     [NSApp run];
 
