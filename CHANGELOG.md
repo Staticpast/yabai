@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+This file documents the notable changes of upstream yabai. The [releases](https://github.com/Staticpast/yabai/releases) list the changes of the Staticpast build.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
