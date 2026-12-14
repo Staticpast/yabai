@@ -18,6 +18,7 @@ typedef TEST_SIG(function);
 #include "mouse_drag.c"
 #include "zoom.c"
 #include "window_slot.c"
+#include "mission_control.c"
 
 #define TEST_ENTRY(name) { #name, test_##name },
 #define TEST_LIST                                              \
@@ -39,7 +40,9 @@ typedef TEST_SIG(function);
     TEST_ENTRY(window_slot_keeps_the_other_windows_when_a_neighbour_moves_away) \
     TEST_ENTRY(window_slot_is_not_used_when_the_neighbours_are_gone_or_the_view_differs) \
     TEST_ENTRY(window_slot_restores_a_stack) \
-    TEST_ENTRY(window_slot_keeps_the_zoom_of_the_other_windows)
+    TEST_ENTRY(window_slot_keeps_the_zoom_of_the_other_windows) \
+    TEST_ENTRY(mission_control_mode_needs_the_overlay) \
+    TEST_ENTRY(mission_control_mode_ignores_other_windows)
 
 static struct {
     char *name;

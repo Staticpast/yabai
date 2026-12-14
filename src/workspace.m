@@ -119,18 +119,6 @@ int workspace_display_notch_height(uint32_t did)
     return 0;
 }
 
-pid_t workspace_get_dock_pid(void)
-{
-    NSArray *list = [NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.apple.dock"];
-
-    if (list.count == 1) {
-        NSRunningApplication *dock = list[0];
-        return [dock processIdentifier];
-    }
-
-    return 0;
-}
-
 extern struct event_loop g_event_loop;
 @implementation workspace_context
 - (id)init
