@@ -16,6 +16,10 @@ run = "./scripts/build-signed.sh"
 description = "Build and sign bin/yabai.app"
 run = "./scripts/build-app.sh"
 
+[tasks."notarize:app"]
+description = "Notarize bin/yabai.app and write bin/yabai-staticpast.zip"
+run = "./scripts/notarize-app.sh"
+
 [tasks."build:asan"]
 description = "Build with the address and undefined behaviour sanitizers"
 run = "make asan"
@@ -34,7 +38,7 @@ description = "Build, sign and install yabai on this Mac, then restart the servi
 run = "./scripts/install-local.sh"
 
 [tasks.release]
-description = "Test, build and sign yabai, publish a GitHub release and update the Homebrew formula"
+description = "Test, build, sign and notarize yabai, publish a GitHub release and update the Homebrew formula"
 run = "./scripts/release.sh"
 
 [tasks.ship]

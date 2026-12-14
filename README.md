@@ -76,7 +76,7 @@ cd yabai
 
 The script signs with the Developer ID Application certificate in the keychain and installs to `/opt/homebrew/bin/yabai`. Set `YABAI_SIGN_IDENTITY` to use another certificate, and `YABAI_INSTALL_PATH` to use another path.
 
-`./scripts/build-app.sh` builds and signs `bin/yabai.app`. It does not install the app. A release does not have the app yet.
+`./scripts/build-app.sh` builds and signs `bin/yabai.app`. `./scripts/notarize-app.sh` sends the app to Apple for notarization and writes `bin/yabai-staticpast.zip`. These scripts do not install the app.
 
 ## Release
 
@@ -84,11 +84,11 @@ The script signs with the Developer ID Application certificate in the keychain a
 mise run ship
 ```
 
-It pulls `staticpast`, runs the tests, publishes a signed release, updates the formula in [Staticpast/homebrew-tap](https://github.com/Staticpast/homebrew-tap) and installs that binary on this Mac. `mise run release` does this without the pull and the install.
+It pulls `staticpast`, runs the tests, publishes a signed release with a notarized app, updates the formula in [Staticpast/homebrew-tap](https://github.com/Staticpast/homebrew-tap) and installs that binary on this Mac. `mise run release` does this without the pull and the install.
 
 `mise run ship` does not install with Homebrew. The install step stops if the Homebrew version is installed.
 
-A release needs [mise](https://mise.jdx.dev), the [GitHub CLI](https://cli.github.com) with a login that can write to this repository, an SSH key that can push to the tap, and the Developer ID Application certificate in the keychain.
+A release needs [mise](https://mise.jdx.dev), the [GitHub CLI](https://cli.github.com) with a login that can write to this repository, an SSH key that can push to the tap, the Developer ID Application certificate in the keychain, and a notarization profile with the name `yabai`. To make the profile, run `xcrun notarytool store-credentials yabai --team-id <team ID>` one time. It asks for an Apple ID and an app-specific password.
 
 A commit gets one release. The tag is the version in `src/yabai.c`. Raise the version in the pull request, before the release:
 
