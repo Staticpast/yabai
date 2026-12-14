@@ -30,8 +30,18 @@ description = "Build, sign and install yabai on this Mac, then restart the servi
 run = "./scripts/install-local.sh"
 
 [tasks.release]
-description = "Build and sign yabai, then create a draft GitHub release"
+description = "Build and sign yabai, then publish a GitHub release"
 run = "./scripts/release.sh"
+
+[tasks.ship]
+description = "Pull staticpast, publish a release and install it on this Mac"
+run = [
+    # Check the branch first: the pull must never fast-forward another branch.
+    '[ "$(git branch --show-current)" = staticpast ] || { echo "Ship from staticpast." >&2; exit 1; }',
+    "git pull --quiet --ff-only origin staticpast",
+    "./scripts/release.sh",
+    "./scripts/install-local.sh",
+]
 
 [tasks.man]
 description = "Build doc/yabai.1 from doc/yabai.asciidoc; writes the current date into the file"

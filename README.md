@@ -62,10 +62,10 @@ The script signs with the Developer ID Application certificate in the keychain a
 ## Release
 
 ```bash
-./scripts/release.sh
+mise run ship
 ```
 
-Run it from a clean checkout of `staticpast`. It builds and signs yabai, and creates a draft release. Review the draft on GitHub, then publish it. The tag is the upstream version and a build number, for example `v7.1.25-staticpast.1`.
+It pulls `staticpast`, publishes a signed release and installs it on this Mac. `mise run release` publishes without the install. The tag is the upstream version and a build number, for example `v7.1.25-staticpast.1`.
 
 ## Follow upstream
 
