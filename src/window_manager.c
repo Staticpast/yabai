@@ -196,10 +196,9 @@ void window_manager_set_focus_follows_mouse(struct window_manager *wm, enum ffm_
 {
     mouse_handler_end(&g_mouse_state);
 
-    if (mode == FFM_DISABLED) {
-        mouse_handler_begin(&g_mouse_state, MOUSE_EVENT_MASK);
-    } else {
-        mouse_handler_begin(&g_mouse_state, MOUSE_EVENT_MASK_FFM);
+    uint32_t mask = mode == FFM_DISABLED ? MOUSE_EVENT_MASK : MOUSE_EVENT_MASK_FFM;
+    if (!mouse_handler_begin(&g_mouse_state, mask)) {
+        warn("yabai: could not start mouse handler! check the accessibility permission. the mouse does not work until focus_follows_mouse changes again..\n");
     }
 
     wm->ffm_mode = mode;
