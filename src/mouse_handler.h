@@ -82,6 +82,9 @@ struct mouse_state
     uint32_t ffm_window_id;
     uint8_t direction;
     struct window_node *feedback_node;
+    uint32_t mask;
+    bool is_retry_pending;
+    bool has_failed;
 };
 
 static char *mouse_mod_str[] =
@@ -114,6 +117,7 @@ void mouse_drop_try_adjust_bsp_grid(struct window_manager *wm, struct view *view
 
 void mouse_state_init(struct mouse_state *mouse_state);
 bool mouse_handler_begin(struct mouse_state *mouse_state, uint32_t mask);
+void mouse_handler_retry(struct mouse_state *mouse_state);
 void mouse_handler_end(struct mouse_state *mouse_state);
 
 #endif
