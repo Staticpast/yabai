@@ -12,7 +12,6 @@ debug(const char *format, ...)
     va_start(args, format);
     vfprintf(stdout, format, args);
     va_end(args);
-    fflush(stdout);
 }
 
 static inline void
@@ -58,7 +57,6 @@ debug_message(const char *prefix, char *message)
     }
 
     putc('\n', stdout);
-    fflush(stdout);
 }
 
 #endif
