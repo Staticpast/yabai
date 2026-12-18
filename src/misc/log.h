@@ -57,7 +57,6 @@ debug_message(const char *prefix, char *message)
     }
 
     putc('\n', stdout);
-    fflush(stdout);
 }
 
 #endif

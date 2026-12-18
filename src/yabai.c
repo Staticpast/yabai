@@ -245,6 +245,9 @@ static void parse_arguments(int argc, char **argv)
 #ifndef TESTS
 int main(int argc, char **argv)
 {
+    // NOTE: The log is a file, so stdout writes nothing until its buffer is full. Write each line at once.
+    setvbuf(stdout, NULL, _IOLBF, 0);
+
     if (argc > 1) {
         parse_arguments(argc, argv);
     }
