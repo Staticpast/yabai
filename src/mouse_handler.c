@@ -294,16 +294,22 @@ static void *mouse_handler_thread(void *context)
     return NULL;
 }
 
-static bool mouse_handler_create(struct mouse_state *mouse_state, uint32_t mask)
+//
+// NOTE: Returns NULL, or why the mouse handler did not start. macOS refuses the event tap without access to all apps.
+//
+
+static const char *mouse_handler_create(struct mouse_state *mouse_state, uint32_t mask)
 {
+    static const char *refused = "macOS refused the event tap. allow yabai to control all apps in System Settings > Privacy & Security";
+
     mouse_state->handle = CGEventTapCreate(kCGHIDEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask, mouse_handler, mouse_state);
-    if (!mouse_state->handle) return false;
+    if (!mouse_state->handle) return refused;
 
     if (!CGEventTapIsEnabled(mouse_state->handle)) {
         CFMachPortInvalidate(mouse_state->handle);
         CFRelease(mouse_state->handle);
         mouse_state->handle = NULL;
-        return false;
+        return refused;
     }
 
     mouse_state->runloop_source = CFMachPortCreateRunLoopSource(NULL, mouse_state->handle, 0);
@@ -317,31 +323,32 @@ static bool mouse_handler_create(struct mouse_state *mouse_state, uint32_t mask)
         CFRelease(mouse_state->runloop_source);
         CFRelease(mouse_state->handle);
         mouse_state->handle = NULL;
-        return false;
+        return "could not start the thread of the mouse handler";
     }
 
-    return true;
+    return NULL;
 }
 
 //
-// NOTE: macOS refuses the event tap without access to all apps. Yabai runs without the mouse until the user allows it.
+// NOTE: Yabai runs without the mouse until the mouse handler starts.
 //
 
 #define MOUSE_HANDLER_RETRY_SECONDS 5
 
-bool mouse_handler_begin(struct mouse_state *mouse_state, uint32_t mask)
+void mouse_handler_begin(struct mouse_state *mouse_state, uint32_t mask)
 {
     mouse_state->mask = mask;
-    if (mouse_state->handle) return true;
+    if (mouse_state->handle) return;
 
-    if (mouse_handler_create(mouse_state, mask)) {
+    const char *failure = mouse_handler_create(mouse_state, mask);
+    if (!failure) {
         if (mouse_state->has_failed) warn("yabai: the mouse works again.\n");
         mouse_state->has_failed = false;
-        return true;
+        return;
     }
 
     if (!mouse_state->has_failed) {
-        warn("yabai: could not start mouse handler! the mouse does not work. allow yabai to control all apps in System Settings > Privacy & Security. yabai tries again every %d seconds..\n", MOUSE_HANDLER_RETRY_SECONDS);
+        warn("yabai: could not start mouse handler! %s. the mouse does not work, and yabai tries again every %d seconds..\n", failure, MOUSE_HANDLER_RETRY_SECONDS);
         mouse_state->has_failed = true;
     }
 
@@ -351,8 +358,6 @@ bool mouse_handler_begin(struct mouse_state *mouse_state, uint32_t mask)
             event_loop_post(&g_event_loop, MOUSE_HANDLER_RETRY, NULL, 0);
         });
     }
-
-    return false;
 }
 
 void mouse_handler_retry(struct mouse_state *mouse_state)
