@@ -475,7 +475,7 @@ static NSImage *menu_bar_image_with_dot(NSImage *symbol, NSString *description)
 
     NSString *version = app_version();
     NSString *body = [NSString stringWithFormat:@"### What happened?\n\n\n### What did you expect?\n\n\n### Details\n\n"
-                                                 "- Yabai: %@\n- macOS: %@\n- Displays: %@\n- Layout: %@\n- Accessibility permission: %@\n\n"
+                                                 "- Yabai: %@\n- macOS: %@\n- Displays: %@\n- Layout: %@\n- Accessibility permission for all apps: %@\n\n"
                                                  "### Windows and log\n\n<!-- Yabai copied a list of your windows and its log. Paste here, and remove what you do not want to share. -->\n",
                                                 version ? version : @"unknown",
                                                 [[NSProcessInfo processInfo] operatingSystemVersionString],

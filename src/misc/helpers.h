@@ -338,11 +338,14 @@ static inline bool ax_is_trusted(bool prompt)
     const void *values[2] = { prompt ? kCFBooleanTrue : kCFBooleanFalse };
     CFIndex count = 1;
 
+    // NOTE: An SDK before macOS 27.3 does not have the option, and builds the check without a target.
+#ifdef __MAC_27_3
     if (__builtin_available(macOS 27.3, *)) {
         keys[count] = kAXTrustedCheckOptionTargetBundleIdentifier;
         values[count] = kAXTrustedCheckTargetAllApplications;
         ++count;
     }
+#endif
 
     CFDictionaryRef options = CFDictionaryCreate(NULL, keys, values, count, &kCFCopyStringDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
     bool result = AXIsProcessTrustedWithOptions(options);
