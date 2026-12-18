@@ -327,11 +327,27 @@ static int exec_config_file(char *config_file, int config_file_size)
     return pid;
 }
 
-static inline bool ax_privilege(void)
+//
+// NOTE: From macOS 27.3, the user can allow access to some apps only, and the check without a target is then also true.
+// Yabai needs access to all apps, for example for the windows of each app and for the mouse event tap.
+//
+
+static inline bool ax_is_trusted(bool prompt)
 {
-    const void *keys[] = { kAXTrustedCheckOptionPrompt };
-    const void *values[] = { kCFBooleanTrue };
-    CFDictionaryRef options = CFDictionaryCreate(NULL, keys, values, array_count(keys), &kCFCopyStringDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    const void *keys[2] = { kAXTrustedCheckOptionPrompt };
+    const void *values[2] = { prompt ? kCFBooleanTrue : kCFBooleanFalse };
+    CFIndex count = 1;
+
+    // NOTE: An SDK before macOS 27.3 does not have the option, and builds the check without a target.
+#ifdef __MAC_27_3
+    if (__builtin_available(macOS 27.3, *)) {
+        keys[count] = kAXTrustedCheckOptionTargetBundleIdentifier;
+        values[count] = kAXTrustedCheckTargetAllApplications;
+        ++count;
+    }
+#endif
+
+    CFDictionaryRef options = CFDictionaryCreate(NULL, keys, values, count, &kCFCopyStringDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
     bool result = AXIsProcessTrustedWithOptions(options);
     CFRelease(options);
     return result;

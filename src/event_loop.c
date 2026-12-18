@@ -1594,6 +1594,12 @@ static EVENT_HANDLER(MENU_CLOSED)
     }
 }
 
+static EVENT_HANDLER(MOUSE_HANDLER_RETRY)
+{
+    debug("%s\n", __FUNCTION__);
+    mouse_handler_retry(&g_mouse_state);
+}
+
 static EVENT_HANDLER(MENU_BAR_HIDDEN_CHANGED)
 {
     debug("%s:\n", __FUNCTION__);

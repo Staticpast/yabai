@@ -263,13 +263,13 @@ int main(int argc, char **argv)
         exit(service_start_from_app());
     }
 
-    if (!ax_privilege()) {
+    if (!ax_is_trusted(true)) {
         if (!is_service) {
             require("yabai: could not access accessibility features! abort..\n");
         }
 
         warn("yabai: waiting for the Accessibility permission..\n");
-        while (!AXIsProcessTrusted()) menu_bar_wait(MENU_BAR_PROBLEM_ACCESSIBILITY, 1.0);
+        while (!ax_is_trusted(false)) menu_bar_wait(MENU_BAR_PROBLEM_ACCESSIBILITY, 1.0);
     }
 
     if (!(SLSGetSpaceManagementMode(SLSMainConnectionID()) == 1)) {
@@ -307,9 +307,7 @@ int main(int argc, char **argv)
         error("yabai: could not start display manager! abort..\n");
     }
 
-    if (!mouse_handler_begin(&g_mouse_state, MOUSE_EVENT_MASK)) {
-        error("yabai: could not start mouse handler! abort..\n");
-    }
+    mouse_handler_begin(&g_mouse_state, MOUSE_EVENT_MASK);
 
     SLSRegisterConnectionNotifyProc(g_connection, connection_handler, 1327, NULL);
     SLSRegisterConnectionNotifyProc(g_connection, connection_handler, 1328, NULL);
