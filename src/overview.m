@@ -610,7 +610,11 @@ static void overview_create_panel(void)
 
 static void overview_show(const struct overview_grid *grid)
 {
-    if (g_overview_state != OVERVIEW_STATE_OPEN || !grid->count) return;
+    if (g_overview_state != OVERVIEW_STATE_OPEN) return;
+    if (!grid->count) {
+        debug("%s: no grid, Mission Control has no spaces\n", __FUNCTION__);
+        return;
+    }
     if (!g_overview_panel) overview_create_panel();
 
     NSRect screen_frame = NSZeroRect;
@@ -624,7 +628,11 @@ static void overview_show(const struct overview_grid *grid)
             if (did == grid->display[i].did) [titles replaceObjectAtIndex:i withObject:[screen localizedName]];
         }
     }
-    if (NSIsEmptyRect(screen_frame)) return;
+    if (NSIsEmptyRect(screen_frame)) {
+        debug("%s: no grid, display %u of the active space is not a screen\n", __FUNCTION__, grid->did);
+        return;
+    }
+    debug("%s: %d spaces on display %u\n", __FUNCTION__, grid->count, grid->did);
 
     NSSize size = [g_overview_view setGrid:grid titles:titles screen:screen_frame.size];
     NSRect frame = NSMakeRect(floor(NSMidX(screen_frame) - size.width / 2), floor(NSMidY(screen_frame) - size.height / 2), size.width, size.height);
@@ -788,6 +796,7 @@ static void overview_load(void)
     grid->did     = space_display_id(active_sid);
     grid->columns = g_space_manager.space_grid_columns;
     grid->active  = -1;
+    debug("%s: active space %llu on display %u\n", __FUNCTION__, active_sid, grid->did);
 
     // NOTE: Mission Control has the spaces of a display after each other.
     while (grid->count < OVERVIEW_MAX_SPACES) {
@@ -805,6 +814,7 @@ static void overview_load(void)
 
             // NOTE: The display can be gone.
             if (CGRectIsEmpty(display->frame)) {
+                debug("%s: no grid, display %u of space %llu has no bounds\n", __FUNCTION__, did, sid);
                 free(grid);
                 return;
             }
