@@ -186,6 +186,30 @@ static NSImage *layout_icon(enum menu_bar_kind kind, NSString *description)
     CGContextEndTransparencyLayer(context);
     CGContextRestoreGState(context);
 }
+
+//
+// NOTE: In a menu, the menu tracks the mouse and can take a quick mouse up before the tracking of the button sees it.
+// The tile then acts on the mouse up that the menu sends.
+//
+
+- (void)mouseDown:(NSEvent *)event
+{
+    if (![self enclosingMenuItem]) [super mouseDown:event];
+}
+
+- (void)mouseUp:(NSEvent *)event
+{
+    if (![self enclosingMenuItem]) {
+        [super mouseUp:event];
+        return;
+    }
+
+    if (![self isEnabled]) return;
+    if (!NSMouseInRect([self convertPoint:[event locationInWindow] fromView:nil], [self bounds], [self isFlipped])) return;
+
+    [self setState:NSControlStateValueOn];
+    [self sendAction:[self action] to:[self target]];
+}
 @end
 
 //
