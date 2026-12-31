@@ -1601,27 +1601,18 @@ static EVENT_HANDLER(DOCK_DID_RESTART)
     event_signal_push(SIGNAL_DOCK_DID_RESTART, NULL);
 }
 
-//
-// NOTE: An application that terminates while a menu is open does not send MENU_CLOSED. The count
-// is a part of the application, so it goes away with the application.
-//
-
 static EVENT_HANDLER(MENU_OPENED)
 {
-    struct application *application = window_manager_find_application(&g_window_manager, (pid_t)(intptr_t) context);
-    if (!application) return;
-
-    debug("%s: %s\n", __FUNCTION__, application->name);
-    ++application->open_menu_count;
+    pid_t pid = (pid_t)(intptr_t) context;
+    debug("%s: %d\n", __FUNCTION__, pid);
+    window_manager_menu_opened(&g_window_manager, pid);
 }
 
 static EVENT_HANDLER(MENU_CLOSED)
 {
-    struct application *application = window_manager_find_application(&g_window_manager, (pid_t)(intptr_t) context);
-    if (!application) return;
-
-    debug("%s: %s\n", __FUNCTION__, application->name);
-    if (application->open_menu_count > 0) --application->open_menu_count;
+    pid_t pid = (pid_t)(intptr_t) context;
+    debug("%s: %d\n", __FUNCTION__, pid);
+    window_manager_menu_closed(&g_window_manager, pid);
 }
 
 static EVENT_HANDLER(MOUSE_HANDLER_RETRY)

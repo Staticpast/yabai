@@ -192,8 +192,44 @@ void window_manager_apply_rules_to_window(struct space_manager *sm, struct windo
     if (match) window_manager_apply_rule_effects_to_window(sm, wm, window, &effects);
 }
 
+//
+// NOTE: focus_follows_mouse does nothing while a menu is open. An application that terminates while a
+// menu is open does not send MENU_CLOSED. The count is a part of the application, so it goes away with
+// the application. yabai has no struct application for itself, so its own menu has a separate count.
+//
+
+static int *window_manager_open_menu_count(struct window_manager *wm, pid_t pid)
+{
+    if (pid == getpid()) return &wm->own_open_menu_count;
+
+    struct application *application = window_manager_find_application(wm, pid);
+    return application ? &application->open_menu_count : NULL;
+}
+
+void window_manager_menu_opened(struct window_manager *wm, pid_t pid)
+{
+    int *count = window_manager_open_menu_count(wm, pid);
+    if (count) ++*count;
+}
+
+void window_manager_menu_closed(struct window_manager *wm, pid_t pid)
+{
+    int *count = window_manager_open_menu_count(wm, pid);
+    if (count && *count > 0) --*count;
+}
+
+static void window_manager_clear_open_menus(struct window_manager *wm)
+{
+    wm->own_open_menu_count = 0;
+    table_for (struct application *application, wm->application, {
+        application->open_menu_count = 0;
+    })
+}
+
 bool window_manager_is_menu_open(struct window_manager *wm)
 {
+    if (wm->own_open_menu_count > 0) return true;
+
     table_for (struct application *application, wm->application, {
         if (application->open_menu_count > 0) return true;
     })
@@ -204,9 +240,7 @@ bool window_manager_is_menu_open(struct window_manager *wm)
 void window_manager_set_focus_follows_mouse(struct window_manager *wm, enum ffm_mode mode)
 {
     // NOTE: An application can lose a menu closed notification. Let the user recover without a restart.
-    table_for (struct application *application, wm->application, {
-        application->open_menu_count = 0;
-    })
+    window_manager_clear_open_menus(wm);
 
     mouse_handler_end(&g_mouse_state);
 

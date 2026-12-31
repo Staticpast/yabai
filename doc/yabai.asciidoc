@@ -188,7 +188,8 @@ Global Settings
     When focusing a window, put the mouse at its center.
 
 *focus_follows_mouse* ['autofocus|autoraise|off']::
-    Automatically focus the window under the mouse.
+    Automatically focus the window under the mouse. +
+    It does nothing while a menu is open. If it does not start again after the menu closes, set the option again.
 
 *display_arrangement_order* ['default|vertical|horizontal']::
     Specify how displays are ordered (determined by center point). +

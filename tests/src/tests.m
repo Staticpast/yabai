@@ -15,6 +15,7 @@ typedef TEST_SIG(function);
 #include "zoom.c"
 #include "window_slot.c"
 #include "view.c"
+#include "open_menus.c"
 #include "message.c"
 #include "rule.c"
 #include "mission_control.c"
@@ -157,6 +158,10 @@ typedef TEST_SIG(function);
     TEST_ENTRY(view_splits_the_window_at_the_insertion_point) \
     TEST_ENTRY(view_stack_adds_a_window_after_the_active_window) \
     TEST_ENTRY(view_stack_has_no_window_limit) \
+    TEST_ENTRY(open_menu_counts_the_menu_of_yabai) \
+    TEST_ENTRY(open_menu_ignores_a_close_without_an_open) \
+    TEST_ENTRY(open_menu_goes_away_with_its_application) \
+    TEST_ENTRY(open_menus_can_be_cleared) \
     TEST_ENTRY(message_tokens_end_at_the_empty_string) \
     TEST_ENTRY(message_token_has_the_type_of_its_text) \
     TEST_ENTRY(message_key_value_pair_splits_at_the_first_operator) \
