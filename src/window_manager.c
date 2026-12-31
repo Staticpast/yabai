@@ -634,7 +634,7 @@ struct window *window_manager_find_first_managed_window(struct space_manager *sm
     struct window_node *first = window_node_find_first_leaf(view->root);
     if (!first) return NULL;
 
-    return window_manager_find_window(wm, first->window_order[0]);
+    return window_node_is_occupied(first) ? window_manager_find_window(wm, first->window_order[0]) : NULL;
 }
 
 struct window *window_manager_find_last_managed_window(struct space_manager *sm, struct window_manager *wm)
@@ -645,7 +645,7 @@ struct window *window_manager_find_last_managed_window(struct space_manager *sm,
     struct window_node *last = window_node_find_last_leaf(view->root);
     if (!last) return NULL;
 
-    return window_manager_find_window(wm, last->window_order[0]);
+    return window_node_is_occupied(last) ? window_manager_find_window(wm, last->window_order[0]) : NULL;
 }
 
 struct window *window_manager_find_recent_managed_window(struct window_manager *wm)
