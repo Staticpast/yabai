@@ -1492,6 +1492,7 @@ static EVENT_HANDLER(MOUSE_MOVED)
     if (g_window_manager.ffm_mode == FFM_DISABLED) goto out;
     if (mission_control_is_active())               goto out;
     if (g_mouse_state.ffm_window_id)               goto out;
+    if (window_manager_is_menu_open(&g_window_manager)) goto out;
 
     if (__atomic_load_n(&__pending_gesture, __ATOMIC_RELAXED)) goto out;
     uint64_t last_gesture_time = __atomic_load_n(&__last_gesture_time, __ATOMIC_RELAXED);
@@ -1504,7 +1505,6 @@ static EVENT_HANDLER(MOUSE_MOVED)
     if (window) {
         if (window->id == g_window_manager.focused_window_id) goto out;
         if (!window_manager_is_window_eligible(window))       goto out;
-        if (window_manager_is_menu_open(&g_window_manager))   goto out;
 
         if (g_window_manager.ffm_mode == FFM_AUTOFOCUS) {
 
