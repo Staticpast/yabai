@@ -2100,8 +2100,6 @@ static void handle_domain_window(FILE *rsp, struct token domain, char *message)
                 enum window_op_error result = window_manager_stack_window(&g_window_manager, acting_window, selector.window);
                 if (result == WINDOW_OP_ERROR_INVALID_SRC_NODE) {
                     daemon_fail(rsp, "the acting window is not managed.\n");
-                } else if (result == WINDOW_OP_ERROR_MAX_STACK) {
-                    daemon_fail(rsp, "cannot stack window, max capacity of %d reached.\n", NODE_MAX_WINDOW_COUNT);
                 } else if (result == WINDOW_OP_ERROR_SAME_WINDOW) {
                     daemon_fail(rsp, "cannot stack a window onto itself.\n");
                 }
@@ -2203,7 +2201,9 @@ static void handle_domain_window(FILE *rsp, struct token domain, char *message)
                 }
             } else if (token_equals(value, ARGUMENT_WINDOW_TOGGLE_NATIVE)) {
                 if (acting_window) {
-                    window_manager_toggle_window_native_fullscreen(acting_window);
+                    if (!window_manager_toggle_window_native_fullscreen(acting_window)) {
+                        daemon_fail(rsp, "could not focus the space of the window.\n");
+                    }
                 } else {
                     daemon_fail(rsp, "could not locate the window to act on!\n");
                 }

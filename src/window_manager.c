@@ -192,8 +192,56 @@ void window_manager_apply_rules_to_window(struct space_manager *sm, struct windo
     if (match) window_manager_apply_rule_effects_to_window(sm, wm, window, &effects);
 }
 
+//
+// NOTE: focus_follows_mouse does nothing while a menu is open. An application that terminates while a
+// menu is open does not send MENU_CLOSED. The count is a part of the application, so it goes away with
+// the application. yabai has no struct application for itself, so its own menu has a separate count.
+//
+
+static int *window_manager_open_menu_count(struct window_manager *wm, pid_t pid)
+{
+    if (pid == getpid()) return &wm->own_open_menu_count;
+
+    struct application *application = window_manager_find_application(wm, pid);
+    return application ? &application->open_menu_count : NULL;
+}
+
+void window_manager_menu_opened(struct window_manager *wm, pid_t pid)
+{
+    int *count = window_manager_open_menu_count(wm, pid);
+    if (count) ++*count;
+}
+
+void window_manager_menu_closed(struct window_manager *wm, pid_t pid)
+{
+    int *count = window_manager_open_menu_count(wm, pid);
+    if (count && *count > 0) --*count;
+}
+
+static void window_manager_clear_open_menus(struct window_manager *wm)
+{
+    wm->own_open_menu_count = 0;
+    table_for (struct application *application, wm->application, {
+        application->open_menu_count = 0;
+    })
+}
+
+bool window_manager_is_menu_open(struct window_manager *wm)
+{
+    if (wm->own_open_menu_count > 0) return true;
+
+    table_for (struct application *application, wm->application, {
+        if (application->open_menu_count > 0) return true;
+    })
+
+    return false;
+}
+
 void window_manager_set_focus_follows_mouse(struct window_manager *wm, enum ffm_mode mode)
 {
+    // NOTE: An application can lose a menu closed notification. Let the user recover without a restart.
+    window_manager_clear_open_menus(wm);
+
     mouse_handler_end(&g_mouse_state);
 
     mouse_handler_begin(&g_mouse_state, mode == FFM_DISABLED ? MOUSE_EVENT_MASK : MOUSE_EVENT_MASK_FFM);
@@ -586,7 +634,7 @@ struct window *window_manager_find_first_managed_window(struct space_manager *sm
     struct window_node *first = window_node_find_first_leaf(view->root);
     if (!first) return NULL;
 
-    return window_manager_find_window(wm, first->window_order[0]);
+    return window_node_is_occupied(first) ? window_manager_find_window(wm, first->window_order[0]) : NULL;
 }
 
 struct window *window_manager_find_last_managed_window(struct space_manager *sm, struct window_manager *wm)
@@ -597,7 +645,7 @@ struct window *window_manager_find_last_managed_window(struct space_manager *sm,
     struct window_node *last = window_node_find_last_leaf(view->root);
     if (!last) return NULL;
 
-    return window_manager_find_window(wm, last->window_order[0]);
+    return window_node_is_occupied(last) ? window_manager_find_window(wm, last->window_order[0]) : NULL;
 }
 
 struct window *window_manager_find_recent_managed_window(struct window_manager *wm)
@@ -698,6 +746,8 @@ struct window *window_manager_find_largest_managed_window(struct space_manager *
     uint32_t best_area = 0;
 
     for (struct window_node *node = window_node_find_first_leaf(view->root); node != NULL; node = window_node_find_next_leaf(node)) {
+        if (!window_node_is_occupied(node)) continue;
+
         uint32_t area = node->area.w * node->area.h;
         if (area > best_area) {
             best_id   = node->window_order[0];
@@ -717,6 +767,8 @@ struct window *window_manager_find_smallest_managed_window(struct space_manager 
     uint32_t best_area = UINT32_MAX;
 
     for (struct window_node *node = window_node_find_first_leaf(view->root); node != NULL; node = window_node_find_next_leaf(node)) {
+        if (!window_node_is_occupied(node)) continue;
+
         uint32_t area = node->area.w * node->area.h;
         if (area <= best_area) {
             best_id   = node->window_order[0];
@@ -1385,8 +1437,6 @@ enum window_op_error window_manager_stack_window(struct window_manager *wm, stru
     }
 
     struct window_node *a_node = view_find_window_node(a_view, a->id);
-    if (a_node->window_count+1 >= NODE_MAX_WINDOW_COUNT) return WINDOW_OP_ERROR_MAX_STACK;
-
     view_stack_window_node(a_node, b);
     window_manager_add_managed_window(wm, b, a_view);
 
@@ -1825,21 +1875,26 @@ bool window_manager_wait_for_native_fullscreen_exit(struct window *window)
     return false;
 }
 
-void window_manager_toggle_window_native_fullscreen(struct window *window)
+bool window_manager_toggle_window_native_fullscreen(struct window *window)
 {
     TIME_FUNCTION;
 
-    uint32_t sid = window_space(window->id);
+    uint64_t sid = window_space(window->id);
 
     //
     // NOTE(asmvik): The window must become the focused window
     // before we can change its fullscreen attribute. We focus the
     // window and spin lock until a potential space animation has finished.
     //
+    // NOTE: Stop after 3 seconds. The focus does not always move to the space of the window,
+    // and this blocks the event loop.
+    //
 
     window_manager_focus_window_with_raise(&window->application->psn, window->id, window->ref);
-    while (sid != space_manager_active_space()) { usleep(100000); }
-
+    for (int attempts = 30; sid != space_manager_active_space(); --attempts) {
+        if (attempts == 0) return false;
+        usleep(100000);
+    }
 
     if (!window_is_fullscreen(window)) {
         AXUIElementSetAttributeValue(window->ref, kAXFullscreenAttribute, kCFBooleanTrue);
@@ -1853,6 +1908,7 @@ void window_manager_toggle_window_native_fullscreen(struct window *window)
     //
 
     window_manager_wait_for_native_fullscreen_transition();
+    return true;
 }
 
 void window_manager_toggle_window_zoom_parent(struct window_manager *wm, struct window *window)

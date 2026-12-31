@@ -351,13 +351,13 @@ static NSImage *menu_bar_image_with_dot(NSImage *symbol, NSString *description)
 - (void)menuWillOpen:(NSMenu *)menu
 {
     (void) menu;
-    if (problem == MENU_BAR_PROBLEM_NONE) event_loop_post(&g_event_loop, MENU_OPENED, NULL, 0);
+    if (problem == MENU_BAR_PROBLEM_NONE) event_loop_post(&g_event_loop, MENU_OPENED, (void *)(intptr_t) getpid(), 0);
 }
 
 - (void)menuDidClose:(NSMenu *)menu
 {
     (void) menu;
-    if (problem == MENU_BAR_PROBLEM_NONE) event_loop_post(&g_event_loop, MENU_CLOSED, NULL, 0);
+    if (problem == MENU_BAR_PROBLEM_NONE) event_loop_post(&g_event_loop, MENU_CLOSED, (void *)(intptr_t) getpid(), 0);
 }
 
 - (void)runSpaceAction:(NSMenuItem *)sender

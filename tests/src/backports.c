@@ -1,10 +1,11 @@
-TEST_FUNC(view_find_window_list_full_stack,
+TEST_FUNC(view_find_window_list_large_stack,
 {
     struct window_node root = {0};
     struct view view = { .root = &root };
 
-    root.window_count = NODE_MAX_WINDOW_COUNT;
-    for (int i = 0; i < NODE_MAX_WINDOW_COUNT; ++i) root.window_list[i] = i + 1;
+    window_node_reserve(&root, 32);
+    root.window_count = 32;
+    for (int i = 0; i < 32; ++i) root.window_list[i] = i + 1;
 
     int count = 0;
     uint32_t *list = view_find_window_list(&view, &count);
@@ -13,7 +14,7 @@ TEST_FUNC(view_find_window_list_full_stack,
     uint32_t *next = ts_alloc_list(uint32_t, 64);
     memset(next, 0, sizeof(uint32_t) * 64);
 
-    TEST_CHECK(count, NODE_MAX_WINDOW_COUNT);
+    TEST_CHECK(count, 32);
     for (int i = 0; i < count; ++i) TEST_CHECK(list[i], i + 1);
     ts_reset();
 });
@@ -36,12 +37,12 @@ TEST_FUNC(view_find_min_depth_leaf_node_large_tree,
     TEST_CHECK(leaf && window_node_is_leaf(leaf), true);
 });
 
-TEST_FUNC(process_recovery_delay_has_limit,
+TEST_FUNC(ax_retry_delay_has_limit,
 {
     for (int i = 0; i < 10; ++i) {
         int expected_ms = min(100 << i, 2000);
-        TEST_CHECK((int)(process_recovery_delay(i) / NSEC_PER_MSEC), expected_ms);
+        TEST_CHECK((int)(ax_retry_delay(i) / NSEC_PER_MSEC), expected_ms);
     }
 
-    TEST_CHECK((int) process_recovery_delay(10), 0);
+    TEST_CHECK((int) ax_retry_delay(10), 0);
 });

@@ -456,6 +456,19 @@ static EVENT_HANDLER(APPLICATION_VISIBLE)
     for (int i = 0; i < window_count; ++i) {
         struct window *window = window_list[i];
 
+        //
+        // NOTE: WINDOW_MOVED and WINDOW_RESIZED do nothing while the application is hidden. Send them
+        // again for a window with another frame, so that they update the frame and push the signals.
+        // Ask the window server, because the AX API blocks while the application is busy.
+        //
+
+        CGRect frame;
+        if (!window_check_flag(window, WINDOW_MINIMIZE) && SLSGetWindowBounds(g_connection, window->id, &frame) == kCGErrorSuccess) {
+            void *wid = (void *)(intptr_t) window->id;
+            if (!CGPointEqualToPoint(frame.origin, window->frame.origin)) event_loop_post(&g_event_loop, WINDOW_MOVED, wid, 0);
+            if (!CGSizeEqualToSize(frame.size, window->frame.size))       event_loop_post(&g_event_loop, WINDOW_RESIZED, wid, 0);
+        }
+
         if (window_manager_should_manage_window(window) &&
             !window_check_flag(window, WINDOW_TAB_MEMBER) &&
             !window_manager_find_managed_window(&g_window_manager, window)) {
@@ -606,19 +619,44 @@ static void tile_windows_created_during_drag(void)
     })
 }
 
+#define WINDOW_CREATED_MAX_RETRIES 5
+
 static EVENT_HANDLER(WINDOW_CREATED)
 {
-    uint32_t window_id = ax_window_id(context);
+    uint32_t window_id = 0;
+    AXError error = _AXUIElementGetWindow(context, &window_id);
+
+    //
+    // NOTE: The application is busy. Try again later, or the window is not tracked until the next
+    // switch to the application. param1 is the number of earlier attempts. Each attempt can block the
+    // event loop for one second, so stop early, and try only one window of each application. When the
+    // application answers, look for its other windows.
+    //
+
+    pid_t window_pid = ax_window_pid(context);
+    struct application *application = window_manager_find_application(&g_window_manager, window_pid);
+    if (!application) { CFRelease(context); return; }
+
+    if (param1 > 0) application->window_retry_pending = false;
+
+    if (!window_id && error == kAXErrorCannotComplete) {
+        if (application->window_retry_pending || param1 >= WINDOW_CREATED_MAX_RETRIES) { CFRelease(context); return; }
+
+        debug("%s: %s is busy, trying again (%d)\n", __FUNCTION__, application->name, param1);
+        application->window_retry_pending = true;
+        int attempts = param1 + 1;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, ax_retry_delay(param1)), dispatch_get_main_queue(), ^{
+            event_loop_post(&g_event_loop, WINDOW_CREATED, context, attempts);
+        });
+        return;
+    }
+
+    if (param1 > 0) window_manager_post_untracked_application_windows(&g_window_manager, application);
+
     if (!window_id) { CFRelease(context); return; }
 
     struct window *existing_window = window_manager_find_window(&g_window_manager, window_id);
     if (existing_window) { CFRelease(context); return; }
-
-    pid_t window_pid = ax_window_pid(context);
-    if (!window_pid) { CFRelease(context); return; }
-
-    struct application *application = window_manager_find_application(&g_window_manager, window_pid);
-    if (!application) { CFRelease(context); return; }
 
     struct window *window = window_manager_create_and_add_window(&g_space_manager, &g_window_manager, application, context, window_id, true);
     if (!window) return;
@@ -1440,6 +1478,9 @@ static EVENT_HANDLER(MOUSE_DRAGGED)
             } break;
             }
 
+            // NOTE: A space with the stack layout always stacks the window, so do not show a split.
+            if (insert_dir && dst_view->layout == VIEW_STACK) insert_dir = STACK;
+
             if (b_node->insert_dir != insert_dir) {
                 b_node->insert_dir = insert_dir;
                 insert_feedback_show(b_node);
@@ -1459,6 +1500,7 @@ static EVENT_HANDLER(MOUSE_MOVED)
     if (g_window_manager.ffm_mode == FFM_DISABLED) goto out;
     if (mission_control_is_active())               goto out;
     if (g_mouse_state.ffm_window_id)               goto out;
+    if (window_manager_is_menu_open(&g_window_manager)) goto out;
 
     if (__atomic_load_n(&__pending_gesture, __ATOMIC_RELAXED)) goto out;
     uint64_t last_gesture_time = __atomic_load_n(&__last_gesture_time, __ATOMIC_RELAXED);
@@ -1568,30 +1610,18 @@ static EVENT_HANDLER(DOCK_DID_RESTART)
     event_signal_push(SIGNAL_DOCK_DID_RESTART, NULL);
 }
 
-static enum ffm_mode ffm_value;
-static int is_menu_open = 0;
-
 static EVENT_HANDLER(MENU_OPENED)
 {
-    debug("%s\n", __FUNCTION__);
-    ++is_menu_open;
-
-    if (is_menu_open == 1) {
-        ffm_value = g_window_manager.ffm_mode;
-        g_window_manager.ffm_mode = FFM_DISABLED;
-    }
+    pid_t pid = (pid_t)(intptr_t) context;
+    debug("%s: %d\n", __FUNCTION__, pid);
+    window_manager_menu_opened(&g_window_manager, pid);
 }
 
 static EVENT_HANDLER(MENU_CLOSED)
 {
-    debug("%s\n", __FUNCTION__);
-    --is_menu_open;
-
-    if (is_menu_open == 0) {
-        g_window_manager.ffm_mode = ffm_value;
-    } else if (is_menu_open < 0) {
-        is_menu_open = 0;
-    }
+    pid_t pid = (pid_t)(intptr_t) context;
+    debug("%s: %d\n", __FUNCTION__, pid);
+    window_manager_menu_closed(&g_window_manager, pid);
 }
 
 static EVENT_HANDLER(MOUSE_HANDLER_RETRY)

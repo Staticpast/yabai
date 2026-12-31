@@ -19,7 +19,6 @@ enum window_op_error
     WINDOW_OP_ERROR_MINIMIZE_FAILED,
     WINDOW_OP_ERROR_NOT_MINIMIZED,
     WINDOW_OP_ERROR_DEMINIMIZE_FAILED,
-    WINDOW_OP_ERROR_MAX_STACK,
     WINDOW_OP_ERROR_SAME_STACK,
 };
 
@@ -67,6 +66,7 @@ struct window_manager
     uint32_t last_window_id;
     bool enable_mff;
     enum ffm_mode ffm_mode;
+    int own_open_menu_count;
     enum window_origin_mode window_origin_mode;
     float menubar_opacity;
     bool window_native_tabs;
@@ -139,6 +139,9 @@ enum window_op_error window_manager_move_window_relative(struct window_manager *
 void window_manager_resize_window_relative_internal(struct window *window, CGRect frame, int direction, float dx, float dy, bool is_exact);
 enum window_op_error window_manager_resize_window_relative(struct window_manager *wm, struct window *window, int direction, float dx, float dy, bool is_exact);
 void window_manager_set_menubar_opacity(struct window_manager *wm, float opacity);
+void window_manager_menu_opened(struct window_manager *wm, pid_t pid);
+void window_manager_menu_closed(struct window_manager *wm, pid_t pid);
+bool window_manager_is_menu_open(struct window_manager *wm);
 void window_manager_set_focus_follows_mouse(struct window_manager *wm, enum ffm_mode mode);
 enum window_op_error window_manager_set_window_insertion(struct space_manager *sm, struct window *window, int direction);
 enum window_op_error window_manager_stack_window(struct window_manager *wm, struct window *a, struct window *b);
@@ -157,7 +160,7 @@ void window_manager_make_window_floating(struct space_manager *sm, struct window
 void window_manager_toggle_window_zoom_parent(struct window_manager *wm, struct window *window);
 void window_manager_toggle_window_zoom_fullscreen(struct window_manager *wm, struct window *window);
 void window_manager_toggle_window_windowed_fullscreen(struct window *window);
-void window_manager_toggle_window_native_fullscreen(struct window *window);
+bool window_manager_toggle_window_native_fullscreen(struct window *window);
 void window_manager_toggle_window_expose(struct window *window);
 void window_manager_wait_for_native_fullscreen_transition(void);
 bool window_manager_wait_for_native_fullscreen_exit(struct window *window);

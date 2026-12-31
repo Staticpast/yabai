@@ -15,6 +15,12 @@ The `staticpast` branch starts from the `master` branch of [asmvik/yabai](https:
 - A window that an app restores on an inactive space at launch is tiled when you open that space (upstream issue 2833).
 - Three fixes for dragged windows: windows do not overlap after a drop on another display, the drop preview does not stay on the screen, and a window keeps its tile until the drop (upstream issues 2817, 2754 and 2843). The fixes for a second display are not tested with real displays.
 - A window that you create with a drag, for example from a Chrome tab, is tiled when you release the mouse button (upstream issues 2599 and 2717).
+- A stack can have more than 32 windows (upstream issue 2761).
+- `--toggle native-fullscreen` gives an error after 3 seconds if the space of the window does not become active. It does not block yabai (upstream issue 2865).
+- A window that opens while its app is busy is tracked when the app answers again (upstream issue 2860).
+- `focus_follows_mouse` stays on when an app quits with an open menu (upstream issue 2834).
+- The queries give the correct frame for a window that moved while its app was hidden, and the correct `is-visible` for a window with `has-ax-reference: false` (upstream issues 2862 and 2863).
+- The drop preview shows a stack on a space with the stack layout (upstream issue 2840).
 - A window with a fullscreen zoom keeps its size when a third window opens (upstream issue 2572).
 - A window that leaves native fullscreen goes back to its place in the layout (upstream issue 2716). yabai tiles it when macOS shows it, not during the animation (upstream issue 2477).
 - `yabai -m space --focus` works on macOS 27 with System Integrity Protection enabled. The fix comes from [InstantSpaceSwitcher](https://github.com/jurplel/InstantSpaceSwitcher).

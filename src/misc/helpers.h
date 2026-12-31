@@ -353,6 +353,17 @@ static inline bool ax_is_trusted(bool prompt)
     return result;
 }
 
+//
+// NOTE: The time to wait before the next request to an application that is busy. The delay doubles
+// from 0.1 seconds up to 2 seconds. It is 0 after 10 attempts.
+//
+
+static inline uint64_t ax_retry_delay(int attempts)
+{
+    if (attempts >= 10) return 0;
+    return min(100ULL << attempts, 2000ULL) * NSEC_PER_MSEC;
+}
+
 static inline uint32_t ax_window_id(AXUIElementRef ref)
 {
     uint32_t wid = 0;

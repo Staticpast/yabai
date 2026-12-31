@@ -15,6 +15,7 @@ typedef TEST_SIG(function);
 #include "zoom.c"
 #include "window_slot.c"
 #include "view.c"
+#include "open_menus.c"
 #include "message.c"
 #include "rule.c"
 #include "mission_control.c"
@@ -45,14 +46,15 @@ typedef TEST_SIG(function);
     TEST_ENTRY(unsupported_commands_give_the_reason) \
     TEST_ENTRY(display_area_is_in_direction)                   \
     TEST_ENTRY(closest_display_in_direction)                   \
-    TEST_ENTRY(view_find_window_list_full_stack)               \
+    TEST_ENTRY(view_find_window_list_large_stack)              \
     TEST_ENTRY(view_find_min_depth_leaf_node_large_tree)       \
-    TEST_ENTRY(process_recovery_delay_has_limit)               \
+    TEST_ENTRY(ax_retry_delay_has_limit)                       \
     TEST_ENTRY(view_swap_node_window_single)                   \
     TEST_ENTRY(view_swap_node_window_stack)                    \
     TEST_ENTRY(view_swap_node_window_insertion_point)          \
     TEST_ENTRY(drag_feedback_node_resets_when_its_window_is_removed) \
     TEST_ENTRY(drag_feedback_node_resets_when_its_content_moves_to_the_parent) \
+    TEST_ENTRY(drag_feedback_node_resets_when_it_splits) \
     TEST_ENTRY(fullscreen_zoom_stays_when_a_child_of_the_root_splits) \
     TEST_ENTRY(fullscreen_zoom_stays_when_a_deeper_node_splits) \
     TEST_ENTRY(parent_zoom_moves_to_the_new_parent_when_a_deeper_node_splits) \
@@ -156,6 +158,11 @@ typedef TEST_SIG(function);
     TEST_ENTRY(view_gap_is_between_the_windows) \
     TEST_ENTRY(view_splits_the_window_at_the_insertion_point) \
     TEST_ENTRY(view_stack_adds_a_window_after_the_active_window) \
+    TEST_ENTRY(view_stack_has_no_window_limit) \
+    TEST_ENTRY(open_menu_counts_the_menu_of_yabai) \
+    TEST_ENTRY(open_menu_ignores_a_close_without_an_open) \
+    TEST_ENTRY(open_menu_goes_away_with_its_application) \
+    TEST_ENTRY(open_menus_can_be_cleared) \
     TEST_ENTRY(message_tokens_end_at_the_empty_string) \
     TEST_ENTRY(message_token_has_the_type_of_its_text) \
     TEST_ENTRY(message_key_value_pair_splits_at_the_first_operator) \

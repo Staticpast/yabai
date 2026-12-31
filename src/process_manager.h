@@ -31,7 +31,6 @@ struct process_manager
 };
 
 void process_destroy(struct process *process);
-uint64_t process_recovery_delay(int attempts);
 void process_post_launched(struct process *process, uint64_t delay);
 void process_retry_launch(struct process *process);
 void process_resume_recovery(struct process *process);
