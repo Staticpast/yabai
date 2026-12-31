@@ -37,12 +37,12 @@ TEST_FUNC(view_find_min_depth_leaf_node_large_tree,
     TEST_CHECK(leaf && window_node_is_leaf(leaf), true);
 });
 
-TEST_FUNC(process_recovery_delay_has_limit,
+TEST_FUNC(ax_retry_delay_has_limit,
 {
     for (int i = 0; i < 10; ++i) {
         int expected_ms = min(100 << i, 2000);
-        TEST_CHECK((int)(process_recovery_delay(i) / NSEC_PER_MSEC), expected_ms);
+        TEST_CHECK((int)(ax_retry_delay(i) / NSEC_PER_MSEC), expected_ms);
     }
 
-    TEST_CHECK((int) process_recovery_delay(10), 0);
+    TEST_CHECK((int) ax_retry_delay(10), 0);
 });

@@ -627,7 +627,7 @@ static EVENT_HANDLER(WINDOW_CREATED)
     //
 
     if (!window_id && error == kAXErrorCannotComplete && window_manager_find_application(&g_window_manager, ax_window_pid(context))) {
-        uint64_t delay = process_recovery_delay(param1);
+        uint64_t delay = ax_retry_delay(param1);
         if (delay) {
             debug("%s: the application is busy, trying again (%d)\n", __FUNCTION__, param1);
             int attempts = param1 + 1;

@@ -48,7 +48,7 @@ typedef TEST_SIG(function);
     TEST_ENTRY(closest_display_in_direction)                   \
     TEST_ENTRY(view_find_window_list_large_stack)              \
     TEST_ENTRY(view_find_min_depth_leaf_node_large_tree)       \
-    TEST_ENTRY(process_recovery_delay_has_limit)               \
+    TEST_ENTRY(ax_retry_delay_has_limit)                       \
     TEST_ENTRY(view_swap_node_window_single)                   \
     TEST_ENTRY(view_swap_node_window_stack)                    \
     TEST_ENTRY(view_swap_node_window_insertion_point)          \

@@ -255,16 +255,6 @@ bool process_manager_begin(struct process_manager *pm)
 }
 #pragma clang diagnostic pop
 
-//
-// NOTE: The delay doubles from 0.1 seconds up to 2 seconds. It is 0 after 10 attempts.
-//
-
-uint64_t process_recovery_delay(int attempts)
-{
-    if (attempts >= 10) return 0;
-    return min(100ULL << attempts, 2000ULL) * NSEC_PER_MSEC;
-}
-
 void process_post_launched(struct process *process, uint64_t delay)
 {
     __block ProcessSerialNumber psn = process->psn;
@@ -286,7 +276,7 @@ void process_retry_launch(struct process *process)
         return;
     }
 
-    uint64_t delay = process_recovery_delay(process->recovery_attempts);
+    uint64_t delay = ax_retry_delay(process->recovery_attempts);
     if (!delay) {
         debug("%s: %s (%d) does not answer, stop until it comes to the front\n", __FUNCTION__, process->name, process->pid);
         process->recovery_stopped = true;
