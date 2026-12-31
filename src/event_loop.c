@@ -1469,6 +1469,9 @@ static EVENT_HANDLER(MOUSE_DRAGGED)
             } break;
             }
 
+            // NOTE: A space with the stack layout always stacks the window, so do not show a split.
+            if (insert_dir && dst_view->layout == VIEW_STACK) insert_dir = STACK;
+
             if (b_node->insert_dir != insert_dir) {
                 b_node->insert_dir = insert_dir;
                 insert_feedback_show(b_node);
