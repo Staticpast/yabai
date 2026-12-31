@@ -32,6 +32,21 @@ TEST_FUNC(drag_feedback_node_resets_when_its_content_moves_to_the_parent,
     g_mouse_state.feedback_node = NULL;
 });
 
+TEST_FUNC(drag_feedback_node_resets_when_it_splits,
+{
+    struct view view = {0};
+    view.layout = VIEW_BSP;
+    view.root = test_leaf_node(NULL, 10);
+    struct window window = test_window(20);
+    view.root->insert_dir = DIR_EAST;
+    g_mouse_state.feedback_node = view.root;
+
+    view_add_window_node(&view, &window);
+    TEST_CHECK(g_mouse_state.feedback_node == NULL, true);
+    TEST_CHECK(view.root->insert_dir, 0);
+    g_mouse_state.feedback_node = NULL;
+});
+
 static enum mouse_drop_action mouse_drag_test_drop(enum mouse_mode mode, int window_count, float x, float y)
 {
     struct mouse_state state = { .drop_action = mode };

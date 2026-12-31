@@ -423,6 +423,10 @@ static void window_node_split(struct view *view, struct window_node *node, struc
     added->parent = node;
     window_node_set_window(added, window->id);
 
+    // NOTE: The node gives its windows away, so it cannot keep the feedback for its front window.
+    node->insert_dir = 0;
+    insert_feedback_destroy(node);
+
     moved->parent = node;
     window_node_move_window_list(moved, node);
 
