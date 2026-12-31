@@ -608,7 +608,26 @@ static void tile_windows_created_during_drag(void)
 
 static EVENT_HANDLER(WINDOW_CREATED)
 {
-    uint32_t window_id = ax_window_id(context);
+    uint32_t window_id = 0;
+    AXError error = _AXUIElementGetWindow(context, &window_id);
+
+    //
+    // NOTE: The application is busy. Try again later, or the window is not tracked until the next
+    // switch to the application. param1 is the number of earlier attempts.
+    //
+
+    if (!window_id && error == kAXErrorCannotComplete && window_manager_find_application(&g_window_manager, ax_window_pid(context))) {
+        uint64_t delay = process_recovery_delay(param1);
+        if (delay) {
+            debug("%s: the application is busy, trying again (%d)\n", __FUNCTION__, param1);
+            int attempts = param1 + 1;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delay), dispatch_get_main_queue(), ^{
+                event_loop_post(&g_event_loop, WINDOW_CREATED, context, attempts);
+            });
+            return;
+        }
+    }
+
     if (!window_id) { CFRelease(context); return; }
 
     struct window *existing_window = window_manager_find_window(&g_window_manager, window_id);
