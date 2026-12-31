@@ -82,6 +82,7 @@ struct application
     bool is_observing;
     bool is_hidden;
     bool ax_retry;
+    int open_menu_count;
     uint64_t untracked_checked_at;
 };
 

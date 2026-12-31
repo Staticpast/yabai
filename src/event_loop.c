@@ -1490,6 +1490,7 @@ static EVENT_HANDLER(MOUSE_MOVED)
     if (window) {
         if (window->id == g_window_manager.focused_window_id) goto out;
         if (!window_manager_is_window_eligible(window))       goto out;
+        if (window_manager_is_menu_open(&g_window_manager))   goto out;
 
         if (g_window_manager.ffm_mode == FFM_AUTOFOCUS) {
 
@@ -1587,30 +1588,27 @@ static EVENT_HANDLER(DOCK_DID_RESTART)
     event_signal_push(SIGNAL_DOCK_DID_RESTART, NULL);
 }
 
-static enum ffm_mode ffm_value;
-static int is_menu_open = 0;
+//
+// NOTE: An application that terminates while a menu is open does not send MENU_CLOSED. The count
+// is a part of the application, so it goes away with the application.
+//
 
 static EVENT_HANDLER(MENU_OPENED)
 {
-    debug("%s\n", __FUNCTION__);
-    ++is_menu_open;
+    struct application *application = window_manager_find_application(&g_window_manager, (pid_t)(intptr_t) context);
+    if (!application) return;
 
-    if (is_menu_open == 1) {
-        ffm_value = g_window_manager.ffm_mode;
-        g_window_manager.ffm_mode = FFM_DISABLED;
-    }
+    debug("%s: %s\n", __FUNCTION__, application->name);
+    ++application->open_menu_count;
 }
 
 static EVENT_HANDLER(MENU_CLOSED)
 {
-    debug("%s\n", __FUNCTION__);
-    --is_menu_open;
+    struct application *application = window_manager_find_application(&g_window_manager, (pid_t)(intptr_t) context);
+    if (!application) return;
 
-    if (is_menu_open == 0) {
-        g_window_manager.ffm_mode = ffm_value;
-    } else if (is_menu_open < 0) {
-        is_menu_open = 0;
-    }
+    debug("%s: %s\n", __FUNCTION__, application->name);
+    if (application->open_menu_count > 0) --application->open_menu_count;
 }
 
 static EVENT_HANDLER(MOUSE_HANDLER_RETRY)

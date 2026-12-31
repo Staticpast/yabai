@@ -138,6 +138,7 @@ enum window_op_error window_manager_move_window_relative(struct window_manager *
 void window_manager_resize_window_relative_internal(struct window *window, CGRect frame, int direction, float dx, float dy, bool is_exact);
 enum window_op_error window_manager_resize_window_relative(struct window_manager *wm, struct window *window, int direction, float dx, float dy, bool is_exact);
 void window_manager_set_menubar_opacity(struct window_manager *wm, float opacity);
+bool window_manager_is_menu_open(struct window_manager *wm);
 void window_manager_set_focus_follows_mouse(struct window_manager *wm, enum ffm_mode mode);
 enum window_op_error window_manager_set_window_insertion(struct space_manager *sm, struct window *window, int direction);
 enum window_op_error window_manager_stack_window(struct window_manager *wm, struct window *a, struct window *b);

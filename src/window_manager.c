@@ -192,8 +192,22 @@ void window_manager_apply_rules_to_window(struct space_manager *sm, struct windo
     if (match) window_manager_apply_rule_effects_to_window(sm, wm, window, &effects);
 }
 
+bool window_manager_is_menu_open(struct window_manager *wm)
+{
+    table_for (struct application *application, wm->application, {
+        if (application->open_menu_count > 0) return true;
+    })
+
+    return false;
+}
+
 void window_manager_set_focus_follows_mouse(struct window_manager *wm, enum ffm_mode mode)
 {
+    // NOTE: An application can lose a menu closed notification. Let the user recover without a restart.
+    table_for (struct application *application, wm->application, {
+        application->open_menu_count = 0;
+    })
+
     mouse_handler_end(&g_mouse_state);
 
     mouse_handler_begin(&g_mouse_state, mode == FFM_DISABLED ? MOUSE_EVENT_MASK : MOUSE_EVENT_MASK_FFM);
