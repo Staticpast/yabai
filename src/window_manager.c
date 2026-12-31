@@ -698,6 +698,8 @@ struct window *window_manager_find_largest_managed_window(struct space_manager *
     uint32_t best_area = 0;
 
     for (struct window_node *node = window_node_find_first_leaf(view->root); node != NULL; node = window_node_find_next_leaf(node)) {
+        if (!window_node_is_occupied(node)) continue;
+
         uint32_t area = node->area.w * node->area.h;
         if (area > best_area) {
             best_id   = node->window_order[0];
@@ -717,6 +719,8 @@ struct window *window_manager_find_smallest_managed_window(struct space_manager 
     uint32_t best_area = UINT32_MAX;
 
     for (struct window_node *node = window_node_find_first_leaf(view->root); node != NULL; node = window_node_find_next_leaf(node)) {
+        if (!window_node_is_occupied(node)) continue;
+
         uint32_t area = node->area.w * node->area.h;
         if (area <= best_area) {
             best_id   = node->window_order[0];
@@ -1385,8 +1389,6 @@ enum window_op_error window_manager_stack_window(struct window_manager *wm, stru
     }
 
     struct window_node *a_node = view_find_window_node(a_view, a->id);
-    if (a_node->window_count+1 >= NODE_MAX_WINDOW_COUNT) return WINDOW_OP_ERROR_MAX_STACK;
-
     view_stack_window_node(a_node, b);
     window_manager_add_managed_window(wm, b, a_view);
 

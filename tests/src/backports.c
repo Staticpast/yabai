@@ -1,10 +1,11 @@
-TEST_FUNC(view_find_window_list_full_stack,
+TEST_FUNC(view_find_window_list_large_stack,
 {
     struct window_node root = {0};
     struct view view = { .root = &root };
 
-    root.window_count = NODE_MAX_WINDOW_COUNT;
-    for (int i = 0; i < NODE_MAX_WINDOW_COUNT; ++i) root.window_list[i] = i + 1;
+    window_node_reserve(&root, 32);
+    root.window_count = 32;
+    for (int i = 0; i < 32; ++i) root.window_list[i] = i + 1;
 
     int count = 0;
     uint32_t *list = view_find_window_list(&view, &count);
@@ -13,7 +14,7 @@ TEST_FUNC(view_find_window_list_full_stack,
     uint32_t *next = ts_alloc_list(uint32_t, 64);
     memset(next, 0, sizeof(uint32_t) * 64);
 
-    TEST_CHECK(count, NODE_MAX_WINDOW_COUNT);
+    TEST_CHECK(count, 32);
     for (int i = 0; i < count; ++i) TEST_CHECK(list[i], i + 1);
     ts_reset();
 });

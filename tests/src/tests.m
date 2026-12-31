@@ -45,7 +45,7 @@ typedef TEST_SIG(function);
     TEST_ENTRY(unsupported_commands_give_the_reason) \
     TEST_ENTRY(display_area_is_in_direction)                   \
     TEST_ENTRY(closest_display_in_direction)                   \
-    TEST_ENTRY(view_find_window_list_full_stack)               \
+    TEST_ENTRY(view_find_window_list_large_stack)              \
     TEST_ENTRY(view_find_min_depth_leaf_node_large_tree)       \
     TEST_ENTRY(process_recovery_delay_has_limit)               \
     TEST_ENTRY(view_swap_node_window_single)                   \
@@ -156,6 +156,7 @@ typedef TEST_SIG(function);
     TEST_ENTRY(view_gap_is_between_the_windows) \
     TEST_ENTRY(view_splits_the_window_at_the_insertion_point) \
     TEST_ENTRY(view_stack_adds_a_window_after_the_active_window) \
+    TEST_ENTRY(view_stack_has_no_window_limit) \
     TEST_ENTRY(message_tokens_end_at_the_empty_string) \
     TEST_ENTRY(message_token_has_the_type_of_its_text) \
     TEST_ENTRY(message_key_value_pair_splits_at_the_first_operator) \

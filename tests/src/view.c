@@ -156,3 +156,25 @@ TEST_FUNC(view_stack_adds_a_window_after_the_active_window,
     TEST_CHECK(view_test_order_is(&view, 10, 40, 20, 30), true);
     TEST_CHECK(view.root->window_order[0], 40);
 });
+
+TEST_FUNC(view_stack_has_no_window_limit,
+{
+    struct view view = view_test_stack(1);
+    for (uint32_t wid = 2; wid <= 100; ++wid) view_test_add(&view, wid);
+
+    TEST_CHECK(view.root->window_count, 100);
+    for (int i = 0; i < 100; ++i) {
+        TEST_CHECK(view.root->window_list[i], i + 1);
+        TEST_CHECK(view.root->window_order[i], 100 - i);
+    }
+
+    // A split moves the stack to a child, and the removal of the new window moves it back.
+    view.layout = VIEW_BSP;
+    view_test_add(&view, 101);
+    TEST_CHECK(view.root->window_count, 0);
+
+    struct window window = test_window(101);
+    view_remove_window_node(&view, &window);
+    TEST_CHECK(view.root->window_count, 100);
+    TEST_CHECK(view.root->window_list[99], 100);
+});
