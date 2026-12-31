@@ -1827,21 +1827,26 @@ bool window_manager_wait_for_native_fullscreen_exit(struct window *window)
     return false;
 }
 
-void window_manager_toggle_window_native_fullscreen(struct window *window)
+bool window_manager_toggle_window_native_fullscreen(struct window *window)
 {
     TIME_FUNCTION;
 
-    uint32_t sid = window_space(window->id);
+    uint64_t sid = window_space(window->id);
 
     //
     // NOTE(asmvik): The window must become the focused window
     // before we can change its fullscreen attribute. We focus the
     // window and spin lock until a potential space animation has finished.
     //
+    // NOTE: Stop after 3 seconds. The focus does not always move to the space of the window,
+    // and this blocks the event loop.
+    //
 
     window_manager_focus_window_with_raise(&window->application->psn, window->id, window->ref);
-    while (sid != space_manager_active_space()) { usleep(100000); }
-
+    for (int attempts = 30; sid != space_manager_active_space(); --attempts) {
+        if (attempts == 0) return false;
+        usleep(100000);
+    }
 
     if (!window_is_fullscreen(window)) {
         AXUIElementSetAttributeValue(window->ref, kAXFullscreenAttribute, kCFBooleanTrue);
@@ -1855,6 +1860,7 @@ void window_manager_toggle_window_native_fullscreen(struct window *window)
     //
 
     window_manager_wait_for_native_fullscreen_transition();
+    return true;
 }
 
 void window_manager_toggle_window_zoom_parent(struct window_manager *wm, struct window *window)
