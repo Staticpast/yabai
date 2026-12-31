@@ -629,12 +629,21 @@ static EVENT_HANDLER(WINDOW_CREATED)
     //
     // NOTE: The application is busy. Try again later, or the window is not tracked until the next
     // switch to the application. param1 is the number of earlier attempts. Each attempt can block the
-    // event loop for one second, so stop early.
+    // event loop for one second, so stop early, and try only one window of each application. When the
+    // application answers, look for its other windows.
     //
 
-    if (!window_id && error == kAXErrorCannotComplete && param1 < WINDOW_CREATED_MAX_RETRIES &&
-        window_manager_find_application(&g_window_manager, ax_window_pid(context))) {
-        debug("%s: the application is busy, trying again (%d)\n", __FUNCTION__, param1);
+    pid_t window_pid = ax_window_pid(context);
+    struct application *application = window_manager_find_application(&g_window_manager, window_pid);
+    if (!application) { CFRelease(context); return; }
+
+    if (param1 > 0) application->window_retry_pending = false;
+
+    if (!window_id && error == kAXErrorCannotComplete) {
+        if (application->window_retry_pending || param1 >= WINDOW_CREATED_MAX_RETRIES) { CFRelease(context); return; }
+
+        debug("%s: %s is busy, trying again (%d)\n", __FUNCTION__, application->name, param1);
+        application->window_retry_pending = true;
         int attempts = param1 + 1;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, ax_retry_delay(param1)), dispatch_get_main_queue(), ^{
             event_loop_post(&g_event_loop, WINDOW_CREATED, context, attempts);
@@ -642,16 +651,12 @@ static EVENT_HANDLER(WINDOW_CREATED)
         return;
     }
 
+    if (param1 > 0) window_manager_post_untracked_application_windows(&g_window_manager, application);
+
     if (!window_id) { CFRelease(context); return; }
 
     struct window *existing_window = window_manager_find_window(&g_window_manager, window_id);
     if (existing_window) { CFRelease(context); return; }
-
-    pid_t window_pid = ax_window_pid(context);
-    if (!window_pid) { CFRelease(context); return; }
-
-    struct application *application = window_manager_find_application(&g_window_manager, window_pid);
-    if (!application) { CFRelease(context); return; }
 
     struct window *window = window_manager_create_and_add_window(&g_space_manager, &g_window_manager, application, context, window_id, true);
     if (!window) return;
