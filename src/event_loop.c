@@ -457,13 +457,16 @@ static EVENT_HANDLER(APPLICATION_VISIBLE)
         struct window *window = window_list[i];
 
         //
-        // NOTE: WINDOW_MOVED and WINDOW_RESIZED do nothing while the application is hidden. Ask the
-        // window server, because the AX API blocks while the application is busy.
+        // NOTE: WINDOW_MOVED and WINDOW_RESIZED do nothing while the application is hidden. Send them
+        // again for a window with another frame, so that they update the frame and push the signals.
+        // Ask the window server, because the AX API blocks while the application is busy.
         //
 
         CGRect frame;
         if (!window_check_flag(window, WINDOW_MINIMIZE) && SLSGetWindowBounds(g_connection, window->id, &frame) == kCGErrorSuccess) {
-            window->frame = frame;
+            void *wid = (void *)(intptr_t) window->id;
+            if (!CGPointEqualToPoint(frame.origin, window->frame.origin)) event_loop_post(&g_event_loop, WINDOW_MOVED, wid, 0);
+            if (!CGSizeEqualToSize(frame.size, window->frame.size))       event_loop_post(&g_event_loop, WINDOW_RESIZED, wid, 0);
         }
 
         if (window_manager_should_manage_window(window) &&
