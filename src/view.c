@@ -362,7 +362,7 @@ static struct balance_node window_node_balance(struct window_node *node, uint32_
 
 //
 // NOTE: The window list and the window order of a node have the same capacity, and grow with the stack.
-// Both are NULL for a node that never had a window, so check the window count before you read them.
+// Both can be NULL for a node without windows, so check the window count before you read them.
 //
 
 static void window_node_reserve(struct window_node *node, int count)
@@ -400,7 +400,7 @@ static void window_node_move_window_list(struct window_node *dst, struct window_
     src->window_capacity = 0;
 }
 
-void window_node_set_window(struct window_node *node, uint32_t window_id)
+static void window_node_set_window(struct window_node *node, uint32_t window_id)
 {
     window_node_reserve(node, 1);
     node->window_list[0]  = window_id;
